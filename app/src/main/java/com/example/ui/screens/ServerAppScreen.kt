@@ -550,9 +550,15 @@ fun ServerAppScreen(baseUrl: String) {
     LaunchedEffect(signedIn, foreground, profile.optInt("id")) {
         if(!signedIn || !foreground)return@LaunchedEffect
         val inbox=MessageInbox(context,api.origin,profile.optInt("id"))
+        var nextCapabilityCheck = 0L
+        var messageVersion = 0
         while(true){
             try {
-                val messageVersion=api.request("/health/").optInt("messaging_version")
+                val now = android.os.SystemClock.elapsedRealtime()
+                if (now >= nextCapabilityCheck) {
+                    messageVersion = api.request("/health/").optInt("messaging_version")
+                    nextCapabilityCheck = now + 60_000L
+                }
                 if(messageVersion>=3)api.request("/api/presence","POST",JSONObject())
                 if(messageVersion>=2){
                     val received=api.request("/api/delivery/incoming").rows()
@@ -567,9 +573,18 @@ fun ServerAppScreen(baseUrl: String) {
     }
     LaunchedEffect(signedIn, foreground, profile.optInt("id"), activeCall,screen) {
         if (!signedIn || !foreground || activeCall.isNotBlank() || screen=="البث المباشر") { incomingCall = null; return@LaunchedEffect }
-        try { if (api.request("/health/").optInt("calls_version") < 1) return@LaunchedEffect } catch (e: Exception) { return@LaunchedEffect }
+        var callsSupported = false
         while (true) {
-            try { incomingCall = api.request("/api/calls").optJSONObject("incoming") }
+            try {
+                if (!callsSupported) {
+                    callsSupported = api.request("/health/").optInt("calls_version") >= 1
+                    if (!callsSupported) {
+                        delay(60_000)
+                        continue
+                    }
+                }
+                incomingCall = api.request("/api/calls").optJSONObject("incoming")
+            }
             catch (e: CancellationException) { throw e }
             catch (e: Exception) { incomingCall = null }
             delay(3000)
@@ -795,6 +810,7 @@ fun ServerAppScreen(baseUrl: String) {
                                 selected = active,
                                 onClick = {
                                     savedReels = false
+                                    selectedReelId = 0
                                     directReel = ""
                                     tab = index
                                     query = ""
@@ -839,22 +855,25 @@ fun ServerAppScreen(baseUrl: String) {
                 if(searchLoading)LuxuryLoadingStatus("جارٍ البحث")
                 if (screen == "ريلز" && rows.isNotEmpty()) {
                     val pager = rememberPagerState(pageCount = { rows.size })
-                    LaunchedEffect(rows, selectedReelId) {
-                        if(selectedReelId > 0){
+                    LaunchedEffect(rows, selectedReelId, loading) {
+                        if(selectedReelId > 0 && loadedRowsScreen == "ريلز" && !loading){
                             val index = rows.indexOfFirst { it.optInt("id") == selectedReelId }
-                            if(index >= 0){ pager.scrollToPage(index); selectedReelId = 0 }
+                            if(index >= 0) pager.scrollToPage(index)
+                            else notice = "الريل المختار لم يعد ضمن المقترحات الحالية."
+                            selectedReelId = 0
                         }
                     }
                     LaunchedEffect(pager.currentPage,rows.size,nextReels){
                         if(pager.currentPage>=rows.size-3 && nextReels.isNotBlank() && !moreReels){
                             moreReels=true
                             try{val result=api.request("/api/reels?before="+nextReels+(if(savedReels)"&saved=1"else ""));rows=(rows+result.rows()).distinctBy{it.optInt("id")};nextReels=result.optString("next_cursor").takeUnless{it=="null"}.orEmpty()}
+                            catch(e:CancellationException){throw e}
                             catch(e:Exception){contentError="تعذّر تحميل المزيد من الريلز."}
                             finally{moreReels=false}
                         }
                     }
                     Box(Modifier.weight(1f).fillMaxWidth().background(Color.Black)) {
-                        VerticalPager(state = pager, modifier = Modifier.fillMaxSize()) { index ->
+                        VerticalPager(state = pager, key = { rows[it].getInt("id") }, modifier = Modifier.fillMaxSize()) { index ->
                             val row = rows[index]
                             ReelItemView(
                                 row = row,
@@ -945,7 +964,14 @@ fun ServerAppScreen(baseUrl: String) {
                                     Text("ريلز مقترحة",style=MaterialTheme.typography.titleMedium)
                                     LazyRow(horizontalArrangement=Arrangement.spacedBy(8.dp)){
                                         items(homeReels,key={it.optInt("id")}){clip->
-                                            Surface(onClick={directReel=clip.optInt("id").toString();tab=1;page="";revision++},
+                                            Surface(onClick={
+                                                savedReels = false
+                                                directReel = ""
+                                                selectedReelId = clip.getInt("id")
+                                                tab = 1
+                                                page = ""
+                                                revision++
+                                            },
                                                 shape=RoundedCornerShape(14.dp),color=MaterialTheme.colorScheme.surfaceVariant){
                                                 Column(Modifier.width(112.dp).padding(8.dp)){
                                                     val cover=clip.optString("preview_url")
@@ -1820,9 +1846,9 @@ private fun ReelItemView(
     val url = row.optString("video_url")
     val context = LocalContext.current
     var isPlaying by remember(url) { mutableStateOf(active) }
-    var playbackError by remember(url) { mutableStateOf<String?>(null) }
-    var buffering by remember(url) { mutableStateOf(true) }
     var retryKey by remember(url) { mutableIntStateOf(0) }
+    var playbackError by remember(url, active, locked, retryKey) { mutableStateOf<String?>(null) }
+    var buffering by remember(url, active, locked, retryKey) { mutableStateOf(true) }
     var muted by remember(url) { mutableStateOf(false) }
     var durationMs by remember(url) { mutableLongStateOf(0L) }
     var positionMs by remember(url) { mutableLongStateOf(0L) }
@@ -1896,7 +1922,7 @@ private fun ReelItemView(
 
     LaunchedEffect(active) { isPlaying = active }
     // A player is owned by the current page only. Swiping releases its decoder.
-    val player = remember(url, active, retryKey) {
+    val player = remember(url, active, locked, retryKey) {
         if (active && !locked && url.startsWith("https://")) {
             ExoPlayer.Builder(context).build().apply {
                 repeatMode = Player.REPEAT_MODE_ONE

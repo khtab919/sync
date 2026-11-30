@@ -17,7 +17,7 @@ print(render_to_string('core/live_room.html',{'config':config,'nonce':'test-only
   const url=new URL(req.url,'http://localhost');
   if(url.pathname.startsWith('/static/core/')){
    const name=path.basename(url.pathname);
-   if(!['live-stage.js','live-media.js','live-stage.css','gift-cinema.js','gift-cinema.css','relaxia-voice-royal.css','room-moderation-ui.css','room-moderation-ui.js','livekit-client.umd.min.js'].includes(name)){res.writeHead(404).end();return}
+   if(!['live-stage.js','live-media.js','live-stage.css','gift-cinema.js','gift-cinema.css','relaxia-voice-royal.css','room-moderation-ui.css','room-moderation-ui.js','royal-room.css','relaxia-audience.css','relaxia-audience.js','livekit-client.umd.min.js'].includes(name)){res.writeHead(404).end();return}
    res.setHeader('Content-Type',name.endsWith('.css')?'text/css':'application/javascript');
    res.end(fs.readFileSync(path.join(root,'core/static/core',name)));return;
   }
@@ -41,6 +41,7 @@ print(render_to_string('core/live_room.html',{'config':config,'nonce':'test-only
    try{await room.waitForFunction(()=>window.relaxiaStageLoaded===true,{timeout:7000});}
    catch(e){throw new Error(mode+' live bootstrap failed: '+errors.slice(0,3).join(' | '));}
    assert.equal(await room.locator('#stage').isVisible(),true);
+   assert.equal(await room.evaluate(()=>typeof window.RelaxiaAudience?.open),'function');
    await room.close();
   }
   // Regression for Android D06: the live DOM and scripts exist, yet
