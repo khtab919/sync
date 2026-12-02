@@ -10,6 +10,12 @@ html[data-theme] body.audio-mode #stage.royal-room {
              radial-gradient(ellipse at 94% 53%,#82b4ef12,transparent 44%),var(--night)!important;
   color:var(--ink)!important;
 }
+html[data-theme=light] body.audio-mode #stage.royal-room {
+  --night:#214474;
+  --stage-light:#c6daef;
+  background:radial-gradient(ellipse at 75% 24%,#e4effa80,transparent 38%),
+             linear-gradient(180deg,#254d81 0 8%,var(--stage-light) 28%,#507398 49%,var(--night) 85%)!important;
+}
 html[data-theme] body.audio-mode #stage.royal-room[data-theme=diamond]{--night:#10131d;--stage-light:#43495b;--halo:#d6e5f7}
 html[data-theme] body.audio-mode #stage.royal-room[data-theme=emerald]{--night:#081e23;--stage-light:#185049;--halo:#97e6cf}
 html[data-theme] body.audio-mode #stage.royal-room[data-theme=amethyst]{--night:#19152b;--stage-light:#493766;--halo:#d1b8fa}
