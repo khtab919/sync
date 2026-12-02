@@ -431,6 +431,13 @@ def creator_detail(request, creator_id):
     return JsonResponse(profile_json(creator, request.actor))
 
 
+@transaction.atomic
+def record_follow(actor, creator):
+    from .wallet_v2 import notice
+    _, created = Follow.objects.get_or_create(user=actor, creator=creator)
+    if created:
+        notice(creator, "متابع جديد", actor.profile.display_name or actor.username, "follow", actor.pk)
+
 @endpoint(['POST'])
 def follow(request, creator_id):
     creator = User.objects.filter(pk=creator_id, is_active=True).first()
@@ -442,7 +449,7 @@ def follow(request, creator_id):
     if type(enabled) is not bool:
         raise ApiError('invalid_follow')
     if enabled:
-        Follow.objects.get_or_create(user=request.actor, creator=creator)
+        record_follow(request.actor, creator)
     else:
         Follow.objects.filter(user=request.actor, creator=creator).delete()
     return JsonResponse(profile_json(creator, request.actor))

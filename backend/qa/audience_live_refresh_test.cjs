@@ -74,4 +74,19 @@ title.textContent = 'متجر الهدايا';
 const before = entries.children[0].textContent;
 window.drawState({ viewers: 0, participants_visible: [] });
 assert.equal(entries.children[0].textContent, before, 'do not mutate other room sheets');
-console.log('audience live-refresh smoke test passed');
+async function checkAudiencePagination() {
+  const first = {user_id: 1, name: 'ليلى'};
+  const second = {user_id: 2, name: 'مريم'};
+  state = {viewers: 2, participants_visible: [first], audience_next: 1};
+  title.textContent = 'المشاهدون والمشاركون';
+  window.RelaxiaAudience.open();
+  window.RelaxiaRoomModeration.loadAudience = async () => ({
+    participants_visible: [second], audience_next: null,
+  });
+  const more = sheet.children.find(child => child.textContent === 'عرض المزيد');
+  await more.listeners.click();
+  const rows = sheet.children.find(child => child.className === 'audience-entries').children;
+  assert.deepEqual(rows.map(row => row.children[1].children[0].textContent), [first.name, second.name]);
+  assert.equal(more.hidden, true);
+}
+checkAudiencePagination().catch(error => { console.error(error); process.exitCode = 1; });

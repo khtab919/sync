@@ -10,7 +10,7 @@ from django.http import JsonResponse,HttpResponse
 from django.shortcuts import render
 from django.utils import timezone
 from django.views.decorators.csrf import csrf_exempt
-from .views import endpoint,ApiError,text,amount,User
+from .views import endpoint,ApiError,text,amount,User,record_follow
 from .models import Profile,SessionToken,LiveBroadcast,LiveAdmission,LiveComment,LiveLike,LiveReport,LiveRoomTicket,FinancialOperation,UserBlock
 from . import finance
 from .mobile_admin import require_admin,audit
@@ -194,6 +194,14 @@ def broadcasts(request):
         try:provider('CreateRoom',{'name':room_name(row),'empty_timeout':60,'departure_timeout':10,'max_participants':max(maximum+2,speakers+1)})
         except ApiError:
             row.status='failed';row.ended_at=timezone.now();row.save();raise
+        from .models import UserNotification
+        from .paging import visible_owners
+        excluded = visible_owners(request.actor) | {request.actor.pk}
+        UserNotification.objects.bulk_create([
+            UserNotification(user=user, kind="live_invite", reference=str(row.pk),
+                             title="دعوة إلى البث", body=row.title)
+            for user in invited if user.pk not in excluded
+        ])
         return JsonResponse(describe(row,request.actor),status=201)
     rows=LiveBroadcast.objects.filter(status__in=LIVE,owner__is_active=True).select_related('owner__profile').order_by('-viewers','-created_at')[:50]
     items=[];healthy=enabled()
@@ -376,14 +384,14 @@ def room_events(request,broadcast_id):
             if request.payload.get('following') is False:
                 Follow.objects.filter(user=request.actor,creator=target).delete()
             else:
-                Follow.objects.get_or_create(user=request.actor,creator=target)
+                record_follow(request.actor,target)
         elif action=='follow':
             from .models import Follow
             if request.actor.pk==row.owner_id:raise ApiError('invalid_action')
             if request.payload.get('following') is False:
                 Follow.objects.filter(user=request.actor,creator=row.owner).delete()
             else:
-                Follow.objects.get_or_create(user=request.actor,creator=row.owner)
+                record_follow(request.actor,row.owner)
         elif action in ('report','report_user'):
             target=None
             if action=='report_user':

@@ -23,6 +23,21 @@ class PublicationReleaseTests(TestCase):
         headers={"HTTP_AUTHORIZATION":"Bearer "+self.tokens[(user or self.host).pk]}
         if data is None:return self.client.get(path,**headers)
         return self.client.post(path,json.dumps(data),content_type="application/json",**headers)
+    def test_notification_history_and_follow_retry(self):
+        path = "/api/notifications"
+        UserNotification.objects.bulk_create([UserNotification(user=self.host, title=str(i)) for i in range(105)])
+        first = self.request(path).json()
+        self.assertEqual(len(first["items"]), 100)
+        for _ in range(2):
+            response = self.request(f"/api/creators/{self.host.pk}/follow", {"enabled": True}, self.buyer)
+            self.assertEqual(response.status_code, 200)
+        older = self.request(path + "?before=" + first["next_cursor"]).json()
+        self.assertEqual(len(older["items"]), 5)
+        self.assertEqual(older["unread"], 106)
+        self.assertIsNone(older["next_cursor"])
+        self.assertFalse({x["id"] for x in first["items"]} & {x["id"] for x in older["items"]})
+        self.assertEqual(self.request(path, user=self.buyer).json()["items"], [])
+
     def test_only_confirmed_earnings_withdrawable(self):
         def withdraw(n):
             return self.request("/api/withdrawals",{"amount_cents":n,"network":"usdttrc20","destination":"T"+"A"*33,"request_key":str(uuid.uuid4())})

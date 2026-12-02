@@ -44,7 +44,7 @@
         if(cursor!==nextPage)return;
         depth++;
         for(const person of page.participants_visible)extra.set(person.user_id,person);
-        nextPage=page.audience_next;draw(true);
+        nextPage=page.audience_next;more.textContent='عرض المزيد';draw(true);
       }catch(e){more.textContent='إعادة محاولة تحميل المزيد'}finally{more.disabled=false}
     });
     let lastSnapshot = '';
@@ -78,7 +78,9 @@
         })().catch(()=>{}).finally(()=>{more.disabled=false});
       }
       more.hidden=nextPage==null;
-      const users = [...new Map([...extra.values(),...participants]
+      const currentIds = new Set(participants.map(person => Number(person.user_id)));
+      const laterPages = [...extra.values()].filter(person => !currentIds.has(Number(person.user_id)));
+      const users = [...new Map([...participants,...laterPages]
         .filter(p => Number.isInteger(Number(p.user_id)) && Number(p.user_id) > 0)
         .map(p => [Number(p.user_id), p])).values()];
       const count = Math.max(0, Number(data.viewers || 0));
