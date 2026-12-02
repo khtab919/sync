@@ -427,9 +427,23 @@ fun ServerAppScreen(baseUrl: String) {
     }
     LaunchedEffect(signedIn, profile.optInt("id"), revision) {
         if (signedIn) runCatching {
-            unreadNotifications = api.request("/api/notifications").optInt("unread")
+            unreadNotifications = api.request("/api/notifications?limit=1").optInt("unread")
         }
         else unreadNotifications = 0
+    }
+    var noticeCursor by remember(screen, signedIn, revision) { mutableStateOf("") }
+    var requestedNoticeCursor by remember(screen, signedIn, revision) { mutableStateOf("") }
+    LaunchedEffect(screen, signedIn, revision, requestedNoticeCursor) {
+        if (!signedIn || screen != "الإشعارات" || requestedNoticeCursor.isEmpty()) return@LaunchedEffect
+        try {
+            val result = api.request("/api/notifications?before=$requestedNoticeCursor")
+            rows = (rows + result.rows()).distinctBy { it.getLong("id") }
+            unreadNotifications = result.getInt("unread")
+            noticeCursor = result.optString("next_cursor").takeUnless { it == "null" }.orEmpty()
+            notice = ""
+        } catch (e: CancellationException) { throw e }
+        catch (e: Exception) { notice = "تعذّر تحميل الإشعارات الأقدم. أعد المحاولة." }
+        finally { requestedNoticeCursor = "" }
     }
     var loadedRowsScreen by remember { mutableStateOf("") }
     LaunchedEffect(screen, signedIn, revision) {
@@ -469,6 +483,7 @@ fun ServerAppScreen(baseUrl: String) {
                     val result = api.request("/api/notifications")
                     rows = result.rows()
                     unreadNotifications = result.optInt("unread")
+                    noticeCursor = result.optString("next_cursor").takeUnless { it == "null" }.orEmpty()
                 }
                 "الدعم وخدمة العملاء" -> rows = api.request("/api/support").rows()
             }
@@ -1410,19 +1425,47 @@ fun ServerAppScreen(baseUrl: String) {
                         "الإشعارات" -> {
                             if(rows.isEmpty() && !loading && contentError.isBlank()) item {
                                 ReferenceEmpty(Icons.Rounded.NotificationsNone, "لا توجد إشعارات",
-                                    "ستظهر هنا إشعارات المعاملات.")
+                                    "ستظهر هنا إشعاراتك ودعوات البث.")
                             }
                             items(rows) { row -> Box(Modifier.padding(horizontal = 18.dp)) {
                                 ReferenceCard { Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                     Text(row.optString("title"), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                                     Text(row.optString("body"))
+                                    val target = row.optString("reference")
+                                    when (row.optString("kind")) {
+                                        "follow" -> target.toIntOrNull()?.let { id ->
+                                            TextButton(onClick = { showCreator(id) }) { Text("عرض الملف الشخصي") }
+                                        }
+                                        "live_invite", "live_gift" -> TextButton(onClick = {
+                                            selectedHomeRoomId = target
+                                            open("البث المباشر")
+                                        }) { Text("عرض البث") }
+                                        "published" -> if (target.startsWith("reel:")) {
+                                            target.substringAfter(':').toIntOrNull()?.let { id ->
+                                                TextButton(onClick = { directReel = id.toString(); page = ""; tab = 1; revision++ }) { Text("عرض الريل") }
+                                            }
+                                        } else if (target.startsWith("photo:") || target.startsWith("service:")) {
+                                            TextButton(onClick = { open("حسابي") }) { Text("عرض منشوراتي") }
+                                        }
+                                    }
                                     if (row.isNull("read_at")) TextButton(onClick = { perform {
                                         api.request("/api/notifications", "POST",
                                             JSONObject().put("ids", org.json.JSONArray().put(row.optInt("id"))))
-                                        revision++
+                                        if (page == "الإشعارات") {
+                                            rows = rows.map { current ->
+                                                if (current.optLong("id") == row.getLong("id"))
+                                                    JSONObject(current.toString()).put("read_at", true) else current
+                                            }
+                                            unreadNotifications = (unreadNotifications - 1).coerceAtLeast(0)
+                                        }
                                     } }) { Text("تعليم كمقروء") }
                                 } }
                             } }
+                            if (noticeCursor.isNotEmpty()) item {
+                                TextButton(enabled = requestedNoticeCursor.isEmpty(), onClick = { requestedNoticeCursor = noticeCursor }) {
+                                    Text(if (requestedNoticeCursor.isEmpty()) "عرض إشعارات أقدم" else "جارٍ التحميل…")
+                                }
+                            }
                         }
                         "إرسال بلاغ" -> item { FormColumn {
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { listOf("service" to "عرض", "reel" to "ريل", "user" to "حساب", "message" to "رسالة").forEach { (kind, label) -> FilterChip(reportKind == kind, { reportKind = kind }, label = { Text(label) }) } }

@@ -136,6 +136,8 @@ def action(request,row,a):
             pk=LivePK.objects.filter(broadcast=row,cancelled_at__isnull=True,ends_at__gt=timezone.now()).order_by('-id').first()
             team=next((i for i,members in enumerate(pk.teams) if recipient_id in members),None) if pk else None
             LiveGiftEvent.objects.create(broadcast=row,operation=op,gift_code=gift.code,gift_name=gift.name,symbol=gift.symbol,effect=gift.effect,combo_count=combo,pk_round=pk if team is not None else None,team=team)
+            from .wallet_v2 import notice
+            notice(target, "وصلتك هدية", f"{gift.name} × {combo}", "live_gift", row.pk)
         return
     if kind=='pk_start':
         from .live import synchronize

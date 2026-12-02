@@ -107,6 +107,9 @@ class LiveBroadcastTests(TestCase):
         self.assertEqual(self.request('/api/live',user=self.viewer).json()['items'],[])
     def test_invitation_ban_and_real_viewer_count(self):
         row=self.create(True,True);self.assertEqual(self.join(row,self.other).status_code,403);self.join(row)
+        notices = self.request('/api/notifications', user=self.viewer).json()['items']
+        self.assertEqual([(n['kind'], n['reference']) for n in notices], [('live_invite', str(row.pk))])
+        self.assertEqual(self.request('/api/notifications', user=self.other).json()['items'], [])
         a=LiveAdmission.objects.select_related('broadcast__owner','user','operation').get(broadcast=row,user=self.viewer)
         self.parts.append({'identity':str(a.pk),'tracks':[]});live.synchronize(row,True);row.refresh_from_db();self.assertEqual(row.viewers,1)
         token=live.join_token(a,__import__('core.models',fromlist=['SessionToken']).SessionToken.objects.get(user=self.viewer))

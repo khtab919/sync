@@ -341,10 +341,14 @@ def payout_ipn(request):
 def notifications(request):
     if request.method == "GET":
         qs = UserNotification.objects.filter(user=request.actor)
-        return JsonResponse({"unread": qs.filter(read_at__isnull=True).count(),
-                             "items": list(qs.order_by("-created_at").values(
-                                 "id", "kind", "title", "body", "reference",
-                                 "created_at", "read_at")[:100])})
+        from .paging import page_rows
+        page, cursor = page_rows(qs, request)
+        fields = ("id", "kind", "title", "body", "reference", "created_at", "read_at")
+        return JsonResponse({
+            "unread": qs.filter(read_at__isnull=True).count(),
+            "items": [{key: getattr(row, key) for key in fields} for row in page],
+            "next_cursor": cursor,
+        })
     ids = request.payload.get("ids")
     if not isinstance(ids, list) or len(ids) > 100 or any(type(i) is not int for i in ids):
         raise ApiError("invalid_notification_ids")
