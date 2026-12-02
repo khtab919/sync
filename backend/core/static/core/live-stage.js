@@ -850,7 +850,7 @@ if($('emojiBtn'))$('emojiBtn').onclick=()=>{
 layout();updateQuickMic();window.relaxiaStageLoaded=true;
 // These seats use room metadata; they are placeholders, not fabricated online users.
 if(config.mode==='audio')drawAudioSeats({
- max_speakers:8,
+ max_speakers:config.maxSpeakers || 9,
  speakers:[{identity:'host-'+config.ownerId,name:config.ownerName,owner:true,avatar_url:config.ownerAvatar||''}]
 });
 // Load seats, audience and chat before LiveKit connects, including recovery states.
