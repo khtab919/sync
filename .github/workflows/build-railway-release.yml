@@ -96,6 +96,13 @@ jobs:
           fi
           grep -F "package: name='com.aistudio.layalilounge.x9m4kp'" release-badging.txt
 
+      - name: Retain verified unsigned release for offline signing
+        uses: actions/upload-artifact@v4
+        with:
+          name: Relaxia-Railway-offline-signing
+          path: app/build/outputs/apk/release/app-release-unsigned.apk
+          retention-days: 2
+
       - name: Require NEW signing key for the original package (reinstall required)
         env:
           RELAXIA_NEW_KEYSTORE_BASE64: ${{ secrets.RELAXIA_NEW_KEYSTORE_BASE64 }}
