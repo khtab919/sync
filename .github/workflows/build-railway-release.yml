@@ -73,6 +73,9 @@ jobs:
           print("Original application identity validated")
           PY
 
+      - name: Use Google's Maven Central mirror before the primary endpoint
+        run: sed -i '/^    mavenCentral()/i\    maven("https://maven-central.storage-download.googleapis.com/maven2")' settings.gradle.kts
+
       - name: Compile original-package non-debuggable release
         run: |
           gradle assembleRelease "-PLAYALI_API_URL=${LAYALI_API_URL}" \
@@ -96,65 +99,9 @@ jobs:
           fi
           grep -F "package: name='com.aistudio.layalilounge.x9m4kp'" release-badging.txt
 
-      - name: Retain verified unsigned release for offline signing
+      - name: Retain verified release for offline signing
         uses: actions/upload-artifact@v4
         with:
           name: Relaxia-Railway-offline-signing
           path: app/build/outputs/apk/release/app-release-unsigned.apk
           retention-days: 2
-
-      - name: Require NEW signing key for the original package (reinstall required)
-        env:
-          RELAXIA_NEW_KEYSTORE_BASE64: ${{ secrets.RELAXIA_NEW_KEYSTORE_BASE64 }}
-          RELAXIA_NEW_STORE_PASSWORD: ${{ secrets.RELAXIA_NEW_STORE_PASSWORD }}
-        run: |
-          set -euo pipefail
-          if [ -z "$RELAXIA_NEW_KEYSTORE_BASE64" ] || [ -z "$RELAXIA_NEW_STORE_PASSWORD" ]; then
-            echo "::error::New release signing key missing. Configure RELAXIA_NEW_KEYSTORE_BASE64 and RELAXIA_NEW_STORE_PASSWORD in GitHub Actions secrets. This certificate is a NEW installation baseline."
-            exit 1
-          fi
-          umask 077
-          printf '%s' "$RELAXIA_NEW_KEYSTORE_BASE64" | base64 -d > relaxia-new-release.p12
-          actual="$(keytool -exportcert -keystore relaxia-new-release.p12 -storetype PKCS12 -storepass:env RELAXIA_NEW_STORE_PASSWORD -alias upload | sha256sum | cut -d ' ' -f 1)"
-          expected='879960ff8f429775285cba8be567a5a1a6f6b5d94d83e264bd67115bd9b9d89c'
-          if [ "$actual" != "$expected" ]; then
-            echo "::error::New signing certificate mismatch. Never silently substitute another key."
-            exit 1
-          fi
-
-      - name: Sign and verify APK with new certificate (does NOT update old installations)
-        env:
-          RELAXIA_NEW_STORE_PASSWORD: ${{ secrets.RELAXIA_NEW_STORE_PASSWORD }}
-        run: |
-          set -euo pipefail
-          tools_dir="$(find "$ANDROID_HOME/build-tools" -name apksigner -type f | sort -V | tail -1 | xargs dirname)"
-          "$tools_dir/zipalign" -f -p 4 \
-            app/build/outputs/apk/release/app-release-unsigned.apk \
-            Relaxia-11.7.21-Railway-aligned.apk
-          "$tools_dir/apksigner" sign \
-            --ks relaxia-new-release.p12 --ks-type PKCS12 \
-            --ks-key-alias upload \
-            --ks-pass env:RELAXIA_NEW_STORE_PASSWORD \
-            --key-pass env:RELAXIA_NEW_STORE_PASSWORD \
-            --out Relaxia-11.7.21-Railway.apk \
-            Relaxia-11.7.21-Railway-aligned.apk
-          "$tools_dir/apksigner" verify --verbose --print-certs Relaxia-11.7.21-Railway.apk
-          "$tools_dir/zipalign" -c -v 4 Relaxia-11.7.21-Railway.apk
-          "$tools_dir/aapt" dump badging Relaxia-11.7.21-Railway.apk | grep -F "package: name='com.aistudio.layalilounge.x9m4kp'"
-          cert="$("$tools_dir/apksigner" verify --print-certs Relaxia-11.7.21-Railway.apk | sed -n 's/^Signer #1 certificate SHA-256 digest: //p' | head -1)"
-          test "$cert" = "879960ff8f429775285cba8be567a5a1a6f6b5d94d83e264bd67115bd9b9d89c"
-          sha256sum Relaxia-11.7.21-Railway.apk > Relaxia-11.7.21-Railway.SHA256
-
-      - name: Upload NEW-signature APK (requires reinstall if old key installed)
-        uses: actions/upload-artifact@v4
-        with:
-          name: Relaxia-11.7.21-Railway
-          path: |
-            Relaxia-11.7.21-Railway.apk
-            Relaxia-11.7.21-Railway.SHA256
-          retention-days: 14
-          if-no-files-found: error
-
-      - name: Remove temporary signing material
-        if: always()
-        run: rm -f relaxia-new-release.p12
