@@ -298,9 +298,18 @@ class ReferenceDesignTest {
 
     @Test fun liveCardShowsRealMetadataAndEntryAction(){
         var opened=false
-        compose.setContent { MyApplicationTheme { Surface(Modifier.width(320.dp)) { Column(Modifier.padding(16.dp)) { LiveBroadcastCard(JSONObject().put("owner_name","حساب الاختبار").put("title","جلسة مباشرة").put("viewers",12).put("private",true).put("price_cents",100)){opened=true} } } } }
-        compose.onNodeWithText("جلسة مباشرة").performClick();org.junit.Assert.assertTrue(opened)
-        compose.onNodeWithText("12 مشاهد · مدفوع: 100").assertExists()
+        val room = JSONObject().put("owner_name", "حساب الاختبار").put("title", "جلسة مباشرة")
+            .put("mode", "audio").put("viewers", 12).put("private", true).put("price_cents", 100)
+        compose.setContent { MyApplicationTheme {
+            Surface(Modifier.width(320.dp)) { Column(Modifier.padding(16.dp)) {
+                LiveBroadcastCard(room) { opened=true }
+            } }
+        } }
+        compose.onNodeWithText("جلسة مباشرة").performClick()
+        org.junit.Assert.assertTrue(opened)
+        compose.onNodeWithText("حساب الاختبار").assertExists()
+        compose.onNodeWithText("غرفة صوتية · 12 مشاهد").assertExists()
+        compose.onNodeWithText("100 كوينز").assertExists()
         screenshot("15-live-card-small-screen")
     }
 
