@@ -203,21 +203,29 @@ def broadcasts(request):
             for user in invited if user.pk not in excluded
         ])
         return JsonResponse(describe(row,request.actor),status=201)
-    rows=LiveBroadcast.objects.filter(status__in=LIVE,owner__is_active=True).select_related('owner__profile').order_by('-viewers','-created_at')[:50]
-    items=[];healthy=enabled()
-    if healthy:
+    items=[]
+    reason=None if enabled() else 'live_not_configured'
+    if reason is None:
         try:provider('ListRooms',{})
-        except ApiError:healthy=False
-    for row in rows:
-        try:synchronize(row)
-        except ApiError:healthy=False;continue
-        if row.status!='active':continue
-        if row.invite_only and row.owner_id!=request.actor.pk and not row.invited.filter(pk=request.actor.pk).exists():continue
-        try:authorized(row,request.actor)
-        except ApiError:continue
-        if request.GET.get('q','').strip().lower() not in (row.title+' '+row.owner.profile.display_name+' '+row.owner.username).lower():continue
-        items.append(describe(row,request.actor))
-    return JsonResponse({'items':items,'stage_version':3,'available':healthy,'can_broadcast':profile.broadcast_allowed,'recording':False,'max_viewers':min(100,int(os.environ.get('LAYALI_MAX_LIVE_VIEWERS','25')))})
+        except ApiError:reason='live_server_unavailable'
+    if reason is None:
+        rows=LiveBroadcast.objects.filter(status__in=LIVE,owner__is_active=True).select_related('owner__profile').order_by('-viewers','-created_at')[:50]
+        for row in rows:
+            try:synchronize(row)
+            except ApiError:continue
+            if row.status!='active':continue
+            if row.invite_only and row.owner_id!=request.actor.pk and not row.invited.filter(pk=request.actor.pk).exists():continue
+            try:authorized(row,request.actor)
+            except ApiError:continue
+            if request.GET.get('q','').strip().lower() not in (row.title+' '+row.owner.profile.display_name+' '+row.owner.username).lower():continue
+            items.append(describe(row,request.actor))
+
+    # Only the owner can recover a room that was created before the Android
+    # client managed to fetch its first admission ticket.
+    own_room=LiveBroadcast.objects.filter(owner=request.actor,status__in=LIVE).order_by('-created_at').values_list('pk',flat=True).first() if profile.broadcast_allowed else None
+    return JsonResponse({'items':items,'stage_version':3,'available':reason is None,
+        'unavailable_reason':reason,'own_room_id':own_room,'can_broadcast':profile.broadcast_allowed,
+        'recording':False,'max_viewers':min(100,int(os.environ.get('LAYALI_MAX_LIVE_VIEWERS','25')))})
 
 @endpoint(['GET','POST'])
 def detail(request,broadcast_id):

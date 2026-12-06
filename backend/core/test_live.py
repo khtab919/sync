@@ -38,6 +38,30 @@ class LiveBroadcastTests(TestCase):
         self.assertFalse(claims['video']['canPublish']);self.assertFalse(claims['video'].get('roomRecord',False));self.assertFalse(claims['video'].get('roomCreate',False));self.assertLessEqual(claims['exp']-claims['iat'],30)
         self.assertNotIn('MediaRecorder',room.content.decode());self.assertNotIn('test-secret-not-production',room.content.decode())
         created=next(c for c in self.mock.call_args_list if c.args[0]=='CreateRoom');self.assertNotIn('egress',created.args[1])
+    def test_starting_room_can_be_recovered_only_by_its_owner(self):
+        response = self.request('/api/live', {'title': 'Recover room', 'mode': 'audio'})
+        self.assertEqual(response.status_code, 201)
+        room_id = response.json()['id']
+        host_listing = self.request('/api/live?q=does-not-match').json()
+        guest_listing = self.request('/api/live', user=self.viewer).json()
+        self.assertEqual(host_listing['own_room_id'], room_id)
+        self.assertIsNone(guest_listing['own_room_id'])
+        self.assertEqual(guest_listing['items'], [])
+        self.assertEqual(self.join(LiveBroadcast.objects.get(pk=room_id), self.owner).status_code, 200)
+        self.assertEqual(LiveBroadcast.objects.count(), 1)
+
+    def test_disabled_and_unreachable_media_have_different_status(self):
+        with patch.dict(os.environ, {'LAYALI_LIVE_ENABLED': '0'}):
+            result = self.request('/api/live').json()
+            self.assertFalse(result['available'])
+            self.assertEqual(result['unavailable_reason'], 'live_not_configured')
+            self.mock.assert_not_called()
+        self.mock.side_effect = live.ApiError('live_server_unavailable', 503)
+        result = self.request('/api/live').json()
+        self.assertFalse(result['available'])
+        self.assertEqual(result['unavailable_reason'], 'live_server_unavailable')
+        self.assertEqual(result['items'], [])
+
     def test_paid_access_is_held_once_and_actual_duration_settles_eighty_percent(self):
         row=self.create(True)
         self.assertEqual(self.request(f'/api/live/{row.pk}/admission',{},self.viewer).status_code,409)

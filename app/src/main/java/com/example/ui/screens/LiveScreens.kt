@@ -17,6 +17,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.material.icons.filled.*
 
 import androidx.compose.foundation.horizontalScroll
@@ -52,8 +53,10 @@ import org.json.JSONArray
 import java.net.URLEncoder
 
 private fun liveError(e:Exception)=when(e.message){
-    "live_update_required"->"حدّث الخادم لتفعيل الغرف الصوتية ذات 8 مقاعد والهدايا الجديدة."
-    "live_not_configured","live_server_unavailable"->"خادم البث غير متاح. حدّث الخادم وتحقق من إعداداته."
+    "live_update_required"->"يلزم تحديث خادم Relaxia لتشغيل هذه النسخة من الغرف."
+    "live_not_configured"->"خدمة الصوت والصورة غير مفعّلة على الخادم."
+    "live_server_unavailable"->"تعذّر الاتصال بخدمة الصوت والصورة. حاول بعد قليل."
+    "invalid_input"->"تحقّق من عنوان البث وإعدادات الغرفة."
     "invalid_stage_mode","invalid_live_limits"->"تحقق من عدد المتحدثين والمشاهدين ومدة الخدمة."
     "already_broadcasting"->"لديك بث جارٍ بالفعل. أنهِ الجلسة السابقة أولًا."
     "live_capacity"->"اكتمل العدد المسموح لهذه الجلسة."
@@ -74,6 +77,12 @@ private fun liveError(e:Exception)=when(e.message){
     var price by remember{mutableStateOf("100")};var limit by remember{mutableStateOf("25")};var minimum by remember{mutableStateOf("30")};var gifts by remember{mutableStateOf(true)}
     var roomFilter by remember(initialFilter){mutableStateOf(if(initialFilter in listOf("audio","video","free","paid"))initialFilter else "all")};var audioOnly by remember(initialFilter){mutableStateOf(initialFilter=="audio")};var speakers by remember(initialFilter){mutableStateOf(if(initialFilter=="audio")"9" else "1")};var giftGoal by remember{mutableStateOf("0")}
     var selected by remember{mutableStateOf<JSONObject?>(null)};var active by remember{mutableStateOf<JSONObject?>(null)};var activeId by remember{mutableStateOf("")}
+    var listError by remember { mutableStateOf("") }
+    var checkedLive by remember { mutableStateOf(false) }
+    var listRefresh by remember { mutableIntStateOf(0) }
+    var ownRoomId by remember { mutableStateOf("") }
+    var pendingHostRoom by remember { mutableStateOf("") }
+    val resumableHostRoom = pendingHostRoom.ifBlank { ownRoomId }
     var roomPassword by remember{mutableStateOf("")}
     // A home card deep-links into this actual broadcast, with the existing
     // paid-room confirmation intact. Do not auto-charge or create a room.
@@ -95,7 +104,52 @@ private fun liveError(e:Exception)=when(e.message){
         roomPassword=""
         activeId=row.getString("id");selected=null
     }}
-    LaunchedEffect(query){rows=emptyList();var retryDelay=5000L;while(true){try{val result=api.request("/api/live?q="+URLEncoder.encode(query,"UTF-8"));if(result.optInt("stage_version")<3)throw IllegalStateException("live_update_required");val a=result.optJSONArray("items");rows=if(a==null)emptyList()else(0 until a.length()).map{a.getJSONObject(it)};allowed=result.optBoolean("can_broadcast");available=result.optBoolean("available");maximumLimit=result.optInt("max_viewers",25);error=""}catch(e:CancellationException){throw e}catch(e:Exception){allowed=false;available=false;error=liveError(e)};delay(retryDelay);retryDelay=if(error.isBlank())5000L else (retryDelay*2).coerceAtMost(30000L)}}
+    suspend fun resumeHostRoom(roomId: String) {
+        try {
+            val ticket = api.request("/api/live/$roomId/admission", "POST", JSONObject())
+            activeId = roomId
+            active = ticket
+            pendingHostRoom = ""
+            create = false
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            if (e.message in setOf("broadcast_unavailable", "broadcast_ended")) {
+                pendingHostRoom = ""
+                ownRoomId = ""
+                listRefresh++
+            }
+            throw e
+        }
+    }
+    LaunchedEffect(query, listRefresh, activeId, active != null) {
+        if (active != null) return@LaunchedEffect
+        var retryDelay = 5000L
+        while (true) {
+            try {
+                val result = api.request("/api/live?q=" + URLEncoder.encode(query, "UTF-8"))
+                if (result.optInt("stage_version") < 3) throw IllegalStateException("live_update_required")
+                val items = result.optJSONArray("items")
+                rows = if (items == null) emptyList() else (0 until items.length()).map { items.getJSONObject(it) }
+                allowed = result.optBoolean("can_broadcast")
+                available = result.optBoolean("available")
+                maximumLimit = result.optInt("max_viewers", 25)
+                ownRoomId = if (result.isNull("own_room_id")) "" else result.optString("own_room_id")
+                listError = if (available) "" else liveError(
+                    IllegalStateException(result.optString("unavailable_reason").ifBlank { "live_server_unavailable" })
+                )
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                available = false
+                listError = liveError(e)
+            } finally {
+                checkedLive = true
+            }
+            delay(retryDelay)
+            retryDelay = if (listError.isBlank()) 5000L else (retryDelay * 2).coerceAtMost(30000L)
+        }
+    }
     active?.let{room->
         val broadcastId=activeId
         var memberId by remember(broadcastId){mutableIntStateOf(0)}
@@ -135,9 +189,12 @@ private fun liveError(e:Exception)=when(e.message){
                 finish={
                     val ending=room.optBoolean("owner")
                     onSessionClosed()
-                    active=null
-                    if(ending)scope.launch{
-                        runCatching{api.request("/api/live/$broadcastId","POST",JSONObject().put("action","end"))}
+                    active = null
+                    if (ending) act {
+                        api.request("/api/live/$broadcastId", "POST", JSONObject().put("action", "end"))
+                        ownRoomId = ""
+                        pendingHostRoom = ""
+                        listRefresh++
                     }
                 },
                 onTopup=buy
@@ -174,13 +231,29 @@ private fun liveError(e:Exception)=when(e.message){
                     FilterChip(roomFilter==key,{roomFilter=key},label={Text(label)})
                 }
             }}
-            if(allowed)item{Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
+            if (allowed && resumableHostRoom.isNotBlank()) item {
+                Button(
+                    onClick = { act { resumeHostRoom(resumableHostRoom) } },
+                    enabled = available && !busy,
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(22.dp)
+                ) { Text("متابعة البث الحالي") }
+            } else if(allowed)item{Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
                 Button({audioOnly=true;speakers="9";create=true},enabled=available&&!busy){Text("إنشاء غرفة صوتية")}
                 OutlinedButton({audioOnly=false;speakers="1";create=true},enabled=available&&!busy){Text("بث فيديو")}
             }}
             if(busy)item{LuxuryLoadingStatus("جارٍ التحميل")}
             if(error.isNotBlank())item{Text(error,color=MaterialTheme.colorScheme.error)}
-            if(!available)item{Text("البث ينتظر جاهزية خادم الوسائط. لا توجد جلسات تجريبية.",style=MaterialTheme.typography.bodyMedium)}
+            if (!checkedLive) item { LuxuryLoadingStatus("جارٍ التحقق من خدمة البث") }
+            if (listError.isNotBlank()) item {
+                Surface(color = MaterialTheme.colorScheme.surfaceVariant, shape = RoundedCornerShape(22.dp)) {
+                    Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 7.dp),
+                        verticalAlignment = Alignment.CenterVertically) {
+                        Text(listError, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+                        TextButton(onClick = { listRefresh++ }) { Text("إعادة المحاولة") }
+                    }
+                }
+            }
             if(rows.isEmpty()&&error.isBlank()&&available)item{Text("لا توجد بثوث نشطة الآن.",style=MaterialTheme.typography.bodyLarge)}
             if(filteredRooms.isEmpty()&&rows.isNotEmpty())item{Text("لا توجد غرف نشطة ضمن هذا القسم الآن.",style=MaterialTheme.typography.bodyMedium)}
             items(filteredRooms,key={it.getString("id")}){row->LiveBroadcastCard(row){selected=row}}
@@ -189,10 +262,11 @@ private fun liveError(e:Exception)=when(e.message){
     }
     selected?.let{row->
         AlertDialog(
-            onDismissRequest={selected=null;roomPassword=""},
+            onDismissRequest={selected=null;roomPassword="";error=""},
             title={Text(row.optString("title"))},
             text={
                 Column(verticalArrangement=Arrangement.spacedBy(10.dp)){
+                    if (error.isNotBlank()) Text(error, color = MaterialTheme.colorScheme.error)
                     Text(row.optString("owner_name"))
                     Text(
                         if(row.optBoolean("private"))"سعر الدخول: ${row.optLong("price_cents")} من الرصيد"
@@ -224,7 +298,41 @@ private fun liveError(e:Exception)=when(e.message){
         )
     }
     }
-    if(create){LiveHostSetupScreen(onClose={if(initialCreate)back() else create=false},audioOnly=audioOnly,onAudioOnlyChange={audioOnly=it;speakers=if(it)"9"else"1"},title=title,onTitleChange={title=it},privateLive=privateLive,onPrivateLiveChange={privateLive=it},price=price,onPriceChange={price=it},inviteOnly=inviteOnly,onInviteOnlyChange={inviteOnly=it},invites=invites,onInvitesChange={invites=it},speakers=speakers,onSpeakersChange={speakers=it},limit=limit,onLimitChange={limit=it},minimum=minimum,onMinimumChange={minimum=it},gifts=gifts,onGiftsChange={gifts=it},giftGoal=giftGoal,onGiftGoalChange={giftGoal=it},maximumLimit=maximumLimit,busy=busy||!allowed||!available,error=if(!allowed&&available&&error.isBlank())"هذا الحساب غير مخوّل لبدء بث حاليًا." else if(!available&&error.isBlank())"جارٍ التحقق من جاهزية البث…" else error,onStartStream={act{val p=price.toIntOrNull()?:0;val n=limit.toIntOrNull()?:0;val m=minimum.toIntOrNull()?:0;val t=title.trim().ifEmpty{"بث مباشر"};if(t.length<2||n !in 1..maximumLimit||m !in 30..3600||(privateLive&&p !in 1..1000000))throw IllegalArgumentException("invalid_input");val row=api.request("/api/live","POST",JSONObject().put("title",t).put("private",privateLive).put("invite_only",inviteOnly).put("price_cents",p).put("max_viewers",n).put("minimum_seconds",m).put("gifts_enabled",gifts).put("mode",if(audioOnly)"audio"else"video").put("max_speakers",speakers.toInt()).put("gift_goal_cents",giftGoal.toIntOrNull()?:0).put("invite_names",JSONArray(invites.split(',', '،').map{it.trim().removePrefix("@")}.filter{it.isNotBlank()})));create=false;active=api.request("/api/live/${row.getString("id")}/admission","POST",JSONObject());activeId=row.getString("id")}})}
+    if(create){LiveHostSetupScreen(onClose={if(initialCreate)back() else { create=false; error="" }},audioOnly=audioOnly,onAudioOnlyChange={audioOnly=it;speakers=if(it)"9"else"1"},title=title,onTitleChange={title=it},privateLive=privateLive,onPrivateLiveChange={privateLive=it},price=price,onPriceChange={price=it},inviteOnly=inviteOnly,onInviteOnlyChange={inviteOnly=it},invites=invites,onInvitesChange={invites=it},speakers=speakers,onSpeakersChange={speakers=it},limit=limit,onLimitChange={limit=it},minimum=minimum,onMinimumChange={minimum=it},gifts=gifts,onGiftsChange={gifts=it},giftGoal=giftGoal,onGiftGoalChange={giftGoal=it},maximumLimit=maximumLimit,busy=busy||!allowed||!available,
+        error=error.ifBlank {
+            when {
+                !checkedLive -> "جارٍ التحقق من جاهزية البث…"
+                listError.isNotBlank() -> listError
+                !allowed -> "هذا الحساب غير مخوّل لبدء بث حاليًا."
+                else -> ""
+            }
+        },
+        resuming=resumableHostRoom.isNotBlank(),
+        onStartStream={
+            act {
+                if (resumableHostRoom.isNotBlank()) {
+                    resumeHostRoom(resumableHostRoom)
+                    return@act
+                }
+                val p=price.toIntOrNull()?:0
+                val n=limit.toIntOrNull()?:0
+                val m=minimum.toIntOrNull()?:0
+                val t=title.trim().ifEmpty{if(audioOnly)"غرفة صوتية" else "بث مباشر"}
+                if(t.length<2||n !in 1..maximumLimit||m !in 30..3600||(privateLive&&p !in 1..1000000))
+                    throw IllegalArgumentException("invalid_input")
+                val row=api.request("/api/live","POST",JSONObject()
+                    .put("title",t).put("private",privateLive).put("invite_only",inviteOnly)
+                    .put("price_cents",p).put("max_viewers",n).put("minimum_seconds",m)
+                    .put("gifts_enabled",gifts).put("mode",if(audioOnly)"audio"else"video")
+                    .put("max_speakers",speakers.toInt()).put("gift_goal_cents",giftGoal.toIntOrNull()?:0)
+                    .put("invite_names",JSONArray(invites.split(',', '،').map{it.trim().removePrefix("@")}.filter{it.isNotBlank()})))
+                val roomId = row.getString("id")
+                pendingHostRoom = roomId
+                ownRoomId = roomId
+                resumeHostRoom(roomId)
+            }
+        })
+    }
 }
 
 @Composable internal fun LiveRoomView(baseUrl:String,bootstrap:JSONObject,api:LayaliApi,profile:((Int)->Unit)?=null,retry:()->Unit,finish:()->Unit,onTopup:()->Unit={},minimized:Boolean=false,onMinimize:(String)->Unit={},onMicStatus:(String)->Unit={},onRoomMessage:(Int,String)->Unit={_,_->}){
@@ -541,13 +649,43 @@ private fun liveError(e:Exception)=when(e.message){
     }}
 }
 
-@Composable internal fun LiveBroadcastCard(row:JSONObject,open:()->Unit){ElevatedCard(onClick=open,modifier=Modifier.fillMaxWidth()){
-                Row(Modifier.padding(16.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)){
-                    ChatAvatar(row.optString("owner_name"),48,row.optString("avatar_url"))
-                    Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(5.dp)){Text(row.optString("title"),style=MaterialTheme.typography.titleMedium);Text(row.optString("owner_name"));Text("${row.optInt("viewers")} مشاهد · "+(if(row.optBoolean("private"))"مدفوع: ${row.optLong("price_cents")}"else if(row.optBoolean("invite_only"))"بالدعوة"else"مجاني"),style=MaterialTheme.typography.bodySmall);Text((if(row.optString("mode")=="audio")"غرفة صوتية"else"بث فيديو")+" · ${row.optInt("max_speakers",1)} متحدثين كحد أقصى",style=MaterialTheme.typography.bodySmall)}
-                    Icon(Icons.Rounded.PlayCircleOutline,null)
-                }
+@Composable
+internal fun LiveBroadcastCard(row: JSONObject, open: () -> Unit) {
+    val audio = row.optString("mode") == "audio"
+    val mode = if (audio) "غرفة صوتية" else "بث فيديو"
+    val host = row.optString("owner_name").ifBlank { "صاحب البث" }
+    val access = when {
+        row.optBoolean("private") -> "${row.optLong("price_cents")} كوينز"
+        row.optBoolean("invite_only") -> "بالدعوة"
+        else -> "مجاني"
+    }
+    ElevatedCard(
+        onClick = open,
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(24.dp),
+        colors = CardDefaults.elevatedCardColors(containerColor = MaterialTheme.colorScheme.surface),
+        elevation = CardDefaults.elevatedCardElevation(defaultElevation = 3.dp)
+    ) {
+        Row(
+            Modifier.fillMaxWidth().padding(15.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            ChatAvatar(host, 48, row.optString("avatar_url"))
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                Text(row.optString("title").ifBlank { mode }, style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Text(host, style = MaterialTheme.typography.bodyMedium, maxLines = 1,
+                    overflow = TextOverflow.Ellipsis, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text("$mode · ${row.optInt("viewers")} مشاهد", style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
+            Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.primaryContainer) {
+                Text(access, Modifier.padding(horizontal = 9.dp, vertical = 8.dp),
+                    style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onPrimaryContainer)
+            }
+        }
+    }
 }
 
 private class PreviewCameraResources {
@@ -698,6 +836,7 @@ internal fun CameraPreviewSurface(
     maximumLimit: Int,
     busy: Boolean,
     error: String,
+    resuming: Boolean = false,
     onStartStream: () -> Unit
 ){
     val context = LocalContext.current
@@ -947,7 +1086,7 @@ internal fun CameraPreviewSurface(
             // Start Live Broadcast Button (Calm Relaxia teal/gold gradient)
             Button(
                 onClick={ starting = true },
-                enabled=!busy && !starting && (audioOnly || hasCameraPermission),
+                enabled=!busy && !starting && (resuming || audioOnly || hasCameraPermission),
                 modifier=Modifier.fillMaxWidth().height(52.dp),
                 shape=RoundedCornerShape(26.dp),
                 colors=ButtonDefaults.buttonColors(containerColor=Color.Transparent),
@@ -960,7 +1099,7 @@ internal fun CameraPreviewSurface(
                     contentAlignment=Alignment.Center
                 ){
                     Text(
-                        if(busy || starting)"جارٍ البدء…" else "بدء البث ((•))",
+                        if(starting)"جارٍ الاتصال…" else if(resuming)"متابعة البث الحالي" else if(audioOnly)"بدء الغرفة الصوتية" else "بدء البث",
                         color=Color.White,
                         style=MaterialTheme.typography.titleMedium,
                         fontWeight=FontWeight.Bold
