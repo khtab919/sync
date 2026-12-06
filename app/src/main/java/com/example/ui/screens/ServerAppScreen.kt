@@ -1895,6 +1895,7 @@ private fun ReelItemView(
     var muted by remember(url) { mutableStateOf(false) }
     var durationMs by remember(url) { mutableLongStateOf(0L) }
     var positionMs by remember(url) { mutableLongStateOf(0L) }
+    var seekPreview by remember(url, active, retryKey) { mutableStateOf<Float?>(null) }
     var following by remember(row.optInt("owner_id")) { mutableStateOf(row.optBoolean("following")) }
     var followBusy by remember { mutableStateOf(false) }
     var followError by remember { mutableStateOf("") }
@@ -2101,50 +2102,53 @@ private fun ReelItemView(
             )
         }
 
-        // Real player controls; no invented duration, likes or viewer counts.
+        // Preview a scrub visually and issue a single seek on release. Seeking
+        // on every pointer movement repeatedly restarts network range requests.
         if (active && !locked && playbackError == null && !buffering) {
-            Column(
-                Modifier.align(Alignment.BottomCenter)
-                    .fillMaxWidth()
-                    .background(Color.Black.copy(alpha = 0.48f))
-                    .padding(horizontal = 12.dp, vertical = 5.dp)
+            val fraction = seekPreview ?: if (durationMs > 0)
+                (positionMs.toFloat() / durationMs).coerceIn(0f, 1f) else 0f
+            val displayedMs = seekPreview?.let { (durationMs * it).toLong() } ?: positionMs
+            Row(
+                Modifier.align(Alignment.BottomCenter).fillMaxWidth()
+                    .padding(horizontal = 12.dp, vertical = 7.dp)
+                    .clip(RoundedCornerShape(22.dp))
+                    .background(Color(0xC00C1932)),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Slider(
-                    value = if (durationMs > 0) (positionMs.toFloat() / durationMs).coerceIn(0f, 1f) else 0f,
-                    onValueChange = { fraction ->
-                        if (durationMs > 0) {
-                            val next = (durationMs * fraction).toLong()
-                            player?.seekTo(next)
-                            positionMs = next
+                IconButton(onClick = { isPlaying = !isPlaying }) {
+                    Icon(if (isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                        if (isPlaying) "إيقاف مؤقت" else "تشغيل", tint = Color.White)
+                }
+                Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Slider(
+                        value = fraction,
+                        onValueChange = { seekPreview = it },
+                        onValueChangeFinished = {
+                            val target = seekPreview?.let { (durationMs * it).toLong() }
+                            if (target != null && durationMs > 0) {
+                                player?.seekTo(target)
+                                positionMs = target
+                            }
+                            seekPreview = null
+                        },
+                        enabled = durationMs > 0,
+                        modifier = Modifier.fillMaxWidth(),
+                        thumb = { Box(Modifier.size(8.dp).background(Color.White, CircleShape)) },
+                        track = { sliderState ->
+                            Box(Modifier.fillMaxWidth().height(2.dp).background(Color(0x556C93CF))) {
+                                Box(Modifier.fillMaxWidth(sliderState.value.coerceIn(0f, 1f))
+                                    .height(2.dp).background(Color(0xFFB2D1FF)))
+                            }
                         }
-                    },
-                    enabled = durationMs > 0,
-                    modifier = Modifier.fillMaxWidth(),
-                    thumb = {
-                        Box(Modifier.size(8.dp).background(Color.White, CircleShape))
-                    },
-                    track = { sliderState ->
-                        Box(Modifier.fillMaxWidth().height(2.dp).background(Color.White.copy(alpha = 0.25f))) {
-                            Box(Modifier.fillMaxWidth(sliderState.value.coerceIn(0f, 1f)).height(2.dp).background(Color.White))
-                        }
-                    }
-                )
-                Row(
-                    Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    IconButton(onClick = { isPlaying = !isPlaying }) {
-                        Icon(if (isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, "تشغيل أو إيقاف", tint = Color.White)
-                    }
-                    Text(
-                        "${formatReelTime(positionMs)} / ${formatReelTime(durationMs)}",
-                        color = Color.White,
-                        fontSize = 12.sp
                     )
-                    IconButton(onClick = { muted = !muted }) {
-                        Icon(if (muted) Icons.Rounded.VolumeOff else Icons.Rounded.VolumeUp, if (muted) "تشغيل الصوت" else "كتم الصوت", tint = Color.White)
-                    }
+                    if (durationMs > 0) Text(
+                        "${formatReelTime(displayedMs)} / ${formatReelTime(durationMs)}",
+                        Modifier.padding(bottom = 4.dp), color = Color(0xFFD7E5FA), fontSize = 10.sp
+                    )
+                }
+                IconButton(onClick = { muted = !muted }) {
+                    Icon(if (muted) Icons.Rounded.VolumeOff else Icons.Rounded.VolumeUp,
+                        if (muted) "تشغيل الصوت" else "كتم الصوت", tint = Color.White)
                 }
             }
         }
@@ -2177,7 +2181,7 @@ private fun ReelItemView(
             modifier = Modifier
                 .align(Alignment.BottomStart)
                 .fillMaxWidth(0.72f)
-                .padding(start = 16.dp, end = 16.dp, bottom = 106.dp),
+                .padding(start = 16.dp, end = 16.dp, bottom = 88.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             Row(
@@ -2228,7 +2232,7 @@ private fun ReelItemView(
         Column(
             modifier = Modifier
                 .align(Alignment.BottomEnd)
-                .padding(end = 12.dp, bottom = 110.dp),
+                .padding(end = 12.dp, bottom = 90.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
