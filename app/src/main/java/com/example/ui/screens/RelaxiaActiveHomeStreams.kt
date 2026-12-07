@@ -179,7 +179,16 @@ internal fun RelaxiaActiveHomeStreams(
         if (unavailable && rooms.isNotEmpty()) {
             Text("تعذّر التحديث · تعرض القائمة آخر بثوث متاحة",style=MaterialTheme.typography.bodySmall)
         } else if (loading && rooms.isEmpty()) {
-            LinearProgressIndicator(Modifier.fillMaxWidth(), color = LiveRoyal)
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 3.dp),
+                horizontalArrangement = Arrangement.spacedBy(9.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp,
+                    color = MaterialTheme.colorScheme.primary)
+                Text("جارٍ التحقق من البثوث", style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
         } else if (unavailable) {
             Text("تعذّر تحديث قائمة البثوث الآن. اضغط عرض الكل للمحاولة.",
                 style = MaterialTheme.typography.bodySmall,

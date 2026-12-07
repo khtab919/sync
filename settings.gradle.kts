@@ -7,6 +7,7 @@ pluginManagement {
         includeGroupByRegex("androidx.*")
       }
     }
+    maven("https://maven-central.storage-download.googleapis.com/maven2")
     mavenCentral()
     gradlePluginPortal()
   }
@@ -21,6 +22,7 @@ dependencyResolutionManagement {
     maven("https://maven-central.storage-download.googleapis.com/maven2") {
       content { includeModule("org.robolectric", "nativeruntime-dist-compat") }
     }
+    maven("https://maven-central.storage-download.googleapis.com/maven2")
     mavenCentral()
   }
 }

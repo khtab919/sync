@@ -88,7 +88,7 @@ jobs:
           from pathlib import Path
           meta=json.loads(Path("app/build/outputs/apk/release/output-metadata.json").read_text())
           assert meta["applicationId"] == "com.aistudio.layalilounge.x9m4kp", "Package identity changed"
-          assert all(x["versionCode"] == 62 and x["versionName"] == "11.7.21" for x in meta["elements"])
+          assert all(x["versionCode"] == 63 and x["versionName"] == "11.7.22" for x in meta["elements"])
           apk=Path("app/build/outputs/apk/release/app-release-unsigned.apk")
           assert apk.is_file() and apk.stat().st_size > 1_000_000
           PY

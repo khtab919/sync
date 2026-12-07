@@ -392,8 +392,9 @@ fun ServerAppScreen(baseUrl: String) {
     LaunchedEffect(signedIn,screen,foreground,revision){
         if(!signedIn || screen!="تصفح" || !foreground)return@LaunchedEffect
         var retryDelay=5000L
+        var firstFetch = true
         while(true){
-            livePreviewLoading=true
+            if (firstFetch) livePreviewLoading=true
             try{
                 val response=api.request("/api/live")
                 if(response.optInt("stage_version")<3 || !response.optBoolean("available")){
@@ -404,7 +405,7 @@ fun ServerAppScreen(baseUrl: String) {
                 }
             }catch(e:CancellationException){throw e}
             catch(_:Exception){livePreviewError=true}
-            finally{livePreviewLoading=false}
+            finally{livePreviewLoading=false; firstFetch=false}
             delay(retryDelay)
             retryDelay=if(livePreviewError)(retryDelay*2).coerceAtMost(30000L) else 5000L
         }
@@ -940,21 +941,7 @@ fun ServerAppScreen(baseUrl: String) {
                                     onAudio = { open("بدء غرفة صوتية") }
                                 )
                             }
-                            if(livePreview.isNotEmpty()){
-                                item(key="home_live_hosts"){
-                                    RelaxiaLiveHostsBar(
-                                        rooms=livePreview,
-                                        onOpenRoom={room->
-                                            selectedHomeRoomId=room.optString("id")
-                                            open("البث المباشر")
-                                        },
-                                        onBrowse={
-                                            selectedHomeRoomId=""
-                                            open("البث المباشر")
-                                        }
-                                    )
-                                }
-                            }
+                            // One stream rail: each room opens once from the home feed.
                             // The feed starts immediately when there are no live rooms.
                             // Show only real live previews, loading or an actionable server error.
                             if (livePreview.isNotEmpty() || livePreviewLoading || livePreviewError) {
