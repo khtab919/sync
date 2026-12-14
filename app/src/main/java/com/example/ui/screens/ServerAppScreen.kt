@@ -55,6 +55,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.layout.ContentScale
+import coil.compose.AsyncImage
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -106,6 +108,7 @@ fun ServerAppScreen(baseUrl: String) {
     var nextReels by remember { mutableStateOf("") }
     var directReel by remember { mutableStateOf("") }
     var savedReels by remember { mutableStateOf(false) }
+    var sponsorEligibleReels by remember { mutableStateOf(false) }
     var moreReels by remember { mutableStateOf(false) }
     var register by rememberSaveable { mutableStateOf(false) }
     var tab by rememberSaveable { mutableIntStateOf(0) }
@@ -447,6 +450,32 @@ fun ServerAppScreen(baseUrl: String) {
         finally { requestedNoticeCursor = "" }
     }
     var loadedRowsScreen by remember { mutableStateOf("") }
+    val sponsorAccountId = profile.optInt("id")
+    var reelSponsors by remember(signedIn, sponsorAccountId) { mutableStateOf(emptyList<ReelSponsor>()) }
+    var sponsorInterval by remember(signedIn, sponsorAccountId) { mutableIntStateOf(6) }
+    LaunchedEffect(screen, signedIn, sponsorAccountId) {
+        if (screen != "ريلز" || !signedIn || sponsorAccountId <= 0) return@LaunchedEffect
+        try {
+            val placements = api.request("/api/ads/placements").optJSONObject("reels")
+            val cards = placements?.optJSONArray("cards")
+            sponsorInterval = placements?.optInt("every", 6) ?: 6
+            reelSponsors = buildList {
+                if (cards != null) for (i in 0 until cards.length().coerceAtMost(20)) {
+                    val card = cards.optJSONObject(i) ?: continue
+                    val id = card.optString("id").trim().take(80)
+                    val title = card.optString("title").trim().take(100)
+                    if (id.isBlank() || title.isBlank()) continue
+                    add(ReelSponsor(id, title, card.optString("description").take(420),
+                        secureSponsorUrl(card.optString("image_url")),
+                        secureSponsorUrl(card.optString("landing_url"))))
+                }
+            }.distinctBy { it.id }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            reelSponsors = emptyList()
+        }
+    }
     LaunchedEffect(screen, signedIn, revision) {
         if (!signedIn) return@LaunchedEffect
         loading = true; contentError = ""
@@ -469,7 +498,15 @@ fun ServerAppScreen(baseUrl: String) {
                     services = api.request("/api/services?owner="+profile.optInt("id")).rows()
                     creatorContent=api.request("/api/creators/"+profile.optInt("id")+"/content").rows()
                 }
-                "ريلز" -> { val result=api.request("/api/reels"+(if(directReel.isNotBlank())"?reel_id=$directReel"else if(savedReels)"?saved=1"else ""));rows=result.rows();directReel="";nextReels=result.optString("next_cursor").takeUnless{it=="null"}.orEmpty() }
+                "ريلز" -> {
+                    val requestedReel = directReel
+                    val eligible = requestedReel.isBlank() && !savedReels && selectedReelId <= 0
+                    val result = api.request("/api/reels" + (if (requestedReel.isNotBlank()) "?reel_id=$requestedReel" else if (savedReels) "?saved=1" else ""))
+                    sponsorEligibleReels = eligible
+                    rows = result.rows()
+                    directReel = ""
+                    nextReels = result.optString("next_cursor").takeUnless { it == "null" }.orEmpty()
+                }
                 "دردشة" -> {val result=api.request("/api/conversations");rows=result.rows();nextConversations=result.optString("next_cursor").takeUnless{it=="null"}.orEmpty()}
                 "محادثة جديدة" -> creators = api.request("/api/creators").rows()
                 "محادثة" -> rows = api.request("/api/messages/$peerId").rows()
@@ -870,17 +907,27 @@ fun ServerAppScreen(baseUrl: String) {
                 }
                 if(searchLoading)LuxuryLoadingStatus("جارٍ البحث")
                 if (screen == "ريلز" && rows.isNotEmpty()) {
-                    val pager = rememberPagerState(pageCount = { rows.size })
-                    LaunchedEffect(rows, selectedReelId, loading) {
+                    val campaigns = if (sponsorEligibleReels && !savedReels && directReel.isBlank() && selectedReelId <= 0) reelSponsors else emptyList()
+                    val slots = remember(rows.size, campaigns, sponsorInterval) { reelFeedSlots(rows.size, campaigns, sponsorInterval) }
+                    val pager = rememberPagerState(pageCount = { slots.size })
+                    LaunchedEffect(rows, slots, selectedReelId, loading) {
                         if(selectedReelId > 0 && loadedRowsScreen == "ريلز" && !loading){
                             val index = rows.indexOfFirst { it.optInt("id") == selectedReelId }
-                            if(index >= 0) pager.scrollToPage(index)
+                            if (index >= 0) {
+                                val pageIndex = slots.indexOf(ReelFeedSlot.Organic(index))
+                                if (pageIndex >= 0) pager.scrollToPage(pageIndex)
+                            }
                             else notice = "الريل المختار لم يعد ضمن المقترحات الحالية."
                             selectedReelId = 0
                         }
                     }
-                    LaunchedEffect(pager.currentPage,rows.size,nextReels){
-                        if(pager.currentPage>=rows.size-3 && nextReels.isNotBlank() && !moreReels){
+                    val organicIndex = when (val slot = slots.getOrNull(pager.currentPage)) {
+                        is ReelFeedSlot.Organic -> slot.index
+                        is ReelFeedSlot.Sponsored -> slot.after - 1
+                        null -> -1
+                    }
+                    LaunchedEffect(organicIndex,rows.size,nextReels){
+                        if(organicIndex>=0 && organicIndex>=rows.size-3 && nextReels.isNotBlank() && !moreReels){
                             moreReels=true
                             try{val result=api.request("/api/reels?before="+nextReels+(if(savedReels)"&saved=1"else ""));rows=(rows+result.rows()).distinctBy{it.optInt("id")};nextReels=result.optString("next_cursor").takeUnless{it=="null"}.orEmpty()}
                             catch(e:CancellationException){throw e}
@@ -889,8 +936,18 @@ fun ServerAppScreen(baseUrl: String) {
                         }
                     }
                     Box(Modifier.weight(1f).fillMaxWidth().background(Color.Black)) {
-                        VerticalPager(state = pager, key = { rows[it].getInt("id") }, modifier = Modifier.fillMaxSize()) { index ->
-                            val row = rows[index]
+                        VerticalPager(state = pager, key = { pageIndex ->
+                            when (val slot = slots[pageIndex]) {
+                                is ReelFeedSlot.Organic -> "reel:${rows[slot.index].getInt("id")}"
+                                is ReelFeedSlot.Sponsored -> "sponsor:${slot.after}:${slot.campaign.id}"
+                            }
+                        }, modifier = Modifier.fillMaxSize()) { index ->
+                            val slot = slots[index]
+                            if (slot is ReelFeedSlot.Sponsored) {
+                                ReelSponsorCard(slot.campaign)
+                                return@VerticalPager
+                            }
+                            val row = rows[(slot as ReelFeedSlot.Organic).index]
                             ReelItemView(
                                 row = row,
                                 active = foreground && pager.currentPage == index,
@@ -1851,6 +1908,50 @@ internal fun ReferenceLogin(register: Boolean, busy: Boolean, notice: String, us
                 ReferencePrimary(if(register)"إنشاء حساب"else"دخول",ready){submit()}
                 TextButton(toggle,enabled=!busy,modifier=Modifier.align(Alignment.CenterHorizontally)){Text(if(register)"لديك حساب؟ تسجيل الدخول"else"جديد هنا؟ أنشئ حسابًا")}
             }}
+        }
+    }
+}
+
+@Composable
+private fun ReelSponsorCard(campaign: ReelSponsor) {
+    val context = LocalContext.current
+    val reportLinkFailure = "تعذّر فتح رابط الإعلان."
+    Box(
+        modifier = Modifier.fillMaxSize().background(
+            Brush.verticalGradient(listOf(Color(0xFF162951), Color(0xFF080F22)))
+        ),
+        contentAlignment = Alignment.Center,
+    ) {
+        Column(
+            Modifier.fillMaxWidth().padding(horizontal = 28.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            Surface(shape = RoundedCornerShape(20.dp), color = Color(0xFF2751A4)) {
+                Text("إعلان ممول", Modifier.padding(horizontal = 16.dp, vertical = 6.dp), color = Color.White)
+            }
+            campaign.image?.let { image ->
+                AsyncImage(model = image, contentDescription = null, contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 100.dp, max = 210.dp).clip(RoundedCornerShape(22.dp)))
+            }
+            Text(campaign.title, color = Color.White, fontSize = 25.sp, fontWeight = FontWeight.Bold,
+                maxLines = 3, overflow = TextOverflow.Ellipsis)
+            if (campaign.description.isNotBlank()) {
+                Text(campaign.description, color = Color(0xFFD8E4FF), maxLines = 5, overflow = TextOverflow.Ellipsis)
+            }
+            campaign.landing?.let { landing ->
+                Button(onClick = {
+                    try {
+                        val intent = Intent(Intent.ACTION_VIEW, Uri.parse(landing)).addCategory(Intent.CATEGORY_BROWSABLE)
+                        context.startActivity(intent)
+                    } catch (_: android.content.ActivityNotFoundException) {
+                        android.widget.Toast.makeText(context, reportLinkFailure, android.widget.Toast.LENGTH_SHORT).show()
+                    } catch (_: SecurityException) {
+                        android.widget.Toast.makeText(context, reportLinkFailure, android.widget.Toast.LENGTH_SHORT).show()
+                    }
+                }) { Text("زيارة المعلن") }
+            }
+            Text("اسحب للمتابعة", color = Color(0xFFD8E4FF), fontSize = 13.sp)
         }
     }
 }
