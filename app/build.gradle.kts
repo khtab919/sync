@@ -74,6 +74,7 @@ android {
       signingConfig = if (providers.gradleProperty("RELAXIA_UNSIGNED_BUILD").orElse("false").get() == "true") null else signingConfigs.getByName("release")
     }
     debug {
+      buildConfigField("boolean", "RELAXIA_REWARDED_QA", providers.gradleProperty("RELAXIA_REWARDED_QA").orElse("false").get().equals("true", ignoreCase = true).toString())
       // Do not remove or modify this signingConfig assignment. It is necessary for Android apps in
       // AI Studio.
       signingConfig = if (providers.gradleProperty("RELAXIA_UNSIGNED_BUILD").orElse("false").get() == "true") null else signingConfigs.getByName("debugConfig")
@@ -107,6 +108,7 @@ googleServices { missingGoogleServicesStrategy = MissingGoogleServicesStrategy.W
 // Some unused dependencies are commented out below instead of being removed.
 // This makes it easy to add them back in the future if needed.
 dependencies {
+  debugImplementation("com.google.android.gms:play-services-ads:25.5.0")
   implementation(platform(libs.androidx.compose.bom))
   implementation(platform(libs.firebase.bom))
   implementation("com.google.firebase:firebase-messaging")

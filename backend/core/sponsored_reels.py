@@ -8,6 +8,7 @@ from urllib.parse import urlsplit
 
 from django.http import JsonResponse
 
+from .ad_rewards import reward_offer
 from .views import endpoint
 
 
@@ -75,6 +76,6 @@ def placements(request):
     if os.getenv("RELAXIA_SPONSORED_REELS_ENABLED") == "1":
         cards = sponsor_cards(os.getenv("RELAXIA_SPONSORED_REELS_JSON", "[]"),
                               os.getenv("RELAXIA_SPONSOR_HTTPS_HOSTS", ""))
-    response = JsonResponse({"reels": {"every": 6, "cards": cards}, "rewarded": {"enabled": False}})
+    response = JsonResponse({"reels": {"every": 6, "cards": cards}, "rewarded": reward_offer()})
     response["Cache-Control"] = "private, no-store"
     return response

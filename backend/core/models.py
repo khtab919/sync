@@ -84,6 +84,21 @@ class Wallet(models.Model):
     class Meta:
         constraints = [models.CheckConstraint(condition=Q(balance_cents__gte=0) & Q(reserved_cents__gte=0) & Q(balance_cents__gte=models.F('reserved_cents')), name='wallet_valid_balance')]
 
+
+class AdRewardAttempt(models.Model):
+    """Separate non-transferable reward record; not a wallet transaction."""
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
+    created_at = models.DateTimeField(default=timezone.now)
+    expires_at = models.DateTimeField()
+    ad_unit_id = models.CharField(max_length=70)
+    amount = models.PositiveSmallIntegerField()
+    provider_event = models.CharField(max_length=128, null=True, blank=True, unique=True)
+    earned_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        indexes = [models.Index(fields=['user', 'created_at'], name='ad_attempt_user_created')]
+
 class Withdrawal(models.Model):
     payout_reference=models.CharField(max_length=300,blank=True)
     processed_at=models.DateTimeField(null=True,blank=True)

@@ -1395,6 +1395,7 @@ fun ServerAppScreen(baseUrl: String) {
                                         style = MaterialTheme.typography.bodySmall)
                                 } }
                                 ReferencePrimary("إضافة رصيد", !submitting) { buyCredits() }
+                                RewardedPromoSection(api, profile.optInt("id"))
                                 ReferenceRow(Icons.Rounded.ReceiptLong, "سجل العمليات والإيصالات") { open("سجل العمليات") }
                                 Text("القابل للسحب من الدعم والحجوزات: ${wallet.optLong("withdrawable_coins")} كوين")
                                 Text("سحب USDT", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
