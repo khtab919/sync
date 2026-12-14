@@ -3,7 +3,7 @@ import os
 from unittest.mock import patch
 
 from django.contrib.auth import get_user_model
-from django.test import TestCase
+from django.test import Client, TestCase, override_settings
 
 from .models import Wallet
 from .sponsored_reels import sponsor_cards
@@ -19,8 +19,10 @@ SAMPLE = {
 }
 
 
+@override_settings(SECURE_SSL_REDIRECT=True)
 class SponsoredReelsTests(TestCase):
     def setUp(self):
+        self.client = Client(HTTP_X_FORWARDED_PROTO='https')
         self.user = get_user_model().objects.create_user(username='ad-qa')
         self.headers = {'HTTP_AUTHORIZATION': f'Bearer {issue_token(self.user)}'}
 

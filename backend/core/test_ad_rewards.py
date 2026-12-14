@@ -8,7 +8,7 @@ from urllib.parse import urlencode
 from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import ec
 from django.contrib.auth import get_user_model
-from django.test import TestCase
+from django.test import Client, TestCase, override_settings
 from django.utils import timezone
 
 from .models import AdRewardAttempt, Wallet
@@ -19,8 +19,10 @@ ROOT = '/api/ads/rewarded/'
 UNIT = 'ca-app-pub-3940256099942544/5224354917'
 
 
+@override_settings(SECURE_SSL_REDIRECT=True)
 class AdRewardTests(TestCase):
     def setUp(self):
+        self.client = Client(HTTP_X_FORWARDED_PROTO='https')
         self.user = get_user_model().objects.create_user(username='promo-test')
         self.other = get_user_model().objects.create_user(username='promo-other')
         self.auth = {'HTTP_AUTHORIZATION': 'Bearer ' + issue_token(self.user)}
