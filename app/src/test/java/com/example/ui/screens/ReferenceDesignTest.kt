@@ -10,6 +10,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
@@ -446,11 +447,32 @@ class ReferenceDesignTest {
 
     @Test fun bothThemesUseTheRequestedRoyalBluePalette() {
         var dark by mutableStateOf(false)
-        var background=androidx.compose.ui.graphics.Color.Unspecified
-        var primary=androidx.compose.ui.graphics.Color.Unspecified
-        compose.setContent {MyApplicationTheme(darkTheme=dark){val colors=MaterialTheme.colorScheme;SideEffect{background=colors.background;primary=colors.primary};Surface{androidx.compose.material3.Text("Relaxia")}}}
-        compose.runOnIdle{org.junit.Assert.assertEquals(androidx.compose.ui.graphics.Color(0xFFF4F7FF),background);org.junit.Assert.assertEquals(androidx.compose.ui.graphics.Color(0xFF194C9F),primary);dark=true}
-        compose.runOnIdle{org.junit.Assert.assertEquals(androidx.compose.ui.graphics.Color(0xFF080F23),background);org.junit.Assert.assertEquals(androidx.compose.ui.graphics.Color(0xFF9CC3FF),primary)}
+        var observed: androidx.compose.material3.ColorScheme? = null
+        compose.setContent {
+            MyApplicationTheme(darkTheme = dark) {
+                val colors = MaterialTheme.colorScheme
+                SideEffect { observed = colors }
+                Surface { androidx.compose.material3.Text("Relaxia") }
+            }
+        }
+        fun checkPalette(background: Long, accent: Long) {
+            val colors = requireNotNull(observed)
+            org.junit.Assert.assertEquals(androidx.compose.ui.graphics.Color(background), colors.background)
+            org.junit.Assert.assertEquals(androidx.compose.ui.graphics.Color(accent), colors.primary)
+            val textPairs = listOf(
+                colors.onBackground to colors.background, colors.onPrimary to colors.primary,
+                colors.onSurface to colors.surface, colors.onSurfaceVariant to colors.surfaceVariant,
+                colors.onPrimaryContainer to colors.primaryContainer
+            )
+            textPairs.forEach { (fg, bg) ->
+                val a = fg.luminance()
+                val b = bg.luminance()
+                val contrast = (maxOf(a, b) + .05f) / (minOf(a, b) + .05f)
+                org.junit.Assert.assertTrue("Text contrast is $contrast:1", contrast >= 4.5f)
+            }
+        }
+        compose.runOnIdle { checkPalette(0xFFF2F5FC, 0xFF244DB3); dark = true }
+        compose.runOnIdle { checkPalette(0xFF0B1528, 0xFFADC1FF) }
     }
 
     @Test fun profileDisplaysPublicNumberAndIndependentHandle() {
