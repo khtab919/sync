@@ -52,6 +52,39 @@ import org.json.JSONObject
 import org.json.JSONArray
 import java.net.URLEncoder
 
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun LiveLobbyFilters(selected: String, onSelect: (String) -> Unit) {
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        listOf("all" to "الكل", "audio" to "صوتية", "video" to "فيديو", "free" to "مجانية", "paid" to "مدفوعة")
+            .forEach { (key, label) ->
+                FilterChip(
+                    selected = selected == key,
+                    onClick = { onSelect(key) },
+                    label = { Text(label) }
+                )
+            }
+    }
+}
+
+@Composable
+internal fun LiveLobbyUnavailable(detail: String, refreshing: Boolean, retry: () -> Unit) {
+    Surface(color = MaterialTheme.colorScheme.surface, shape = MaterialTheme.shapes.large) {
+        Column(
+            Modifier.fillMaxWidth().padding(20.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Text("البث غير متاح الآن", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+            if (detail.isNotBlank()) {
+                Text(detail, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            TextButton(onClick = retry, enabled = !refreshing) {
+                Text(if (refreshing) "جارٍ الاتصال…" else "إعادة المحاولة")
+            }
+        }
+    }
+}
+
 private fun liveError(e:Exception)=when(e.message){
     "live_update_required"->"يلزم تحديث خادم Relaxia لتشغيل هذه النسخة من الغرف."
     "live_not_configured"->"خدمة الصوت والصورة غير مفعّلة على الخادم."
@@ -78,6 +111,9 @@ private fun liveError(e:Exception)=when(e.message){
     var roomFilter by remember(initialFilter){mutableStateOf(if(initialFilter in listOf("audio","video","free","paid"))initialFilter else "all")};var audioOnly by remember(initialFilter){mutableStateOf(initialFilter=="audio")};var speakers by remember(initialFilter){mutableStateOf(if(initialFilter=="audio")"9" else "1")};var giftGoal by remember{mutableStateOf("0")}
     var selected by remember{mutableStateOf<JSONObject?>(null)};var active by remember{mutableStateOf<JSONObject?>(null)};var activeId by remember{mutableStateOf("")}
     var listError by remember { mutableStateOf("") }
+    var appliedQuery by remember { mutableStateOf("") }
+    var refreshingList by remember { mutableStateOf(true) }
+    var chooseBroadcastMode by remember { mutableStateOf(false) }
     var checkedLive by remember { mutableStateOf(false) }
     var listRefresh by remember { mutableIntStateOf(0) }
     var ownRoomId by remember { mutableStateOf("") }
@@ -122,12 +158,17 @@ private fun liveError(e:Exception)=when(e.message){
             throw e
         }
     }
-    LaunchedEffect(query, listRefresh, activeId, active != null) {
+    LaunchedEffect(query) {
+        delay(320)
+        appliedQuery = query.trim()
+    }
+    LaunchedEffect(appliedQuery, listRefresh, activeId, active != null) {
         if (active != null) return@LaunchedEffect
+        refreshingList = true
         var retryDelay = 5000L
         while (true) {
             try {
-                val result = api.request("/api/live?q=" + URLEncoder.encode(query, "UTF-8"))
+                val result = api.request("/api/live?q=" + URLEncoder.encode(appliedQuery, "UTF-8"))
                 if (result.optInt("stage_version") < 3) throw IllegalStateException("live_update_required")
                 val items = result.optJSONArray("items")
                 rows = if (items == null) emptyList() else (0 until items.length()).map { items.getJSONObject(it) }
@@ -145,6 +186,7 @@ private fun liveError(e:Exception)=when(e.message){
                 listError = liveError(e)
             } finally {
                 checkedLive = true
+                refreshingList = false
             }
             delay(retryDelay)
             retryDelay = if (listError.isBlank()) 5000L else (retryDelay * 2).coerceAtMost(30000L)
@@ -222,43 +264,124 @@ private fun liveError(e:Exception)=when(e.message){
     // Host routes render the actual pre-live setup immediately, without mounting
     // the browsing lobby underneath it (no preliminary screen flash).
     if(!create){
-    val filteredRooms=rows.filter{when(roomFilter){"audio","video"->it.optString("mode")==roomFilter;"free"->!it.optBoolean("private");"paid"->it.optBoolean("private");else->true}}
-    Scaffold(topBar={TopAppBar(title={Text("الغرف والبث")},navigationIcon={IconButton(back){Icon(Icons.Rounded.ArrowForward,"رجوع")}},actions={TextButton(buy){Text("الرصيد")}})}){padding->
-        LazyColumn(Modifier.fillMaxSize().padding(padding),contentPadding=PaddingValues(16.dp),verticalArrangement=Arrangement.spacedBy(12.dp)){
-            item{OutlinedTextField(query,{query=it.take(100)},label={Text("ابحث عن بث أو صاحب بث")},singleLine=true,modifier=Modifier.fillMaxWidth())}
-            item{Row(Modifier.fillMaxWidth().horizontalScroll(androidx.compose.foundation.rememberScrollState()).padding(horizontal=8.dp),horizontalArrangement=Arrangement.spacedBy(8.dp)){
-                listOf("all" to "الكل","audio" to "غرف صوتية","video" to "فيديو","free" to "مجانية","paid" to "مدفوعة").forEach{(key,label)->
-                    FilterChip(roomFilter==key,{roomFilter=key},label={Text(label)})
-                }
-            }}
-            if (allowed && resumableHostRoom.isNotBlank()) item {
+    val filteredRooms = remember(rows, roomFilter) {
+        rows.filter { room ->
+            when (roomFilter) {
+                "audio", "video" -> room.optString("mode") == roomFilter
+                "free" -> !room.optBoolean("private")
+                "paid" -> room.optBoolean("private")
+                else -> true
+            }
+        }
+    }
+    Scaffold(topBar = {
+        CenterAlignedTopAppBar(
+            title = { Text("الغرف والبث", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold) },
+            navigationIcon = { IconButton(back) { Icon(Icons.Rounded.ArrowForward, "رجوع") } },
+            actions = { IconButton(buy) { Icon(Icons.Rounded.AccountBalanceWallet, "الرصيد") } },
+            colors = TopAppBarDefaults.centerAlignedTopAppBarColors(containerColor = MaterialTheme.colorScheme.background)
+        )
+    }) { padding ->
+        LazyColumn(
+            Modifier.fillMaxSize().padding(padding).imePadding(),
+            contentPadding = PaddingValues(start = 16.dp, top = 8.dp, end = 16.dp, bottom = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            if (available && allowed) item(key = "broadcast_action") {
                 Button(
-                    onClick = { act { resumeHostRoom(resumableHostRoom) } },
-                    enabled = available && !busy,
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(22.dp)
-                ) { Text("متابعة البث الحالي") }
-            } else if(allowed)item{Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
-                Button({audioOnly=true;speakers="9";create=true},enabled=available&&!busy){Text("إنشاء غرفة صوتية")}
-                OutlinedButton({audioOnly=false;speakers="1";create=true},enabled=available&&!busy){Text("بث فيديو")}
-            }}
-            if(busy)item{LuxuryLoadingStatus("جارٍ التحميل")}
-            if(error.isNotBlank())item{Text(error,color=MaterialTheme.colorScheme.error)}
-            if (!checkedLive) item { LuxuryLoadingStatus("جارٍ التحقق من خدمة البث") }
-            if (listError.isNotBlank()) item {
-                Surface(color = MaterialTheme.colorScheme.surfaceVariant, shape = RoundedCornerShape(22.dp)) {
-                    Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 7.dp),
-                        verticalAlignment = Alignment.CenterVertically) {
-                        Text(listError, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
-                        TextButton(onClick = { listRefresh++ }) { Text("إعادة المحاولة") }
-                    }
+                    onClick = {
+                        if (resumableHostRoom.isNotBlank()) act { resumeHostRoom(resumableHostRoom) }
+                        else chooseBroadcastMode = true
+                    },
+                    enabled = !busy,
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                    shape = MaterialTheme.shapes.medium
+                ) {
+                    Icon(Icons.Rounded.Add, null, Modifier.size(20.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text(if (resumableHostRoom.isNotBlank()) "متابعة البث الحالي" else "ابدأ بث")
                 }
             }
-            if(rows.isEmpty()&&error.isBlank()&&available)item{Text("لا توجد بثوث نشطة الآن.",style=MaterialTheme.typography.bodyLarge)}
-            if(filteredRooms.isEmpty()&&rows.isNotEmpty())item{Text("لا توجد غرف نشطة ضمن هذا القسم الآن.",style=MaterialTheme.typography.bodyMedium)}
-            items(filteredRooms,key={it.getString("id")}){row->LiveBroadcastCard(row){selected=row}}
-            item{Text("لا يُسجَّل البث ولا تتوفر إعادة مشاهدة داخل المنصة. لا يمكن ضمان منع التسجيل بأدوات خارجية.",style=MaterialTheme.typography.bodySmall)}
+            if (busy) item(key = "action_loading") { LuxuryLoadingStatus("جارٍ الاتصال بالغرفة") }
+            if (error.isNotBlank()) item(key = "action_error") {
+                Text(error, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium)
+            }
+            if (!checkedLive) item(key = "initial_loading") { LuxuryLoadingStatus("جارٍ التحقق من خدمة البث") }
+            if (checkedLive && !available) item(key = "unavailable") {
+                LiveLobbyUnavailable(listError, refreshingList) {
+                    refreshingList = true
+                    listRefresh++
+                }
+            }
+            if (available) {
+                item(key = "room_search") {
+                    OutlinedTextField(
+                        value = query,
+                        onValueChange = { query = it.take(100) },
+                        label = { Text("ابحث عن غرفة أو مضيف") },
+                        leadingIcon = { Icon(Icons.Rounded.Search, null) },
+                        trailingIcon = if (query.isEmpty()) null else ({
+                            IconButton(onClick = { query = "" }) { Icon(Icons.Rounded.Close, "مسح البحث") }
+                        }),
+                        singleLine = true,
+                        shape = MaterialTheme.shapes.small,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+                item(key = "room_filters") {
+                    LiveLobbyFilters(roomFilter) { roomFilter = it }
+                }
+                if (query.trim() != appliedQuery || refreshingList) {
+                    item(key = "results_loading") { LuxuryLoadingStatus("جارٍ تحديث الغرف") }
+                } else if (filteredRooms.isEmpty()) {
+                    item(key = "empty_rooms") {
+                        ReferenceEmpty(
+                            Icons.Rounded.MicNone,
+                            if (appliedQuery.isNotEmpty()) "لا توجد نتائج" else "لا توجد غرف نشطة الآن",
+                            if (appliedQuery.isNotEmpty() || roomFilter != "all") "جرّب كلمة بحث أو فلترًا آخر."
+                            else "ستظهر هنا الغرف فور بدء البث."
+                        )
+                    }
+                }
+                if (query.trim() == appliedQuery && !refreshingList) {
+                    items(filteredRooms, key = { it.getString("id") }) { row -> LiveBroadcastCard(row) { selected = row } }
+                }
+                item(key = "room_recording_notice") {
+                    Text(
+                        "لا يُسجَّل البث داخل Relaxia. لا يمكن منع التسجيل بأدوات خارجية.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
         }
+    }
+    if (chooseBroadcastMode && available && allowed) {
+        AlertDialog(
+            onDismissRequest = { chooseBroadcastMode = false },
+            title = { Text("اختر نوع البث") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf(true to "غرفة صوتية", false to "بث فيديو").forEach { (audio, label) ->
+                        OutlinedButton(
+                            onClick = {
+                                audioOnly = audio
+                                speakers = if (audio) "9" else "1"
+                                chooseBroadcastMode = false
+                                create = true
+                            },
+                            shape = MaterialTheme.shapes.small,
+                            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                        ) {
+                            Icon(if (audio) Icons.Rounded.MicNone else Icons.Rounded.Videocam, null, Modifier.size(20.dp))
+                            Spacer(Modifier.width(8.dp))
+                            Text(label)
+                        }
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { chooseBroadcastMode = false }) { Text("إلغاء") } }
+        )
     }
     selected?.let{row->
         AlertDialog(

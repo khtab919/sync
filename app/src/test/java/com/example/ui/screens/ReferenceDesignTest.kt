@@ -106,6 +106,44 @@ class ReferenceDesignTest {
         screenshot("21-compact-royal-home-320")
     }
 
+    @Test @Config(qualifiers = "ar-rSA-w320dp-h760dp-port-mdpi")
+    fun roomFiltersWrapAtCompactWidthWithLargeText() {
+        var selected by mutableStateOf("all")
+        compose.setContent {
+            MyApplicationTheme {
+                CompositionLocalProvider(
+                    androidx.compose.ui.platform.LocalDensity provides androidx.compose.ui.unit.Density(1f, 1.3f)
+                ) {
+                    Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
+                        LiveLobbyFilters(selected) { selected = it }
+                    }
+                }
+            }
+        }
+        for (title in listOf("الكل", "صوتية", "فيديو", "مجانية", "مدفوعة")) {
+            compose.onNodeWithText(title).assertIsDisplayed()
+        }
+        compose.onNodeWithText("مدفوعة").performClick().assertIsSelected()
+        screenshot("22-room-filters-320-large")
+    }
+
+    @Test fun roomOutageGivesOneRetryAndPreventsRepeatedTaps() {
+        var retrying by mutableStateOf(false)
+        var retries = 0
+        compose.setContent {
+            MyApplicationTheme {
+                LiveLobbyUnavailable("خدمة الصوت والصورة غير مفعّلة على الخادم.", retrying) {
+                    retries++
+                    retrying = true
+                }
+            }
+        }
+        compose.onNodeWithText("البث غير متاح الآن").assertIsDisplayed()
+        compose.onNodeWithText("إعادة المحاولة").assertIsEnabled().performClick()
+        compose.onNodeWithText("جارٍ الاتصال…").assertIsNotEnabled()
+        compose.runOnIdle { org.junit.Assert.assertEquals(1, retries) }
+    }
+
     @Test fun homeOverflowKeepsSecondaryActionsReachable() {
         var support=0;var wallet=0;var saved=0;var refresh=0
         compose.setContent { MyApplicationTheme { Surface { Row { HomeToolbarActions({},{wallet++},{saved++},{refresh++},{support++}) } } } }

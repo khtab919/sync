@@ -25,7 +25,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Storefront
 import androidx.compose.material.icons.rounded.PhotoCamera
 import androidx.compose.material.icons.rounded.SmartDisplay
@@ -196,10 +196,6 @@ internal fun CommerceScreen(api: LayaliApi, kind: String, back: () -> Unit) {
     }
 }
 
-private val PublishNavy = Color(0xFF0F2342)
-private val PublishSelected = Color(0xFFE8EEF5)
-private val PublishLine = Color(0xFF8390A3)
-private val PublishHint = Color(0xFF61718B)
 
 /**
  * One real publishing workflow for both entry points. The two drafts and uploaded
@@ -320,7 +316,7 @@ private fun PublicationEditor(api:LayaliApi, mode:String, accountId:Int, returnT
     }
     if(publishedJson.isNotEmpty()){
         Column(Modifier.fillMaxSize().safeDrawingPadding().verticalScroll(rememberScrollState()).padding(24.dp),verticalArrangement=Arrangement.Center,horizontalAlignment=Alignment.CenterHorizontally){
-            Icon(Icons.Rounded.CheckCircle,null,Modifier.size(64.dp),tint=PublishNavy)
+            Icon(Icons.Rounded.CheckCircle,null,Modifier.size(64.dp),tint=MaterialTheme.colorScheme.primary)
             Text("تم النشر بنجاح!",style=MaterialTheme.typography.headlineMedium)
             Text(if(privatePost)"المحتوى ظاهر لك وحدك." else "أصبح محتواك متاحاً للمشاهدة والتفاعل.")
             Spacer(Modifier.height(16.dp))
@@ -361,7 +357,7 @@ private fun PublicationEditor(api:LayaliApi, mode:String, accountId:Int, returnT
                         onClick = back, enabled = !busy,
                         modifier = Modifier.align(Alignment.CenterStart).size(48.dp)
                     ) {
-                        Icon(Icons.Rounded.ArrowBack, "رجوع", tint = PublishNavy)
+                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, "رجوع", tint = MaterialTheme.colorScheme.onSurface)
                     }
                 }
                 Row(
@@ -385,12 +381,12 @@ private fun PublicationEditor(api:LayaliApi, mode:String, accountId:Int, returnT
                         Surface(
                             shape = RoundedCornerShape(14.dp),
                             color = if(noteIsError) MaterialTheme.colorScheme.errorContainer
-                                else PublishSelected
+                                else MaterialTheme.colorScheme.primaryContainer
                         ) {
                             Text(
                                 note, Modifier.fillMaxWidth().padding(12.dp),
                                 color = if(noteIsError) MaterialTheme.colorScheme.onErrorContainer
-                                    else PublishNavy, style = MaterialTheme.typography.bodySmall
+                                    else MaterialTheme.colorScheme.onPrimaryContainer, style = MaterialTheme.typography.bodySmall
                             )
                         }
                     }
@@ -550,11 +546,7 @@ private fun PublicationEditor(api:LayaliApi, mode:String, accountId:Int, returnT
                         },
                         enabled = publishEnabled,
                         modifier = Modifier.fillMaxWidth().height(52.dp),
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = PublishNavy, contentColor = Color.White,
-                            disabledContainerColor = PublishNavy.copy(alpha = .3f)
-                        ),
-                        shape = RoundedCornerShape(17.dp)
+                        shape = MaterialTheme.shapes.medium
                     ) {
                         Text(
                             if(uploadProgress>=0f) "جارٍ رفع الملف…" else if(busy) "جارٍ النشر…" else if(noteIsError && publishEnabled) "إعادة محاولة النشر" else "نشر الآن",
@@ -573,24 +565,24 @@ private fun PublishSegment(
     title: String, selected: Boolean, enabled: Boolean,
     modifier: Modifier = Modifier, onClick: () -> Unit
 ) {
-    val shape = RoundedCornerShape(16.dp)
+    val shape = MaterialTheme.shapes.small
     Surface(
         onClick = onClick,
         enabled = enabled,
-        modifier = modifier.height(49.dp),
+        modifier = modifier.heightIn(min = 49.dp),
         shape = shape,
         border = androidx.compose.foundation.BorderStroke(
-            1.dp, if(selected) PublishSelected else PublishLine
+            1.dp, if(selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant
         ),
-        color = if(selected) Color(0xFF214D9A) else MaterialTheme.colorScheme.surfaceVariant,
-        contentColor = if(selected) Color.White else MaterialTheme.colorScheme.onSurface
+        color = if(selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant,
+        contentColor = if(selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface
     ) {
-        Row(Modifier.fillMaxSize(), verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.Center) {
+        Row(Modifier.fillMaxWidth().heightIn(min = 49.dp).padding(horizontal = 4.dp, vertical = 6.dp), verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.Center) {
             Icon(if(title=="ريلز") Icons.Rounded.SmartDisplay else if(title=="صورة") Icons.Rounded.PhotoCamera else Icons.Rounded.Storefront,null,Modifier.size(16.dp))
             Spacer(Modifier.width(3.dp))
             Text(
                 title, fontWeight = if(selected) FontWeight.Bold else FontWeight.Medium,
-                fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                style = MaterialTheme.typography.labelLarge, maxLines = 2, overflow = TextOverflow.Ellipsis,
                 textAlign = TextAlign.Center
             )
         }
@@ -617,8 +609,8 @@ private fun PublishInput(
         colors = OutlinedTextFieldDefaults.colors(
             unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
             focusedContainerColor = MaterialTheme.colorScheme.surface,
-            unfocusedBorderColor = PublishLine.copy(alpha = .55f),
-            focusedBorderColor = PublishNavy
+            unfocusedBorderColor = MaterialTheme.colorScheme.outline,
+            focusedBorderColor = MaterialTheme.colorScheme.primary
         )
     )
 }

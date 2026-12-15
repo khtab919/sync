@@ -12,7 +12,7 @@ import androidx.compose.ui.unit.dp
 val WisalInk = Color(0xFF173A78)
 val WisalPaper = Color(0xFFF4F7FF)
 val WisalSage = Color(0xFFDCE8FD)
-val WisalMuted = Color(0xFF607492)
+val WisalMuted = Color(0xFF506582)
 val RelaxiaGold = Color(0xFFC5A76B)
 private val ReferenceLight = lightColorScheme(
  primary=Color(0xFF194C9F),onPrimary=Color.White,

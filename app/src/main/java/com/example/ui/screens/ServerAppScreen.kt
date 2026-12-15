@@ -813,7 +813,7 @@ fun ServerAppScreen(baseUrl: String) {
                 if (screen != "حسابي" && screen != "صفحة المذيعة" && (screen != "ريلز" || rows.isEmpty())) TopAppBar(
                     title = {
                         if (screen == "تصفح") Text("Relaxia", fontSize = 23.sp, fontWeight = FontWeight.Bold)
-                        else Text(if (screen == "محادثة") peerName.ifBlank { "محادثة" } else if(screen=="العرض") "السوق" else screen, fontWeight = FontWeight.SemiBold)
+                        else Text(if (screen == "محادثة") peerName.ifBlank { "محادثة" } else if(screen=="العرض") "السوق" else if(screen=="دردشة") "الرسائل" else screen, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     },
                     navigationIcon = { if (page.isNotBlank()) IconButton(onClick = { back() }) { Icon(Icons.Rounded.ArrowForward, "رجوع") } },
                     colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background),
@@ -835,7 +835,6 @@ fun ServerAppScreen(baseUrl: String) {
                             "العرض" -> {
                                 IconButton(onClick = { open("الحجوزات") }) { Icon(Icons.Rounded.ShoppingBag, "حجوزاتي") }
                             }
-                            "دردشة" -> IconButton(onClick = { open("محادثة جديدة") }) { Icon(Icons.Rounded.EditNote, "محادثة جديدة") }
                         }
                         if ((screen in destinations && screen != "تصفح") || screen in listOf("المحفوظات", "الحجوزات", "المحفظة", "الإشعارات", "محادثة", "الدعم وخدمة العملاء"))
                             IconButton(enabled = !loading, onClick = { revision++ }) { Icon(Icons.Rounded.Refresh, "تحديث") }
@@ -1102,7 +1101,7 @@ fun ServerAppScreen(baseUrl: String) {
                         }
                         "دردشة" -> {
                             item { Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                                Text("رسائلك", Modifier.weight(1f), fontSize = 27.sp, fontWeight = FontWeight.Bold)
+                                Text("المحادثات", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                                 Text("${rows.size} محادثة", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp)
                             } }
                             item { Row(Modifier.padding(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
