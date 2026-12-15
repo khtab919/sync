@@ -143,7 +143,7 @@ test('live gift UI has inline two-step confirmation, no recipient fallback and m
  assert.match(stage,/icon\.src=g\.icon_url/);
  assert.match(stage,/function syncRoomFooterMetrics/);
  assert.match(page,/gift-cinema\.js\?v=cinema-1/);
- assert.match(page,/gift-cinema\.css\?v=cinema-1/);
+ assert.match(page,/gift-cinema\.css\?v=royal-visual-1/);
  assert.match(page,/relaxia-voice-royal\.css\?v=presence-1/);
  assert.doesNotMatch(page,/syriatelCashLink/);
  assert.doesNotMatch(page,/0997991404/);
