@@ -90,14 +90,11 @@ internal fun AdminAccountPreviewScreen(snapshot: JSONObject, onBack: () -> Unit)
                     when (selectedTab) {
                         0 -> {
                             item {
-                                RelaxiaHomeDashboard(
-                                    profile = person,
-                                    balanceCents = wallet?.optLong("balance_cents"),
-                                    onProfile = { selectedTab = 4 },
-                                    onWallet = { selectedTab = 4 },
-                                    onLive = { roomFilter = "video" },
-                                    onAudio = { roomFilter = "audio" }
-                                )
+                                RelaxiaHomeGreeting(person) { selectedTab = 4 }
+                                Row(Modifier.padding(horizontal = 16.dp)) {
+                                    TextButton(onClick = { roomFilter = "audio" }) { Text("الغرف الصوتية") }
+                                    TextButton(onClick = { roomFilter = "video" }) { Text("البث المباشر") }
+                                }
                             }
                             if (roomFilter.isNotBlank()) {
                                 item {

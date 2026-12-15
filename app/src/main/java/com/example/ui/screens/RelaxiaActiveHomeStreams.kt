@@ -35,14 +35,14 @@ internal fun RelaxiaActiveHomeStreams(
             horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             Column(Modifier.weight(1f)) {
-                Text("مباشر الآن", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                Text(if (visible.isEmpty()) "البث والغرف" else "مباشر الآن", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                 if (visible.isNotEmpty()) Text(
                     "${rooms.distinctBy { it.optString("id") }.size} بث متاح للمشاهدة",
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
-            TextButton(onClick = onBrowse) { Text("عرض الكل") }
+            TextButton(onClick = onBrowse) { Text(if (visible.isEmpty()) "استكشف" else "عرض الكل") }
         }
         when {
             visible.size == 1 -> ActiveStreamPreview(
@@ -59,7 +59,7 @@ internal fun RelaxiaActiveHomeStreams(
         }
         if (unavailable) {
             Text(
-                if (visible.isEmpty()) "تعذّر تحديث البثوث. اضغط عرض الكل للمحاولة."
+                if (visible.isEmpty()) "تعذّر تحديث البثوث الآن."
                 else "تعذّر التحديث. تظهر آخر البثوث المتاحة.",
                 Modifier.padding(horizontal = 16.dp),
                 style = MaterialTheme.typography.bodySmall,

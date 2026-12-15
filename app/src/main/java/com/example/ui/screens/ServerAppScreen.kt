@@ -772,7 +772,7 @@ fun ServerAppScreen(baseUrl: String) {
         var heldRoom by remember { mutableStateOf("") }
         var miniTitle by remember { mutableStateOf("") }
         var miniMic by remember { mutableStateOf("مستمع") }
-        val liveRoute = screen in listOf("البث المباشر","الغرف الصوتية","بدء غرفة صوتية")
+        val liveRoute = screen in listOf("البث المباشر","الغرف الصوتية","بدء غرفة صوتية","بدء بث فيديو")
         if ((liveRoute || heldRoom.isNotBlank()) && activeCall.isBlank()) {
             val route = heldRoom.ifBlank { screen }
             val mini = !liveRoute
@@ -785,8 +785,13 @@ fun ServerAppScreen(baseUrl: String) {
             }
             Box(if(mini) Modifier.size(1.dp) else Modifier.fillMaxSize()) {
                 LiveLobby(api,baseUrl,{showCreator(it)},{buyCredits()},
-                    initialFilter=if(route=="البث المباشر") "all" else "audio",
-                    initialCreate=route=="بدء غرفة صوتية",initialRoomId=selectedHomeRoomId,
+                    initialFilter = when (route) {
+                        "بدء بث فيديو" -> "video"
+                        "الغرف الصوتية", "بدء غرفة صوتية" -> "audio"
+                        else -> "all"
+                    },
+                    initialCreate = route == "بدء غرفة صوتية" || route == "بدء بث فيديو",
+                    initialRoomId = selectedHomeRoomId,
                     minimized=mini,onMinimize={minimize(it)},onMicStatus={miniMic=it},
                     onRoomMessage={id,name->minimize(miniTitle.ifBlank{"الغرفة الصوتية"});startChat(id,name)},
                     onSessionClosed={heldRoom="";miniTitle="";miniMic="مستمع"}
@@ -837,13 +842,23 @@ fun ServerAppScreen(baseUrl: String) {
             }
             return@MyApplicationTheme
         }
+        val showHomeBroadcast = page.isBlank() && screen == "تصفح" && heldRoom.isBlank()
         Scaffold(
             contentWindowInsets = WindowInsets.safeDrawing,
-            floatingActionButtonPosition = FabPosition.Start,
+            floatingActionButtonPosition = if (showHomeBroadcast) FabPosition.Center else FabPosition.Start,
             floatingActionButton = {
-                if (page.isBlank() && screen in listOf("تصفح", "العرض")) Column(verticalArrangement = Arrangement.spacedBy(10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                    SmallFloatingActionButton(onClick = { showCreationSheet = true }, modifier = Modifier.padding(start=16.dp,bottom=12.dp).size(48.dp), shape = CircleShape, containerColor = MaterialTheme.colorScheme.primary, contentColor = MaterialTheme.colorScheme.onPrimary) {
-                        Icon(Icons.Rounded.Edit, "إنشاء محتوى")
+                when {
+                    showHomeBroadcast -> HomeStartBroadcastButton { mode ->
+                        selectedHomeRoomId = ""
+                        open(if (mode == HomeBroadcastMode.Audio) "بدء غرفة صوتية" else "بدء بث فيديو")
+                    }
+                    page.isBlank() && screen == "العرض" -> {
+                        SmallFloatingActionButton(
+                            onClick = { showCreationSheet = true },
+                            modifier = Modifier.size(48.dp), shape = CircleShape,
+                            containerColor = MaterialTheme.colorScheme.primary,
+                            contentColor = MaterialTheme.colorScheme.onPrimary
+                        ) { Icon(Icons.Rounded.Edit, "إنشاء محتوى") }
                     }
                 }
             },
@@ -1029,36 +1044,23 @@ fun ServerAppScreen(baseUrl: String) {
                     if ((loading && rows.isEmpty() && screen in listOf("دردشة", "الحجوزات", "المحفوظات", "ريلز")) || (loading && services.isEmpty() && screen == "العرض")) item { LuxurySkeletonCards() }
                     when (screen) {
                         "تصفح" -> {
-                            item(key = "home_dashboard") {
-                                RelaxiaHomeDashboard(
-                                    profile = profile,
-                                    balanceCents = if (walletAccountId == profile.optInt("id") && wallet.has("available_cents"))
-                                        wallet.optLong("available_cents") else null,
-                                    onProfile = { page = ""; tab = 4 },
-                                    onWallet = { open("المحفظة") },
-                                    onLive = { open("البث المباشر") },
-                                    onAudio = { open("بدء غرفة صوتية") }
-                                )
+                            item(key = "home_greeting") {
+                                RelaxiaHomeGreeting(profile, onProfile = { page = ""; tab = 4 })
                             }
-                            // One stream rail: each room opens once from the home feed.
-                            // The feed starts immediately when there are no live rooms.
-                            // Show only real live previews, loading or an actionable server error.
-                            if (livePreview.isNotEmpty() || livePreviewLoading || livePreviewError) {
-                                item(key = "home_live_preview") {
-                                    RelaxiaActiveHomeStreams(
-                                        rooms = livePreview.distinctBy { it.optString("id") },
-                                        loading = livePreviewLoading,
-                                        unavailable = livePreviewError,
-                                        onOpenRoom = { room ->
-                                            selectedHomeRoomId = room.optString("id")
-                                            open("البث المباشر")
-                                        },
-                                        onBrowse = {
-                                            selectedHomeRoomId = ""
-                                            open("البث المباشر")
-                                        }
-                                    )
-                                }
+                            item(key = "home_live_preview") {
+                                RelaxiaActiveHomeStreams(
+                                    rooms = livePreview,
+                                    loading = livePreviewLoading,
+                                    unavailable = livePreviewError,
+                                    onOpenRoom = { room ->
+                                        selectedHomeRoomId = room.optString("id")
+                                        open("البث المباشر")
+                                    },
+                                    onBrowse = {
+                                        selectedHomeRoomId = ""
+                                        open("البث المباشر")
+                                    }
+                                )
                             }
                             if(homeReels.isNotEmpty())item(key="suggested_reels"){
                                 Column(Modifier.fillMaxWidth().padding(horizontal=14.dp)){
@@ -1094,7 +1096,9 @@ fun ServerAppScreen(baseUrl: String) {
                                 }
                             }
                             val visible = services
-                            if (visible.isEmpty() && !loading && contentError.isBlank()) item { ReferenceEmpty(Icons.Rounded.Explore, "لا توجد عروض جديدة الآن", "يمكنك تصفح البثوث والغرف والريلز، أو العودة بعد نشر عروض جديدة.") }
+                            if (visible.isEmpty() && !loading && contentError.isBlank()) item(key = "home_empty") {
+                                CompactHomeEmpty { showCreationSheet = true }
+                            }
                             visible.forEach { service ->
                                 item(key = "feed-service-${service.optInt("id")}") {
                                     FeedCard(service, { showCreator(service.optInt("owner_id")) }, { showService(service) }, { kind -> perform {
@@ -1899,7 +1903,7 @@ internal fun ReferenceLogin(register: Boolean, busy: Boolean, notice: String, us
             item{Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(bottomStart=28.dp,bottomEnd=28.dp))
                 .background(Brush.linearGradient(listOf(WisalInk, Color(0xFF213F88))))
                 .statusBarsPadding().padding(horizontal=20.dp,vertical=14.dp),verticalArrangement=Arrangement.spacedBy(6.dp)){
-                Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){Image(painterResource(R.drawable.relaxia_royal_badge),"شعار Relaxia",Modifier.size(48.dp).clip(RoundedCornerShape(18.dp)));Spacer(Modifier.weight(1f));Text("18+",color=Color.White.copy(alpha=.8f))}
+                Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){Image(painterResource(R.drawable.relaxia_logo),"شعار Relaxia",Modifier.size(48.dp).clip(RoundedCornerShape(18.dp)));Spacer(Modifier.weight(1f));Text("18+",color=Color.White.copy(alpha=.8f))}
                 Text("Relaxia",color=Color.White,fontSize=30.sp,fontWeight=FontWeight.Bold)
                 Text("لحظات أقرب، بطريقتك.",color=Color.White.copy(alpha=.85f),fontSize=16.sp)
             }}
@@ -2570,6 +2574,7 @@ internal fun HomeToolbarActions(create:()->Unit,wallet:()->Unit,saved:()->Unit,r
     Box {
         IconButton({expanded=true}){Icon(Icons.Rounded.MoreVert,"خيارات التصفح")}
         DropdownMenu(expanded,{expanded=false}){
+            DropdownMenuItem(text={Text("إنشاء محتوى")},onClick={expanded=false;create()})
             DropdownMenuItem(text={Text("المحفظة والرصيد")},onClick={expanded=false;wallet()})
             DropdownMenuItem(text={Text("المحفوظات")},onClick={expanded=false;saved()})
             DropdownMenuItem(text={Text("تحديث المحتوى")},onClick={expanded=false;refresh()})

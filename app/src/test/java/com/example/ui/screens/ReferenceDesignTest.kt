@@ -82,47 +82,53 @@ class ReferenceDesignTest {
     }
 
     @Test @Config(qualifiers = "ar-rSA-w320dp-h760dp-port-mdpi")
-    fun compactRoyalHomeShowsOnlyLiveActionsWithoutDuplicateBottomTabs() {
-        var live = 0
-        var audio = 0
+    fun compactHomeGreetingShowsProfileWithoutBalanceOrDuplicateLiveActions() {
+        var opened = 0
         val user = JSONObject().put("display_name", "خلال").put("selected_frame", 0)
         compose.setContent {
             MyApplicationTheme {
                 Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-                    RelaxiaHomeDashboard(
-                        user, 0L, {}, {},
-                        onLive = { live++ }, onAudio = { audio++ }
-                    )
+                    RelaxiaHomeGreeting(user) { opened++ }
                 }
             }
         }
-        for (title in listOf("بث مباشر", "غرف صوتية")) {
-            compose.onNodeWithText(title).assertIsDisplayed().performClick()
+        compose.onNodeWithText("خلال").assertIsDisplayed().performClick()
+        listOf("الرصيد", "بث مباشر", "غرف صوتية", "ابحث عن حساب، ريلز أو خدمة").forEach {
+            compose.onNodeWithText(it).assertDoesNotExist()
         }
-        // Reels and store already have dedicated bottom navigation destinations.
-        compose.onNodeWithText("ابحث عن حساب، ريلز أو خدمة").assertDoesNotExist()
-        compose.onNodeWithText("مشاهدة الريلز").assertDoesNotExist()
-        compose.onNodeWithText("المتجر").assertDoesNotExist()
-        compose.runOnIdle { org.junit.Assert.assertEquals(listOf(1, 1), listOf(live, audio)) }
-        screenshot("21-compact-royal-home-320")
+        compose.runOnIdle { org.junit.Assert.assertEquals(1, opened) }
     }
 
     @Test @Config(qualifiers = "ar-rSA-w320dp-h760dp-port-mdpi")
-    fun royalHomeKeepsAllPrimaryActionsVisibleAtLargeFont() {
-        val user = JSONObject().put("display_name", "اسم مستخدم طويل للتأكد من ملاءمة العرض")
+    fun homeBroadcastChoiceRequiresExplicitModeAndFitsLargeText() {
+        val selected = mutableListOf<HomeBroadcastMode>()
         compose.setContent {
             MyApplicationTheme(darkTheme = true) {
                 CompositionLocalProvider(
                     androidx.compose.ui.platform.LocalDensity provides androidx.compose.ui.unit.Density(1f, 1.6f)
                 ) {
-                    RelaxiaHomeDashboard(user, 13000000L, {}, {}, {}, {})
+                    Box(Modifier.fillMaxSize()) {
+                        Box(Modifier.align(androidx.compose.ui.Alignment.BottomCenter).padding(bottom = 68.dp)) {
+                            HomeStartBroadcastButton(onModeSelected = { selected.add(it) })
+                        }
+                    }
                 }
             }
         }
-        listOf("الرصيد", "بث مباشر", "غرف صوتية").forEach { title ->
-            compose.onNodeWithText(title).assertIsDisplayed().assertHasClickAction()
+        val start = compose.onNodeWithText("ابدأ بث")
+        compose.onNodeWithText("غرفة صوتية").assertDoesNotExist()
+        start.assertIsDisplayed().performClick()
+        compose.runOnIdle { org.junit.Assert.assertTrue(selected.isEmpty()) }
+        compose.onNodeWithText("غرفة صوتية").assertIsDisplayed()
+        compose.onNodeWithText("بث فيديو").assertIsDisplayed()
+        compose.onNodeWithText("غرفة صوتية").performClick()
+        compose.onNodeWithText("اختر نوع البث").assertDoesNotExist()
+        start.performClick()
+        compose.onNodeWithText("بث فيديو").performClick()
+        compose.runOnIdle {
+            org.junit.Assert.assertEquals(listOf(HomeBroadcastMode.Audio, HomeBroadcastMode.Video), selected)
         }
-        screenshot("23-home-royal-night-320-xl")
+        screenshot("23-home-broadcast-320-xl")
     }
 
     @Test @Config(qualifiers = "ar-rSA-w320dp-h760dp-port-mdpi")
