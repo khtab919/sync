@@ -10,12 +10,15 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.PersonOutline
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.clipRect
@@ -51,9 +54,15 @@ private object FrameAtlas { var image: ImageBitmap? = null }
 
 @Composable
 internal fun PlainAvatar(name: String, size: Int, imageUrl: String, modifier: Modifier = Modifier) {
-    Box(modifier.size(size.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primaryContainer), contentAlignment = Alignment.Center) {
-        Text(name.trim().take(1).ifBlank { "R" }, color = MaterialTheme.colorScheme.onPrimaryContainer,
-            fontSize = (size * .32f).sp, fontWeight = FontWeight.Medium)
+    val colors = MaterialTheme.colorScheme
+    Box(
+        modifier.size(size.dp).clip(CircleShape).background(
+            Brush.linearGradient(listOf(colors.primaryContainer, colors.secondaryContainer))
+        ),
+        contentAlignment = Alignment.Center
+    ) {
+        Icon(Icons.Rounded.PersonOutline, null, Modifier.size((size * .52f).dp),
+            tint = colors.onPrimaryContainer)
         if (imageUrl.startsWith("https://")) AsyncImage(imageUrl, name, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
     }
 }

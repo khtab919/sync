@@ -1,6 +1,7 @@
 package com.example.ui.screens
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -9,6 +10,8 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -26,64 +29,68 @@ internal fun RelaxiaHomeDashboard(
     onLive: () -> Unit,
     onAudio: () -> Unit
 ) {
-    Column(
-        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 2.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp)
+    // One raised brand surface; the feed below it remains visually flat.
+    Surface(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+        shape = MaterialTheme.shapes.large,
+        color = Color(0xFF142850),
+        contentColor = Color(0xFFF2F5FC),
+        shadowElevation = 4.dp
     ) {
-        Row(
-            Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        Column(
+            Modifier.background(Brush.linearGradient(listOf(Color(0xFF142850), Color(0xFF213F88))))
+                .padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            Surface(
-                onClick = onProfile,
-                shape = RoundedCornerShape(18.dp),
-                color = MaterialTheme.colorScheme.surface
+            Row(
+                Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                Row(
-                    Modifier.padding(horizontal = 9.dp, vertical = 5.dp),
-                    horizontalArrangement = Arrangement.spacedBy(9.dp),
-                    verticalAlignment = Alignment.CenterVertically
+                Surface(
+                    onClick = onProfile,
+                    modifier = Modifier.weight(1f).heightIn(min = 48.dp),
+                    shape = MaterialTheme.shapes.small,
+                    color = Color.Transparent,
+                    contentColor = Color.White
                 ) {
-                    ReferenceAvatar(
-                        profile.optString("display_name"),
-                        profile.optInt("selected_frame"),
-                        36,
-                        profile.optString("avatar_url")
-                    )
-                    Column {
-                        Text("أهلًا بك", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 10.sp)
-                        Text(
-                            profile.optString("display_name").ifBlank { "حسابي" },
-                            fontWeight = FontWeight.Bold, fontSize = 14.sp,
-                            maxLines = 1, overflow = TextOverflow.Ellipsis
-                        )
+                    Row(
+                        Modifier.padding(horizontal = 4.dp, vertical = 4.dp),
+                        horizontalArrangement = Arrangement.spacedBy(9.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        ReferenceAvatar(profile.optString("display_name"), profile.optInt("selected_frame"),
+                            40, profile.optString("avatar_url"))
+                        Column(Modifier.weight(1f)) {
+                            Text("أهلًا بك", color = Color(0xFFD7E4FF), style = MaterialTheme.typography.labelMedium)
+                            Text(profile.optString("display_name").ifBlank { "حسابي" },
+                                style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold,
+                                maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                    }
+                }
+                Surface(
+                    onClick = onWallet, modifier = Modifier.weight(.73f, fill = false).heightIn(min = 48.dp),
+                    shape = MaterialTheme.shapes.small, color = Color(0xFF111F42), contentColor = Color.White
+                ) {
+                    Row(Modifier.padding(horizontal = 9.dp, vertical = 5.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Icon(Icons.Rounded.AccountBalanceWallet, null, Modifier.size(18.dp),
+                            tint = Color(0xFFD7E4FF))
+                        Column {
+                            Text("الرصيد", color = Color(0xFFD7E4FF), style = MaterialTheme.typography.labelMedium)
+                            Text(if (balanceCents == null) "—" else usd(balanceCents),
+                                style = MaterialTheme.typography.labelLarge, maxLines = 2,
+                                overflow = TextOverflow.Ellipsis)
+                        }
                     }
                 }
             }
-            Spacer(Modifier.weight(1f))
-            Surface(onClick = onWallet, shape = RoundedCornerShape(18.dp),
-                color = MaterialTheme.colorScheme.surfaceContainerHigh) {
-                Row(Modifier.padding(horizontal = 11.dp, vertical = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-                    Icon(Icons.Rounded.AccountBalanceWallet, "الرصيد",
-                        Modifier.size(20.dp), tint = MaterialTheme.colorScheme.primary)
-                    Column {
-                        Text("الرصيد", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 10.sp)
-                        Text(if (balanceCents == null) "—" else usd(balanceCents),
-                            fontWeight = FontWeight.Bold, fontSize = 12.sp)
-                    }
-                }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                HomeDestinationCard("بث مباشر", Icons.Rounded.Sensors, Modifier.weight(1f), onLive)
+                HomeDestinationCard("غرف صوتية", Icons.Rounded.Mic, Modifier.weight(1f), onAudio)
             }
-        }
-        // Reels and store are already in bottom navigation. Only live entry points
-        // remain here, avoiding the four oversized duplicate dashboard cards.
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            HomeDestinationCard("بث مباشر", Icons.Rounded.Sensors,
-                Modifier.weight(1f), onLive)
-            HomeDestinationCard("غرف صوتية", Icons.Rounded.Mic,
-                Modifier.weight(1f), onAudio)
         }
     }
 }
@@ -96,23 +103,22 @@ private fun HomeDestinationCard(
     Surface(
         onClick = onClick,
         modifier = modifier.heightIn(min = 51.dp),
-        shape = RoundedCornerShape(20.dp),
-        color = MaterialTheme.colorScheme.surface,
-        border = BorderStroke(0.6.dp, MaterialTheme.colorScheme.outlineVariant),
-        tonalElevation = 1.dp
+        shape = MaterialTheme.shapes.small,
+        color = Color(0xFF243F78), contentColor = Color.White,
+        border = BorderStroke(1.dp, Color(0xFF5776AE))
     ) {
         Row(
             Modifier.fillMaxWidth().padding(horizontal = 9.dp, vertical = 7.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            Surface(shape = RoundedCornerShape(14.dp), color = MaterialTheme.colorScheme.primaryContainer) {
+            Surface(shape = RoundedCornerShape(12.dp), color = Color(0xFF162C58)) {
                 Box(Modifier.size(35.dp), contentAlignment = Alignment.Center) {
-                    Icon(icon, null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.primary)
+                    Icon(icon, null, Modifier.size(20.dp), tint = Color(0xFFD7E4FF))
                 }
             }
-            Text(title, Modifier.weight(1f), fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
-                maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(title, Modifier.weight(1f), style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
     }
 }

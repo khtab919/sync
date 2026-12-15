@@ -319,17 +319,19 @@ internal fun CoinShopScreen(api:LayaliApi, back:()->Unit) {
         } // safeDrawingPadding box
     }
     if(showPaymentSheet && !showOrders && quote==null && submittedId.isBlank()){
-        ModalBottomSheet(onDismissRequest={showPaymentSheet=false},shape=RoundedCornerShape(topStart=32.dp,topEnd=32.dp)){
+        ModalBottomSheet(onDismissRequest={showPaymentSheet=false},shape=RoundedCornerShape(topStart=32.dp,topEnd=32.dp),
+            containerColor=MaterialTheme.colorScheme.background, contentColor=MaterialTheme.colorScheme.onBackground){
             Column(
-                Modifier.fillMaxWidth().navigationBarsPadding().verticalScroll(rememberScrollState()).padding(horizontal=22.dp).padding(bottom=20.dp),
+                Modifier.fillMaxWidth().navigationBarsPadding().verticalScroll(rememberScrollState()).padding(horizontal=16.dp).padding(bottom=24.dp),
                 verticalArrangement=Arrangement.spacedBy(13.dp)
             ){
                 Text("اختر وسيلة الدفع",style=MaterialTheme.typography.headlineSmall,fontWeight=FontWeight.Bold)
                 val chosen=packages.firstOrNull{it.coins==selected}
-                Surface(color=MaterialTheme.colorScheme.primaryContainer,shape=RoundedCornerShape(22.dp)){
+                Surface(modifier=Modifier.fillMaxWidth(),color=MaterialTheme.colorScheme.primaryContainer,
+                    contentColor=MaterialTheme.colorScheme.onPrimaryContainer,shape=RoundedCornerShape(24.dp)){
                     Column(Modifier.fillMaxWidth().padding(16.dp),verticalArrangement=Arrangement.spacedBy(5.dp)){
-                        Text("${java.text.NumberFormat.getIntegerInstance(java.util.Locale.US).format(selected)} كوين",fontSize=21.sp,fontWeight=FontWeight.Bold)
-                        Text("الباقة المختارة: $selected كوين",style=MaterialTheme.typography.bodyMedium)
+                        Text("${java.text.NumberFormat.getIntegerInstance(java.util.Locale.US).format(selected)} كوين",style=MaterialTheme.typography.headlineSmall,fontWeight=FontWeight.Bold)
+                        Text("الباقة المختارة: $selected كوين",style=MaterialTheme.typography.bodySmall)
                         if((chosen?.bonusPoints?:0)>0)Text("+${chosen?.bonusPoints} نقطة ترويجية إضافية",color=MaterialTheme.colorScheme.primary)
                     }
                 }
@@ -344,13 +346,17 @@ internal fun CoinShopScreen(api:LayaliApi, back:()->Unit) {
                             showPaymentSheet = false
 
                         }
-                    }, enabled = !busy && option.enabled, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(20.dp)) {
-                        Row(Modifier.fillMaxWidth().padding(14.dp), horizontalArrangement=Arrangement.spacedBy(14.dp), verticalAlignment=Alignment.CenterVertically) {
+                    }, enabled = !busy && option.enabled, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(22.dp),
+                        colors=CardDefaults.outlinedCardColors(containerColor=MaterialTheme.colorScheme.surface,
+                            disabledContainerColor=MaterialTheme.colorScheme.surfaceVariant)) {
+                        Row(Modifier.fillMaxWidth().heightIn(min=68.dp).padding(12.dp),
+                            horizontalArrangement=Arrangement.spacedBy(12.dp), verticalAlignment=Alignment.CenterVertically) {
                             Surface(shape=RoundedCornerShape(14.dp),color=MaterialTheme.colorScheme.primaryContainer) {
                                 Icon(option.icon,null,Modifier.padding(10.dp).size(24.dp),tint=MaterialTheme.colorScheme.onPrimaryContainer)
                             }
                             Column(Modifier.weight(1f)) {
-                                Text(option.name, fontWeight=FontWeight.Bold)
+                                Text(option.name, style=MaterialTheme.typography.titleSmall, fontWeight=FontWeight.Bold,
+                                    color=MaterialTheme.colorScheme.onSurface)
                                 Text(if (option.enabled) option.description else "بانتظار تفعيل بيانات الاستلام",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                         }
@@ -362,11 +368,17 @@ internal fun CoinShopScreen(api:LayaliApi, back:()->Unit) {
                 HorizontalDivider()
                 Text("بوابات الدفع الإلكتروني",style=MaterialTheme.typography.titleMedium,fontWeight=FontWeight.Bold)
                 listOf("فيزا / ماستركارد" to Icons.Rounded.CreditCard, "العملات الرقمية" to Icons.Rounded.Payments).forEach { (label, icon) ->
-                    OutlinedCard(modifier=Modifier.fillMaxWidth(),shape=RoundedCornerShape(20.dp)) {
-                        Row(Modifier.fillMaxWidth().padding(16.dp),horizontalArrangement=Arrangement.spacedBy(12.dp),verticalAlignment=Alignment.CenterVertically) {
-                            Icon(icon,null,tint=MaterialTheme.colorScheme.onSurfaceVariant)
-                            Text(label,Modifier.weight(1f))
-                            Text("قريبًا",style=MaterialTheme.typography.labelLarge,color=MaterialTheme.colorScheme.primary)
+                    OutlinedCard(modifier=Modifier.fillMaxWidth(),shape=RoundedCornerShape(22.dp),
+                        colors=CardDefaults.outlinedCardColors(containerColor=MaterialTheme.colorScheme.surfaceVariant)) {
+                        Row(Modifier.fillMaxWidth().heightIn(min=64.dp).padding(12.dp),
+                            horizontalArrangement=Arrangement.spacedBy(12.dp),verticalAlignment=Alignment.CenterVertically) {
+                            Surface(shape=RoundedCornerShape(14.dp),color=MaterialTheme.colorScheme.surface) {
+                                Icon(icon,null,Modifier.padding(10.dp).size(22.dp),tint=MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                            Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(3.dp)) {
+                                Text(label,style=MaterialTheme.typography.titleSmall,color=MaterialTheme.colorScheme.onSurface)
+                                Text("قريبًا",style=MaterialTheme.typography.labelMedium,color=MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
                         }
                     }
                 }

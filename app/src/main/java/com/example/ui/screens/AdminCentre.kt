@@ -10,6 +10,11 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.Alignment
@@ -54,7 +59,7 @@ private val adminLabels=mapOf("users" to "المستخدمون","creators" to "�
 private fun label(key:String)=adminLabels[key]?:mapOf("dashboard.view" to "عرض الإحصائيات","users.view" to "عرض الحسابات","users.edit" to "تعديل الحسابات","users.sanction" to "إدارة العقوبات","users.preview" to "معاينة الحسابات","finance.view" to "عرض الأموال","finance.adjust" to "طلب تعديل مالي","finance.approve" to "اعتماد مالي مستقل","live.view" to "عرض البث","live.moderate" to "الإشراف على البث","store.view" to "عرض الحجوزات","store.edit" to "إدارة المتجر","wheel.view" to "عرض العجلة","wheel.edit" to "إدارة العجلة","support.view" to "عرض طلبات الدعم","support.edit" to "معالجة الطلبات","roles.edit" to "إدارة الصلاحيات","audit.view" to "عرض سجل التدقيق","settings.edit" to "التحكم بالميزات","notices.send" to "إرسال إشعارات","benefits.view" to "عرض المزايا","benefits.edit" to "إدارة المزايا")[key]?:key
 private data class AdminForm(val title:String,val fields:List<Pair<String,String>>,val submit:(Map<String,String>)->Unit)
 
-@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class, ExperimentalLayoutApi::class)
 @Composable
 internal fun AdminCentre(api:LayaliApi,name:String,ownerId:Int,dark:Boolean,onThemeChange:(Boolean)->Unit,back:()->Unit){
  val scope=rememberCoroutineScope();var auth by remember{mutableStateOf<JSONObject?>(null)};var secret by remember{mutableStateOf("")};var code by remember{mutableStateOf("")};var password by remember{mutableStateOf("")}
@@ -84,7 +89,10 @@ internal fun AdminCentre(api:LayaliApi,name:String,ownerId:Int,dark:Boolean,onTh
     }
  }
  val adminListState=rememberLazyListState()
- LaunchedEffect(page,detail?.optInt("id")){adminListState.scrollToItem(0)}
+ val adminDetailState=rememberLazyListState()
+ var headerMenu by remember { mutableStateOf(false) }
+ LaunchedEffect(page){adminListState.scrollToItem(0)}
+ LaunchedEffect(detail?.optInt("id")){if(detail!=null)adminDetailState.scrollToItem(0)}
  LaunchedEffect(Unit){try{auth=api.request("/api/admin/auth")}catch(e:Exception){error="تعذر التحقق من صلاحية الإدارة."}}
  val context=androidx.compose.ui.platform.LocalContext.current
  // Dark administration stays screen-protected. Light mode is deliberately
@@ -104,7 +112,7 @@ internal fun AdminCentre(api:LayaliApi,name:String,ownerId:Int,dark:Boolean,onTh
  BackHandler(enabled=verified&&!legacy){navigateBack()}
  if(legacy&&verified){MaterialTheme(colorScheme=if(dark)AdminRoyalPalette else AdminLightPalette){MobileAdminScreen(api,name,allowed=buildList{if(can("live.view"))add("البث المباشر");if(can("store.view")){add("الحجوزات");add("المحتوى")};if(can("finance.view")){add("السحب");add("الدفع");add("الطلبات")};if(can("wheel.view"))add("العجلة")},exit={legacy=false}){legacy=false}};return}
  if(preview!=null){
-    MaterialTheme(colorScheme=AdminLightPalette) {
+    MaterialTheme(colorScheme=if(dark)AdminRoyalPalette else AdminLightPalette) {
         AdminAccountPreviewScreen(preview!!) { preview=null }
     }
     return
@@ -115,21 +123,33 @@ internal fun AdminCentre(api:LayaliApi,name:String,ownerId:Int,dark:Boolean,onTh
     Surface(color=MaterialTheme.colorScheme.surface,tonalElevation=4.dp,shadowElevation=3.dp) {
      Column(Modifier.fillMaxWidth().padding(horizontal=12.dp,vertical=8.dp),
         verticalArrangement=Arrangement.spacedBy(4.dp)){
-      Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,
-         horizontalArrangement=Arrangement.spacedBy(8.dp)){
-       TextButton(onClick={navigateBack()}){Text("رجوع")}
-       Column(Modifier.weight(1f)){
-        Text("RELAXIA / ADMIN",color=MaterialTheme.colorScheme.primary,
-           style=MaterialTheme.typography.labelSmall,fontWeight=FontWeight.Bold)
-        Text(if(detail!=null)"تفاصيل الحساب" else page,
-           style=MaterialTheme.typography.titleMedium,fontWeight=FontWeight.Bold)
+      Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+       IconButton(onClick = { navigateBack() }) {
+        Icon(Icons.AutoMirrored.Rounded.ArrowBack, "رجوع")
        }
-       TextButton(onClick={onThemeChange(!dark)}){
-          Text(if(dark)"نهاري · تصوير"else"ليلي · محمي",style=MaterialTheme.typography.labelMedium)
+       Text(
+        if (detail != null) "تفاصيل الحساب" else page,
+        modifier = Modifier.weight(1f), textAlign = TextAlign.Center,
+        style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold,
+        maxLines = 2, overflow = TextOverflow.Ellipsis
+       )
+       Box {
+        IconButton(onClick = { headerMenu = true }) { Icon(Icons.Rounded.MoreVert, "خيارات الإدارة") }
+        DropdownMenu(expanded = headerMenu, onDismissRequest = { headerMenu = false }) {
+         DropdownMenuItem(
+          text = { Text(if (dark) "الوضع النهاري · يسمح بالتصوير" else "الوضع الليلي · محمي") },
+          onClick = { headerMenu = false; onThemeChange(!dark) }
+         )
+         if (verified && page != "الرئيسية") DropdownMenuItem(
+          text = { Text("رئيسية الإدارة") },
+          onClick = { headerMenu = false; page = "الرئيسية"; detail = null; query = "" }
+         )
+         DropdownMenuItem(
+          text = { Text("العودة إلى Relaxia") },
+          onClick = { headerMenu = false; back() }
+         )
+        }
        }
-       if(verified && page!="الرئيسية")
-        TextButton(onClick={page="الرئيسية";detail=null;query=""}){Text("الرئيسية")}
-       else TextButton(onClick=back){Text("التطبيق")}
       }
       if(busy)LuxuryLoadingStatus("جارٍ التحميل")
       if(error.isNotBlank())Text(error,color=MaterialTheme.colorScheme.error,
@@ -138,7 +158,7 @@ internal fun AdminCentre(api:LayaliApi,name:String,ownerId:Int,dark:Boolean,onTh
           style=MaterialTheme.typography.bodySmall)
      }
     }
-    LazyColumn(Modifier.weight(1f),state=adminListState,
+    LazyColumn(Modifier.weight(1f),state=if(detail==null)adminListState else adminDetailState,
        contentPadding=PaddingValues(20.dp),
        verticalArrangement=Arrangement.spacedBy(12.dp)){
   if(verified && page=="الرئيسية")item{
@@ -156,8 +176,9 @@ internal fun AdminCentre(api:LayaliApi,name:String,ownerId:Int,dark:Boolean,onTh
        Text("الأقسام الأساسية",fontWeight=FontWeight.SemiBold)
        TextButton(onClick={navigation=true}){Text("كل الأقسام")}
       }
-      Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-          horizontalArrangement=Arrangement.spacedBy(8.dp)){
+      FlowRow(Modifier.fillMaxWidth(),
+          horizontalArrangement=Arrangement.spacedBy(8.dp),
+          verticalArrangement=Arrangement.spacedBy(4.dp)){
        listOf("الرئيسية","الحسابات","الصلاحيات","المستويات وVIP")
            .filter{title->sections.any{it.first==title}}
            .forEach{title->FilterChip(page==title,
@@ -167,7 +188,7 @@ internal fun AdminCentre(api:LayaliApi,name:String,ownerId:Int,dark:Boolean,onTh
        TextButton(onClick={legacy=true}){Text("البث والمتجر والمدفوعات")}
      }
   }
-  if(detail==null)item{Text(page,style=MaterialTheme.typography.titleLarge);if(page in listOf("الحسابات","العقوبات","سجل التدقيق"))OutlinedTextField(query,{query=it.take(100)},label={Text("بحث")},modifier=Modifier.fillMaxWidth());TextButton({revision++},enabled=!busy){Text("تحديث")}}
+  if(detail==null)item{if(page in listOf("الحسابات","العقوبات","سجل التدقيق"))OutlinedTextField(query,{query=it.take(100)},label={Text("بحث")},modifier=Modifier.fillMaxWidth());TextButton({revision++},enabled=!busy){Text("تحديث")}}
    when(page){
     "الرئيسية"->{item{Row{listOf("day" to "يومي","week" to "أسبوعي","month" to "شهري").forEach{(k,v)->FilterChip(period==k,{period=k},label={Text(v)})}}};val stats=data.optJSONObject("stats")?:JSONObject();items(stats.keys().asSequence().toList().chunked(2)){pair->
         Row(horizontalArrangement=Arrangement.spacedBy(10.dp)) {
@@ -175,7 +196,14 @@ internal fun AdminCentre(api:LayaliApi,name:String,ownerId:Int,dark:Boolean,onTh
             if(pair.size==1)Spacer(Modifier.weight(1f))
         }
     }}
-    "الحسابات"->{val user=detail;if(user==null){items(data.list()){u->OutlinedCard({perform{detail=api.request("/api/admin/accounts/${u.optInt("id")}")}},modifier=Modifier.fillMaxWidth()){Column(Modifier.padding(16.dp)){Text(u.optString("display_name"));Text(u.optString("username"));Text(u.optString("email"))}}}}else{item{TextButton({detail=null}){Text("العودة للحسابات")};Text(user.optString("display_name"),style=MaterialTheme.typography.titleMedium);Text(user.optString("email"));Text("@"+user.optString("username")+" · #"+user.optString("public_id","—"),style=LocalTextStyle.current.copy(textDirection=androidx.compose.ui.text.style.TextDirection.Ltr));Text("الإنشاء: "+user.optString("created_at"));Text(if(user.optBoolean("active"))"نشط"else"محظور");if(can("finance.view")){Spacer(Modifier.height(8.dp));Text("الرصيد المتاح: "+(user.optLong("balance_cents")-user.optLong("reserved_cents")).toString()+" كوين",fontWeight=FontWeight.Bold,color=MaterialTheme.colorScheme.primary);Text("الإجمالي: "+user.optLong("balance_cents")+" كوين  •  المحجوز: "+user.optLong("reserved_cents")+" كوين",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)};if(can("users.edit")&&!user.optBoolean("protected"))TextButton({ask("تأكيد تغيير حالة الحساب"){v->post("/api/admin/accounts/${user.optInt("id")}",JSONObject().put("action",if(user.optBoolean("active"))"ban" else "unban").put("reason",v["reason"]))}}){Text(if(user.optBoolean("active"))"حظر الحساب" else "فك الحظر")};if(can("users.preview"))Button({ask("معاينة الحساب"){v->perform{preview=api.request("/api/admin/control/preview/${user.optInt("id")}","POST",JSONObject().put("reason",v["reason"]))}}}){Text("معاينة الحساب")};if(can("users.edit")&&!user.optBoolean("protected"))TextButton({ask("تغيير صلاحية النشر"){v->post("/api/admin/accounts/${user.optInt("id")}",JSONObject().put("action",if(user.optBoolean("publishing_allowed"))"publishing_off"else"publishing_on").put("reason",v["reason"]))}}){Text("تفعيل / إيقاف النشر")};if(can("users.edit")&&!user.optBoolean("protected"))TextButton({ask("قرار توثيق الحساب"){v->post("/api/admin/accounts/${user.optInt("id")}",JSONObject().put("action",if(user.optBoolean("identity_verified"))"verification_off"else"verification_on").put("reason",v["reason"]))}}){Text(if(user.optBoolean("identity_verified"))"إلغاء اعتماد التوثيق"else"اعتماد التوثيق بعد المراجعة")};if(can("finance.adjust")){Text("إضافة فورية للمسؤول المخوّل بعد التحقق الثنائي. 100 كوين = 1 USD. تُسجّل كل عملية باسمك.",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant);Button({ask("إضافة رصيد مباشرة",listOf("amount" to "عدد الكوينز (1–1,000,000)")){v->val coins=v["amount"]?.trim()?.toIntOrNull();if(coins==null||coins !in 1..1000000){error="أدخل عدد كوينز صحيحًا من 1 إلى 1,000,000.";return@ask};val why=v["reason"]?.trim().orEmpty();val sig="${user.optInt("id")}:$coins:$why";if(creditSignature!=sig){creditSignature=sig;creditRequestKey=java.util.UUID.randomUUID().toString()};post("/api/admin/accounts/${user.optInt("id")}",JSONObject().put("action","credit").put("amount_cents",coins).put("request_key",creditRequestKey).put("reason",why))}}){Text("إضافة رصيد الآن")}};if(can("finance.view")){val history=user.optJSONArray("credit_history");if(history!=null&&history.length()>0){Spacer(Modifier.height(9.dp));Text("آخر إضافات الرصيد",style=MaterialTheme.typography.titleSmall,fontWeight=FontWeight.Bold);for(i in 0 until minOf(5,history.length())){val entry=history.optJSONObject(i)?:continue;Text("+"+entry.optLong("coins")+" كوين · "+entry.optString("administrator"),style=MaterialTheme.typography.bodyMedium);Text(entry.optString("reason"),style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)}}}}}}
+    "الحسابات"->{val user=detail;if(user==null){items(data.list()){u->OutlinedCard({perform{detail=api.request("/api/admin/accounts/${u.optInt("id")}")}},modifier=Modifier.fillMaxWidth()){Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text(u.optString("display_name").ifBlank { u.optString("username") },
+            style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+        Text("@" + u.optString("username"), style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant)
+        if (u.optString("email").isNotBlank()) Text(u.optString("email"),
+            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }}}}else{item{TextButton({detail=null}){Text("العودة للحسابات")};Text(user.optString("display_name"),style=MaterialTheme.typography.titleMedium);Text(user.optString("email"));Text("@"+user.optString("username")+" · #"+user.optString("public_id","—"),style=LocalTextStyle.current.copy(textDirection=androidx.compose.ui.text.style.TextDirection.Ltr));Text("الإنشاء: "+user.optString("created_at"));Text(if(user.optBoolean("active"))"نشط"else"محظور");if(can("finance.view")){Spacer(Modifier.height(8.dp));Text("الرصيد المتاح: "+(user.optLong("balance_cents")-user.optLong("reserved_cents")).toString()+" كوين",fontWeight=FontWeight.Bold,color=MaterialTheme.colorScheme.primary);Text("الإجمالي: "+user.optLong("balance_cents")+" كوين  •  المحجوز: "+user.optLong("reserved_cents")+" كوين",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)};if(can("users.edit")&&!user.optBoolean("protected"))TextButton({ask("تأكيد تغيير حالة الحساب"){v->post("/api/admin/accounts/${user.optInt("id")}",JSONObject().put("action",if(user.optBoolean("active"))"ban" else "unban").put("reason",v["reason"]))}}){Text(if(user.optBoolean("active"))"حظر الحساب" else "فك الحظر")};if(can("users.preview"))Button({ask("معاينة الحساب"){v->perform{preview=api.request("/api/admin/control/preview/${user.optInt("id")}","POST",JSONObject().put("reason",v["reason"]))}}}){Text("معاينة الحساب")};if(can("users.edit")&&!user.optBoolean("protected"))TextButton({ask("تغيير صلاحية النشر"){v->post("/api/admin/accounts/${user.optInt("id")}",JSONObject().put("action",if(user.optBoolean("publishing_allowed"))"publishing_off"else"publishing_on").put("reason",v["reason"]))}}){Text("تفعيل / إيقاف النشر")};if(can("users.edit")&&!user.optBoolean("protected"))TextButton({ask("قرار توثيق الحساب"){v->post("/api/admin/accounts/${user.optInt("id")}",JSONObject().put("action",if(user.optBoolean("identity_verified"))"verification_off"else"verification_on").put("reason",v["reason"]))}}){Text(if(user.optBoolean("identity_verified"))"إلغاء اعتماد التوثيق"else"اعتماد التوثيق بعد المراجعة")};if(can("finance.adjust")){Text("إضافة فورية للمسؤول المخوّل بعد التحقق الثنائي. 100 كوين = 1 USD. تُسجّل كل عملية باسمك.",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant);Button({ask("إضافة رصيد مباشرة",listOf("amount" to "عدد الكوينز (1–1,000,000)")){v->val coins=v["amount"]?.trim()?.toIntOrNull();if(coins==null||coins !in 1..1000000){error="أدخل عدد كوينز صحيحًا من 1 إلى 1,000,000.";return@ask};val why=v["reason"]?.trim().orEmpty();val sig="${user.optInt("id")}:$coins:$why";if(creditSignature!=sig){creditSignature=sig;creditRequestKey=java.util.UUID.randomUUID().toString()};post("/api/admin/accounts/${user.optInt("id")}",JSONObject().put("action","credit").put("amount_cents",coins).put("request_key",creditRequestKey).put("reason",why))}}){Text("إضافة رصيد الآن")}};if(can("finance.view")){val history=user.optJSONArray("credit_history");if(history!=null&&history.length()>0){Spacer(Modifier.height(9.dp));Text("آخر إضافات الرصيد",style=MaterialTheme.typography.titleSmall,fontWeight=FontWeight.Bold);for(i in 0 until minOf(5,history.length())){val entry=history.optJSONObject(i)?:continue;Text("+"+entry.optLong("coins")+" كوين · "+entry.optString("administrator"),style=MaterialTheme.typography.bodyMedium);Text(entry.optString("reason"),style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)}}}}}}
     "العقوبات"->{item{Button({ask("عقوبة محددة",listOf("user" to "معرف الحساب · 5 أرقام","kind" to "warning / ban / messages / calls / live / store / withdrawals","hours" to "المدة بالساعات · صفر للدائمة")){v->post("/api/admin/control/sanctions",JSONObject().put("public_id",v["user"]).put("kind",v["kind"]).put("hours",v["hours"]?.toIntOrNull()?:-1).put("reason",v["reason"]))}}){Text("إضافة عقوبة أو تحذير")}};items(data.list()){r->Card(Modifier.fillMaxWidth()){Column(Modifier.padding(16.dp)){Text(r.optString("username")+" · "+label(r.optString("kind")));Text(r.optString("reason"));Text("المسؤول: "+r.optString("actor"));Text("انتهاء: "+r.optString("expires_at","دائمة"));if(r.isNull("revoked_at"))TextButton({ask("إزالة العقوبة"){v->post("/api/admin/control/sanctions",JSONObject().put("action","revoke").put("id",r.optLong("id")).put("reason",v["reason"]))}}){Text("إزالة العقوبة")}}}}}
     "هدايا البث"->{item{Text("القيم بالكوينز من الرصيد. تغييرات الأسعار لا تعدّل إيصالات الهدايا السابقة.");if(can("finance.adjust"))Button({ask("إضافة هدية",listOf("code" to "رمز فريد بحروف إنجليزية صغيرة","name" to "اسم الهدية","symbol" to "رمز الهدية","price" to "القيمة بالكوينز","effect" to "simple أو animated أو depth")){v->post("/api/admin/live/gifts",JSONObject().put("code",v["code"]).put("name",v["name"]).put("symbol",v["symbol"]).put("price_cents",v["price"]?.toIntOrNull()?:0).put("effect",v["effect"]).put("enabled",true).put("reason",v["reason"]))}}){Text("إضافة هدية")}};items(data.list()){g->Card(Modifier.fillMaxWidth()){Column(Modifier.padding(16.dp)){Text(g.optString("symbol")+" "+g.optString("name"));Text("${g.optLong("price_cents")} · "+if(g.optBoolean("enabled"))"متاحة"else"معطلة");if(can("finance.adjust")){TextButton({ask("تغيير سعر الهدية",listOf("price" to "السعر الجديد بالكوينز")){v->post("/api/admin/live/gifts",JSONObject(g.toString()).put("price_cents",v["price"]?.toIntOrNull()?:0).put("reason",v["reason"]))}}){Text("تعديل السعر")};TextButton({ask("تغيير إتاحة الهدية"){v->post("/api/admin/live/gifts",JSONObject(g.toString()).put("enabled",!g.optBoolean("enabled")).put("reason",v["reason"]))}}){Text(if(g.optBoolean("enabled"))"تعطيل"else"تفعيل")}}}}}}
     "الصلاحيات" -> {

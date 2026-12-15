@@ -55,6 +55,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.layout.ContentScale
 import coil.compose.AsyncImage
 import androidx.compose.ui.text.font.FontWeight
@@ -83,6 +85,8 @@ private val destinationIcons = listOf(Icons.Rounded.Home, Icons.Rounded.SmartDis
 @Composable
 fun ServerAppScreen(baseUrl: String) {
     val context = LocalContext.current
+    val marketplaceColumns = if (LocalConfiguration.current.screenWidthDp < 360 ||
+        LocalDensity.current.fontScale >= 1.3f) 1 else 2
     val prefs = remember { context.getSharedPreferences("layali_appearance", 0) }
     var dark by rememberSaveable { mutableStateOf(prefs.getBoolean("dark", false)) }
     val api = remember(baseUrl) { LayaliApi(baseUrl, SecureSessionStore(context.applicationContext, baseUrl.trimEnd('/'))) }
@@ -108,6 +112,11 @@ fun ServerAppScreen(baseUrl: String) {
     var nextReels by remember { mutableStateOf("") }
     var directReel by remember { mutableStateOf("") }
     var savedReels by remember { mutableStateOf(false) }
+    var reelOriginTab by rememberSaveable { mutableIntStateOf(0) }
+    var reelOriginPage by rememberSaveable { mutableStateOf("") }
+    var reelOriginQuery by rememberSaveable { mutableStateOf("") }
+    var reelOriginSearchCategory by rememberSaveable { mutableStateOf("الكل") }
+    var reelOriginHistory by rememberSaveable { mutableStateOf(arrayListOf<String>()) }
     var sponsorEligibleReels by remember { mutableStateOf(false) }
     var moreReels by remember { mutableStateOf(false) }
     var register by rememberSaveable { mutableStateOf(false) }
@@ -190,6 +199,25 @@ fun ServerAppScreen(baseUrl: String) {
     fun open(route: String) {
         if(route!=page) routeHistory = if(page.isBlank()) arrayListOf("") else ArrayList(routeHistory + page)
         page = route; notice = ""; contentError = ""; query = ""; searchCategory = "الكل" }
+    fun enterReels(target: String? = null, preview: Int = 0) {
+        if (tab != 1 || page.isNotBlank()) {
+            reelOriginTab = if (tab == 1) 0 else tab
+            reelOriginPage = if (tab == 1) "" else page
+            reelOriginQuery = query
+            reelOriginSearchCategory = searchCategory
+            reelOriginHistory = if (tab == 1) arrayListOf() else ArrayList(routeHistory)
+        }
+        savedReels = false
+        directReel = target.orEmpty()
+        selectedReelId = preview
+        page = ""; tab = 1; query = ""; notice = ""; contentError = ""; revision++
+    }
+    fun leaveReels() {
+        page = reelOriginPage; tab = reelOriginTab
+        routeHistory = ArrayList(reelOriginHistory)
+        query = reelOriginQuery; searchCategory = reelOriginSearchCategory
+        notice = ""; contentError = ""; directReel = ""; selectedReelId = 0; savedReels = false
+    }
     fun buyCredits() { open("شحن الرصيد") }
     fun back() { page = routeHistory.lastOrNull().orEmpty(); routeHistory = ArrayList(routeHistory.dropLast(1)); query = ""; notice = "" }
     fun perform(action: suspend () -> Unit) {
@@ -325,7 +353,7 @@ fun ServerAppScreen(baseUrl: String) {
         if(signedIn && route!=null){
             if(route["account_id"]==profile.optInt("id").toString() || route["category"] in listOf("reel","profile","live_link")){
                 when(route["category"]){
-                    "reel" -> {directReel=route["target"].orEmpty();page="";tab=1;revision++}
+                    "reel" -> enterReels(route["target"])
                     "profile" -> route["target"]?.toIntOrNull()?.let{showCreator(it)}
                     "live_link" -> open("البث المباشر")
                     "messages" -> route["target"]?.toIntOrNull()?.let{startChat(it,"")}
@@ -391,7 +419,17 @@ fun ServerAppScreen(baseUrl: String) {
             catch(_:Exception){homeReels=emptyList()}
         }
     }
-    val mainListState = remember(screen, signedIn) { androidx.compose.foundation.lazy.LazyListState() }
+    val homeListState = key(signedIn, profile.optInt("id")) { rememberLazyListState() }
+    val marketplaceListState = key(signedIn, profile.optInt("id"), category) { rememberLazyListState() }
+    val ownProfileListState = key(signedIn, profile.optInt("id")) { rememberLazyListState() }
+    val viewedProfileListState = key(signedIn, profile.optInt("id"), creator.optInt("id")) { rememberLazyListState() }
+    val mainListState = when (screen) {
+        "تصفح" -> homeListState
+        "العرض" -> marketplaceListState
+        "حسابي" -> ownProfileListState
+        "صفحة المذيعة" -> viewedProfileListState
+        else -> remember(screen, signedIn) { androidx.compose.foundation.lazy.LazyListState() }
+    }
     LaunchedEffect(signedIn,screen,foreground,revision){
         if(!signedIn || screen!="تصفح" || !foreground)return@LaunchedEffect
         var retryDelay=5000L
@@ -413,10 +451,10 @@ fun ServerAppScreen(baseUrl: String) {
             retryDelay=if(livePreviewError)(retryDelay*2).coerceAtMost(30000L) else 5000L
         }
     }
-    // Android back from a full-screen Reel must return home, never exit the app.
+    // Preserve the originating route rather than forcing a return to the home tab.
     BackHandler(enabled = signedIn && (page.isNotBlank() || tab == 1)) {
         if (screen == "ريلز") {
-            page = ""; tab = 0; query = ""; contentError = ""; notice = ""
+            leaveReels()
         } else back()
     }
     LaunchedEffect(signedIn, profile.optInt("id"), screen, revision) {
@@ -450,6 +488,7 @@ fun ServerAppScreen(baseUrl: String) {
         finally { requestedNoticeCursor = "" }
     }
     var loadedRowsScreen by remember { mutableStateOf("") }
+    val fullScreenReels = screen == "ريلز" && loadedRowsScreen == "ريلز" && rows.isNotEmpty()
     val sponsorAccountId = profile.optInt("id")
     var reelSponsors by remember(signedIn, sponsorAccountId) { mutableStateOf(emptyList<ReelSponsor>()) }
     var sponsorInterval by remember(signedIn, sponsorAccountId) { mutableIntStateOf(6) }
@@ -787,7 +826,7 @@ fun ServerAppScreen(baseUrl: String) {
         if (screen in listOf("إضافة عرض","نشر ريلز","نشر صورة مدفوعة")) {
             SellerPublishScreen(api, initialReel = screen == "نشر ريلز",initialPhoto=screen=="نشر صورة مدفوعة",returnToRoom=if(heldRoom.isNotBlank())({open(heldRoom)}) else null, accountId=profile.optInt("id"),onHome={page="";tab=0;revision++},
                 onView={isReel,result->
-                    if(isReel){directReel=result.getInt("id").toString();page="";tab=1;revision++}
+                    if (isReel) { back(); enterReels(result.getInt("id").toString()) }
                     else {val item=result.optJSONObject("item");if(item!=null)showService(item) else {page="";tab=2;revision++}}
                 }) { back(); revision++ }
             return@MyApplicationTheme
@@ -803,14 +842,14 @@ fun ServerAppScreen(baseUrl: String) {
             floatingActionButtonPosition = FabPosition.Start,
             floatingActionButton = {
                 if (page.isBlank() && screen in listOf("تصفح", "العرض")) Column(verticalArrangement = Arrangement.spacedBy(10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                    SmallFloatingActionButton(onClick = { showCreationSheet = true }, modifier = Modifier.padding(start=16.dp,bottom=16.dp).size(46.dp), shape = CircleShape, containerColor = MaterialTheme.colorScheme.primary, contentColor = MaterialTheme.colorScheme.onPrimary) {
+                    SmallFloatingActionButton(onClick = { showCreationSheet = true }, modifier = Modifier.padding(start=16.dp,bottom=12.dp).size(48.dp), shape = CircleShape, containerColor = MaterialTheme.colorScheme.primary, contentColor = MaterialTheme.colorScheme.onPrimary) {
                         Icon(Icons.Rounded.Edit, "إنشاء محتوى")
                     }
                 }
             },
             containerColor = MaterialTheme.colorScheme.background,
             topBar = {
-                if (screen != "حسابي" && screen != "صفحة المذيعة" && (screen != "ريلز" || rows.isEmpty())) TopAppBar(
+                if (screen != "حسابي" && screen != "صفحة المذيعة" && !fullScreenReels) TopAppBar(
                     title = {
                         if (screen == "تصفح") Text("Relaxia", fontSize = 23.sp, fontWeight = FontWeight.Bold)
                         else Text(if (screen == "محادثة") peerName.ifBlank { "محادثة" } else if(screen=="العرض") "السوق" else if(screen=="دردشة") "الرسائل" else screen, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -842,14 +881,14 @@ fun ServerAppScreen(baseUrl: String) {
                 )
             },
             bottomBar = {
-                if (page.isBlank() && (screen != "ريلز" || rows.isEmpty())) {
+                if (page.isBlank() && !fullScreenReels) {
                     Column(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface).navigationBarsPadding()) {
-                    HorizontalDivider(thickness=1.dp,color=if(dark)Color(0xFF52627C) else Color(0xFFE5E7EB))
+                    HorizontalDivider(thickness = 1.dp, color = MaterialTheme.colorScheme.outlineVariant)
                     NavigationBar(
                         containerColor = MaterialTheme.colorScheme.surface,
                         tonalElevation = 3.dp,
                         windowInsets = WindowInsets(0,0,0,0),
-                        modifier = Modifier.clip(RoundedCornerShape(topStart = 23.dp, topEnd = 23.dp)).height(76.dp)
+                        modifier = Modifier.heightIn(min = 66.dp)
                     ) {
                         destinations.forEachIndexed { index, _ ->
                             val active = tab == index
@@ -861,6 +900,10 @@ fun ServerAppScreen(baseUrl: String) {
                             NavigationBarItem(
                                 selected = active,
                                 onClick = {
+                                    if (index == 1 && tab != 1) enterReels()
+                                    else if (tab == 1 && index != 1) {
+                                        reelOriginPage = ""; reelOriginHistory = arrayListOf()
+                                    }
                                     savedReels = false
                                     selectedReelId = 0
                                     directReel = ""
@@ -883,11 +926,11 @@ fun ServerAppScreen(baseUrl: String) {
                                         maxLines = 1)
                                 },
                                 colors = NavigationBarItemDefaults.colors(
-                                    indicatorColor = if(dark)Color(0xFF263E73) else Color(0xFFDCE8FA),
-                                    selectedIconColor = if(dark)Color(0xFF95BDFF) else Color(0xFF1E40AF),
-                                    selectedTextColor = if(dark)Color(0xFF95BDFF) else Color(0xFF1E40AF),
-                                    unselectedIconColor = if(dark)Color(0xFFCAD6E7) else Color(0xFF4B5563),
-                                    unselectedTextColor = if(dark)Color(0xFFCAD6E7) else Color(0xFF4B5563)
+                                    indicatorColor = MaterialTheme.colorScheme.primaryContainer,
+                                    selectedIconColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                                    selectedTextColor = MaterialTheme.colorScheme.primary,
+                                    unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             )
                         }
@@ -905,7 +948,7 @@ fun ServerAppScreen(baseUrl: String) {
                     }
                 }
                 if(searchLoading)LuxuryLoadingStatus("جارٍ البحث")
-                if (screen == "ريلز" && rows.isNotEmpty()) {
+                if (fullScreenReels) {
                     val campaigns = if (sponsorEligibleReels && !savedReels && directReel.isBlank() && selectedReelId <= 0) reelSponsors else emptyList()
                     val slots = remember(rows.size, campaigns, sponsorInterval) { reelFeedSlots(rows.size, campaigns, sponsorInterval) }
                     val pager = rememberPagerState(pageCount = { slots.size })
@@ -976,13 +1019,13 @@ fun ServerAppScreen(baseUrl: String) {
                             fontWeight = FontWeight.Bold
                         )
                         IconButton(
-                            onClick = { tab = 0; page = ""; notice = ""; revision++ },
+                            onClick = { leaveReels() },
                             modifier = Modifier.align(Alignment.TopStart).padding(start=12.dp, top=12.dp)
-                                .background(Color.Black.copy(alpha=0.48f), CircleShape)
-                        ) { Icon(Icons.Rounded.ArrowForward, "العودة للتصفح", tint=Color.White) }
+                                .background(Color(0xDC101D37), CircleShape)
+                        ) { Icon(Icons.Rounded.ArrowForward, "رجوع", tint=Color.White) }
                     }
                 } else PullToRefreshBox(isRefreshing = loading, onRefresh = { if (!loading) revision++ }, modifier = Modifier.weight(1f)) {
-                LazyColumn(Modifier.fillMaxSize(), state=mainListState, contentPadding = PaddingValues(bottom = if(screen=="تصفح") 120.dp else 40.dp), verticalArrangement = Arrangement.spacedBy(if (screen == "تصفح") 5.dp else 12.dp)) {
+                LazyColumn(Modifier.fillMaxSize(), state=mainListState, contentPadding = PaddingValues(top = 6.dp, bottom = if(screen in listOf("تصفح", "العرض")) 68.dp else 24.dp), verticalArrangement = Arrangement.spacedBy(if (screen == "تصفح") 8.dp else 12.dp)) {
                     if ((loading && rows.isEmpty() && screen in listOf("دردشة", "الحجوزات", "المحفوظات", "ريلز")) || (loading && services.isEmpty() && screen == "العرض")) item { LuxurySkeletonCards() }
                     when (screen) {
                         "تصفح" -> {
@@ -1003,7 +1046,7 @@ fun ServerAppScreen(baseUrl: String) {
                             if (livePreview.isNotEmpty() || livePreviewLoading || livePreviewError) {
                                 item(key = "home_live_preview") {
                                     RelaxiaActiveHomeStreams(
-                                        rooms = livePreview,
+                                        rooms = livePreview.distinctBy { it.optString("id") },
                                         loading = livePreviewLoading,
                                         unavailable = livePreviewError,
                                         onOpenRoom = { room ->
@@ -1023,12 +1066,7 @@ fun ServerAppScreen(baseUrl: String) {
                                     LazyRow(horizontalArrangement=Arrangement.spacedBy(8.dp)){
                                         items(homeReels,key={it.optInt("id")}){clip->
                                             Surface(onClick={
-                                                savedReels = false
-                                                directReel = ""
-                                                selectedReelId = clip.getInt("id")
-                                                tab = 1
-                                                page = ""
-                                                revision++
+                                                enterReels(preview = clip.getInt("id"))
                                             },
                                                 shape=RoundedCornerShape(14.dp),color=MaterialTheme.colorScheme.surfaceVariant){
                                                 Column(Modifier.width(112.dp).padding(8.dp)){
@@ -1057,21 +1095,12 @@ fun ServerAppScreen(baseUrl: String) {
                             }
                             val visible = services
                             if (visible.isEmpty() && !loading && contentError.isBlank()) item { ReferenceEmpty(Icons.Rounded.Explore, "لا توجد عروض جديدة الآن", "يمكنك تصفح البثوث والغرف والريلز، أو العودة بعد نشر عروض جديدة.") }
-                            visible.forEachIndexed { index, service ->
+                            visible.forEach { service ->
                                 item(key = "feed-service-${service.optInt("id")}") {
                                     FeedCard(service, { showCreator(service.optInt("owner_id")) }, { showService(service) }, { kind -> perform {
                                         val updated = api.request("/api/services/${service.optInt("id")}/reaction", "POST", JSONObject().put("kind", kind).put("enabled", !service.optBoolean(if (kind == "like") "liked" else "saved")))
                                         services = services.map { if (it.optInt("id") == updated.optInt("id")) updated else it }
                                     } }, { startChat(service.optInt("owner_id"), service.optString("owner_name")) })
-                                }
-                                if ((index+1)%5==0 && livePreview.isNotEmpty()) {
-                                    val liveRoom=livePreview[((index+1)/5-1)%livePreview.size]
-                                    item(key="interleaved-room-${index+1}-${liveRoom.optString("id")}") {
-                                        RelaxiaInFeedLiveCard(liveRoom){
-                                            selectedHomeRoomId=liveRoom.optString("id")
-                                            open("البث المباشر")
-                                        }
-                                    }
                                 }
                             }
                         }
@@ -1082,9 +1111,9 @@ fun ServerAppScreen(baseUrl: String) {
                             } }
                             val visible = (if (screen == "المحفوظات") rows else services).filter { (category == "الكل" || it.optString("category") == category) && (screen!="المحفوظات" || (it.optString("title")+it.optString("description")).contains(query, true)) }
                             if (visible.isEmpty() && !loading && contentError.isBlank()) item { ReferenceEmpty(Icons.Rounded.Storefront, "لا توجد عروض بعد", "الخدمات والجلسات والمنتجات المنشورة تظهر هنا. اسحب لتحديث الصفحة.") }
-                            items(visible.chunked(2)) { pair -> Row(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                            items(visible.chunked(marketplaceColumns), key = { it.first().optInt("id") }) { pair -> Row(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                                 pair.forEach { service -> Box(Modifier.weight(1f)) { OfferCard(service) { showService(service) } } }
-                                if (pair.size == 1) Spacer(Modifier.weight(1f))
+                                if (pair.size == 1 && marketplaceColumns == 2) Spacer(Modifier.weight(1f))
                             } }
                         }
                         "تفاصيل العرض" -> {
@@ -1156,7 +1185,8 @@ fun ServerAppScreen(baseUrl: String) {
                                     creator = api.request("/api/creators/${person.optInt("id")}/follow", "POST", JSONObject().put("enabled", !person.optBoolean("following")))
                                     creators = creators.map { if (it.optInt("id") == creator.optInt("id")) creator else it }
                                 }
-                            }) }
+                            }, onBlock = if (own) null else ({ showBlockConfirmation = true }),
+                                onReport = if (own) null else ({ showReportConfirmation = true })) }
                             if (own) item { Box(Modifier.padding(horizontal = 20.dp, vertical = 8.dp)) { WalletSummary(if(walletAccountId == profile.optInt("id") && wallet.has("available_cents")) wallet.optLong("available_cents") else null, walletLoading, walletError, { buyCredits() }, { open("المحفظة") }, { revision++ }) } }
                             item { Box(Modifier.padding(horizontal = 20.dp)) { ReferenceCard {
                                 ReferenceRow(Icons.Rounded.ChatBubbleOutline, if (own) "سعر التحدث معي" else "سعر المحادثة", if (person.optInt("chat_price_cents") == 0) "محادثة مجانية" else "${usd(person.optLong("chat_price_cents"))} · تتطلب التحقق من الدفع") { if (own) editProfile() else startChat(person.optInt("id"), person.optString("display_name")) }
@@ -1228,28 +1258,15 @@ fun ServerAppScreen(baseUrl: String) {
                                     }
                                 }
                             }
-                            if(!own) item {
-                                Row(Modifier.fillMaxWidth().padding(horizontal=20.dp,vertical=8.dp),
-                                    horizontalArrangement=Arrangement.SpaceEvenly){
-                                    OutlinedButton(onClick={showBlockConfirmation=true}){
-                                        Icon(Icons.Rounded.Block,null)
-                                        Text("حظر الحساب")
-                                    }
-                                    OutlinedButton(onClick={showReportConfirmation=true}){
-                                        Text("الإبلاغ")
-                                    }
-                                }
-                            }
                             item {
-                                Row(Modifier.fillMaxWidth().padding(horizontal=20.dp,vertical=8.dp),
-                                    verticalAlignment=Alignment.CenterVertically){
+                                Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 4.dp),
+                                    verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                     Text("المنشورات والريلز والخدمات",
-                                        modifier=Modifier.weight(1f),
-                                        style=MaterialTheme.typography.titleLarge,
-                                        fontWeight=FontWeight.Bold)
-                                    if(own)TextButton(onClick={open("نشر صورة مدفوعة")}){
-                                        Icon(Icons.Rounded.Add,null)
-                                        Text("صورة مدفوعة")
+                                        style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                                    if (own) TextButton(onClick = { showCreationSheet = true }) {
+                                        Icon(Icons.Rounded.Add, null)
+                                        Spacer(Modifier.width(6.dp))
+                                        Text("إنشاء محتوى")
                                     }
                                 }
                             }
@@ -1275,7 +1292,7 @@ fun ServerAppScreen(baseUrl: String) {
                                             }
                                             revision++
                                         },
-                                        onPlayReel={id->directReel=id.toString();page="";tab=1},
+                                        onPlayReel = { id -> enterReels(id.toString()) },
                                         onOpenService={offer->showService(offer)}
                                     )
                                     if(content.optBoolean("comments_allowed",true))PublicationComments(api,content.optString("kind"),content.optInt("id"))
@@ -1704,10 +1721,10 @@ private fun FeedCard(service: JSONObject, owner: () -> Unit, details: () -> Unit
 @Composable
 private fun OfferCard(service: JSONObject, click: () -> Unit) {
     ReferenceCard(onClick = click) {
-        ReferenceImage(service.optString("image_url"), Modifier.fillMaxWidth().height(155.dp).clip(RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp)))
+        ReferenceImage(service.optString("image_url"), Modifier.fillMaxWidth().aspectRatio(1.65f))
         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
             Text(service.optString("category", "خدمة"), fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Text(service.optString("title"), maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+            Text(service.optString("title"), maxLines = 2, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
             Text(usd(service.optLong("price_cents")), fontSize = 17.sp, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
         }
     }
@@ -1716,7 +1733,8 @@ private fun OfferCard(service: JSONObject, click: () -> Unit) {
 @Composable
 internal fun ProfileHero(
     person: JSONObject, own: Boolean,
-    settings: () -> Unit, editOrChat: () -> Unit, frameOrFollow: () -> Unit
+    settings: () -> Unit, editOrChat: () -> Unit, frameOrFollow: () -> Unit,
+    onBlock: (() -> Unit)? = null, onReport: (() -> Unit)? = null
 ) {
     val context = LocalContext.current
     val colors = MaterialTheme.colorScheme
@@ -1724,6 +1742,8 @@ internal fun ProfileHero(
         person.optString("username").ifBlank { "المستخدم" }
     }
     val publicId = person.optString("public_id").ifBlank { "—" }
+    var showActions by remember(person.optInt("id")) { mutableStateOf(false) }
+    var bioExpanded by rememberSaveable(person.optInt("id")) { mutableStateOf(false) }
 
     Column(
         Modifier.fillMaxWidth()
@@ -1732,15 +1752,22 @@ internal fun ProfileHero(
         verticalArrangement = Arrangement.spacedBy(11.dp)
     ) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            if (!own) IconButton(onClick = settings) { Icon(Icons.Rounded.ArrowForward, "رجوع") }
             Text(
                 if (own) "الملف الشخصي" else "حساب المستخدم",
                 Modifier.weight(1f),
                 style = MaterialTheme.typography.titleLarge,
                 fontWeight = FontWeight.Bold
             )
-            IconButton(onClick = settings) {
-                Icon(if (own) Icons.Rounded.Settings else Icons.Rounded.ArrowForward,
-                    if (own) "الإعدادات" else "رجوع")
+            if (own) IconButton(onClick = settings) { Icon(Icons.Rounded.Settings, "الإعدادات") }
+            else if (onBlock != null && onReport != null) Box {
+                IconButton(onClick = { showActions = true }) { Icon(Icons.Rounded.MoreVert, "خيارات الحساب") }
+                DropdownMenu(expanded = showActions, onDismissRequest = { showActions = false }) {
+                    DropdownMenuItem(text = { Text("حظر الحساب") },
+                        onClick = { showActions = false; onBlock() })
+                    DropdownMenuItem(text = { Text("الإبلاغ") },
+                        onClick = { showActions = false; onReport() })
+                }
             }
         }
         Row(
@@ -1749,34 +1776,28 @@ internal fun ProfileHero(
         ) {
             ReferenceAvatar(name, person.optInt("selected_frame"), 84, person.optString("avatar_url"))
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                    Text(name, Modifier.weight(1f, fill = false), fontSize = 20.sp,
-                        fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(name, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold,
+                    maxLines = 2, overflow = TextOverflow.Ellipsis)
+                val genderMark = when (person.optString("gender")) {
+                    "male" -> "♂"; "female" -> "♀"; else -> ""
+                }
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     if (publicId != "—") Surface(
                         onClick = {
                             val clipboard = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE)
                                 as android.content.ClipboardManager
                             clipboard.setPrimaryClip(android.content.ClipData.newPlainText("Relaxia ID", publicId))
                         },
-                        color = colors.surfaceContainerLow,
-                        shape = RoundedCornerShape(16.dp)
+                        modifier = Modifier.heightIn(min = 48.dp),
+                        color = colors.surfaceContainerLow, shape = MaterialTheme.shapes.extraSmall
                     ) {
-                        Row(
-                            Modifier.padding(horizontal = 6.dp, vertical = 3.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(3.dp)
-                        ) {
-                            Text("ID: " + publicId,
-                                fontWeight = FontWeight.SemiBold, fontSize = 11.sp)
-                            Icon(Icons.Rounded.ContentCopy, "نسخ رقم الحساب",
-                                Modifier.size(14.dp), tint = colors.primary)
+                        Row(Modifier.padding(horizontal = 9.dp), verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Text("ID: " + publicId, style = MaterialTheme.typography.labelMedium)
+                            Icon(Icons.Rounded.ContentCopy, "نسخ رقم الحساب", Modifier.size(16.dp), tint = colors.primary)
                         }
                     }
-                    val genderMark = when(person.optString("gender")) {
-                        "male" -> "♂"; "female" -> "♀"; else -> ""
-                    }
-                    if (genderMark.isNotBlank()) Text(genderMark, color = colors.primary, fontSize = 15.sp)
+                    if (genderMark.isNotBlank()) Text(genderMark, color = colors.primary)
                 }
                 Row(verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -1792,8 +1813,13 @@ internal fun ProfileHero(
         }
         val bio = person.optString("bio")
         if (bio.isNotBlank()) {
-            Text(bio, color = colors.onSurfaceVariant, maxLines = 2,
-                overflow = TextOverflow.Ellipsis, fontSize = 13.sp)
+            var bioOverflows by remember(bio) { mutableStateOf(false) }
+            Text(bio, color = colors.onSurfaceVariant, maxLines = if (bioExpanded) Int.MAX_VALUE else 2,
+                overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyMedium,
+                onTextLayout = { if (!bioExpanded) bioOverflows = it.hasVisualOverflow })
+            if (bioOverflows || bioExpanded) TextButton(onClick = { bioExpanded = !bioExpanded }) {
+                Text(if (bioExpanded) "عرض أقل" else "عرض المزيد")
+            }
         }
         Surface(
             color = colors.surfaceContainerLow,
@@ -1814,7 +1840,7 @@ internal fun ProfileHero(
                     ) {
                         Text(if (person.has(field)) person.optInt(field).toString() else "—",
                             fontSize = 16.sp, fontWeight = FontWeight.Bold)
-                        Text(label, color = colors.onSurfaceVariant, fontSize = 10.sp)
+                        Text(label, color = colors.onSurfaceVariant, style = MaterialTheme.typography.labelMedium, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
                     }
                 }
             }
@@ -1822,7 +1848,7 @@ internal fun ProfileHero(
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             Button(
                 onClick = editOrChat,
-                modifier = Modifier.weight(1f).heightIn(min = 46.dp),
+                modifier = Modifier.weight(1f).heightIn(min = 48.dp),
                 shape = RoundedCornerShape(18.dp)
             ) {
                 Icon(if (own) Icons.Rounded.Edit else Icons.Rounded.ChatBubbleOutline,
@@ -1832,7 +1858,7 @@ internal fun ProfileHero(
             }
             OutlinedButton(
                 onClick = frameOrFollow,
-                modifier = Modifier.weight(1f).heightIn(min = 46.dp),
+                modifier = Modifier.weight(1f).heightIn(min = 48.dp),
                 shape = RoundedCornerShape(18.dp)
             ) {
                 Icon(if (own) Icons.Rounded.WorkspacePremium else Icons.Rounded.PersonAdd,
@@ -1870,8 +1896,10 @@ internal fun ReferenceLogin(register: Boolean, busy: Boolean, notice: String, us
     val ready=!busy && validEmail && password.isNotBlank() && (!register||(username.trim().length>=2&&password.length>=8&&adultConfirmed&&gender in listOf("male","female")))
     Surface(Modifier.fillMaxSize(),color=MaterialTheme.colorScheme.background){
         LazyColumn(Modifier.fillMaxSize().imePadding(),contentPadding=PaddingValues(bottom=24.dp),verticalArrangement=Arrangement.spacedBy(14.dp)){
-            item{Column(Modifier.fillMaxWidth().background(WisalInk,RoundedCornerShape(bottomEnd=32.dp)).statusBarsPadding().padding(20.dp),verticalArrangement=Arrangement.spacedBy(10.dp)){
-                Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){Image(painterResource(R.drawable.relaxia_logo),"شعار Relaxia",Modifier.size(48.dp).clip(RoundedCornerShape(18.dp)));Spacer(Modifier.weight(1f));Text("18+",color=Color.White.copy(alpha=.8f))}
+            item{Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(bottomStart=28.dp,bottomEnd=28.dp))
+                .background(Brush.linearGradient(listOf(WisalInk, Color(0xFF213F88))))
+                .statusBarsPadding().padding(horizontal=20.dp,vertical=14.dp),verticalArrangement=Arrangement.spacedBy(6.dp)){
+                Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){Image(painterResource(R.drawable.relaxia_royal_badge),"شعار Relaxia",Modifier.size(48.dp).clip(RoundedCornerShape(18.dp)));Spacer(Modifier.weight(1f));Text("18+",color=Color.White.copy(alpha=.8f))}
                 Text("Relaxia",color=Color.White,fontSize=30.sp,fontWeight=FontWeight.Bold)
                 Text("لحظات أقرب، بطريقتك.",color=Color.White.copy(alpha=.85f),fontSize=16.sp)
             }}
@@ -2140,11 +2168,11 @@ private fun ReelItemView(
                 .background(
                     Brush.verticalGradient(
                         listOf(
-                            Color(0x33000000),
+                            Color(0x9E0A1429),
                             Color.Transparent,
                             Color.Transparent,
-                            Color(0x88000000),
-                            Color(0xE61B1418)
+                            Color(0x99101D37),
+                            Color(0xF00B1528)
                         )
                     )
                 )
@@ -2275,7 +2303,7 @@ private fun ReelItemView(
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
-                modifier = Modifier.clickable(onClick = onCreator)
+                modifier = Modifier.heightIn(min = 48.dp).clickable(onClick = onCreator)
             ) {
                 ReferenceAvatar(
                     row.optString("owner_name"),
@@ -2315,21 +2343,21 @@ private fun ReelItemView(
             if (followError.isNotBlank()) Text(followError, color = Color(0xFFFFC5C5), fontSize = 11.sp)
         }
 
-        IconButton(onClick={actions=true},modifier=Modifier.align(Alignment.TopEnd).padding(top=16.dp,end=12.dp)){Icon(Icons.Rounded.MoreVert,"خيارات الريل",tint=Color.White)}
+        IconButton(onClick={actions=true},modifier=Modifier.align(Alignment.TopEnd).padding(top=12.dp,end=12.dp).background(Color(0xDC101D37), CircleShape)){Icon(Icons.Rounded.MoreVert,"خيارات الريل",tint=Color.White)}
         // Floating Action Buttons (Bottom End)
         Column(
             modifier = Modifier
                 .align(Alignment.BottomEnd)
                 .padding(end = 12.dp, bottom = 90.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(16.dp)
+            verticalArrangement = Arrangement.spacedBy(9.dp)
         ) {
             if(row.optBoolean("comments_allowed",true))PublicationComments(api,"reel",row.optInt("id"))
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 IconButton(
                     onClick = { setLike(!liked) },
                     enabled = !likeBusy,
-                    modifier = Modifier.size(45.dp).background(Color(0x66000000), CircleShape)
+                    modifier = Modifier.size(48.dp).background(Color(0xDC101D37), CircleShape)
                 ) {
                     Icon(if (liked) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
                         "إعجاب بالريل", tint = if (liked) Color(0xFFFF6B80) else Color.White)
@@ -2342,9 +2370,9 @@ private fun ReelItemView(
                 modifier = Modifier.clickable(onClick = onChat)
             ) {
                 Surface(
-                    color = Color(0x66000000),
+                    color = Color(0xDC101D37),
                     shape = CircleShape,
-                    modifier = Modifier.size(42.dp)
+                    modifier = Modifier.size(48.dp)
                 ) {
                     Box(contentAlignment = Alignment.Center) {
                         Icon(
@@ -2370,9 +2398,9 @@ private fun ReelItemView(
                 }
             ) {
                 Surface(
-                    color = Color(0x66000000),
+                    color = Color(0xDC101D37),
                     shape = CircleShape,
-                    modifier = Modifier.size(42.dp)
+                    modifier = Modifier.size(48.dp)
                 ) {
                     Box(contentAlignment = Alignment.Center) {
                         Icon(

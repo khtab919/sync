@@ -52,6 +52,34 @@ html[data-theme="light"] body.video.connected #controls{background:#101F3Dde;col
 html[data-theme="light"] body.video.connected #controls button{color:#fff}
 @media (prefers-reduced-motion:reduce){.pulse-ring{animation:none;opacity:.25}}
 
+
+/* Shared call surfaces. Keep all call actions and signaling unchanged. */
+body {background:radial-gradient(ellipse at 50% 28%,#244579 0%,#13223d 58%,#0b1528 100%);font-family:"Noto Sans Arabic",Tahoma,system-ui,sans-serif}
+#portraitWrapper #portrait {background:#142850;border-color:#adc1ff8c}
+#state,#substate {color:#cad8f4;overflow-wrap:anywhere}
+#identity .peer-row {min-width:0}
+#controls,body.video.connected #controls {
+ left:12px;right:12px;bottom:max(12px,env(safe-area-inset-bottom));
+ gap:clamp(2px,1.4vw,10px);padding:10px 5px;
+ background:#13223df2;border:1px solid #adc1ff42;border-radius:24px;
+}
+#controls button {flex:0 1 55px;min-width:48px;color:#f2f5fc;gap:5px}
+#controls .label {font-size:11px;line-height:1.25;text-align:center;overflow-wrap:anywhere}
+#controls .disc {width:48px;height:48px}
+#controls button[aria-pressed="true"] .disc {background:#244db3;border-color:#adc1ff}
+#controls button:focus-visible,#pipSwitch:focus-visible {outline:2px solid #adc1ff;outline-offset:2px;border-radius:16px}
+#topMeta {max-width:100%;padding:6px 14px;border:1px solid #adc1ff54;border-radius:18px;background:#13223df2;color:#f2f5fc}
+#topMeta .top-name {overflow-wrap:anywhere}
+#pipContainer {top:max(103px,calc(env(safe-area-inset-top) + 84px));width:clamp(78px,24vw,110px);height:clamp(106px,30vw,150px)}
+#pipSwitch {width:44px;height:44px;color:#fff}
+html[data-theme="light"] body {background:radial-gradient(ellipse at 50% 28%,#fff,#f2f5fc 63%,#dae4fc)}
+html[data-theme="light"] #portraitWrapper #portrait {background:#dbe6fc;color:#142850;border-color:#244db3}
+html[data-theme="light"] body:not(.connected.video) #controls {background:#142850}
+html[data-theme="light"] body.video.connected #shade {background:linear-gradient(#0b15289c,transparent 40%,#0b1528d8)}
+@media(max-height:440px){
+ body:not(.connected.video) #identity{top:max(8px,env(safe-area-inset-top))}
+ #portraitWrapper{width:60px;height:60px;margin-bottom:4px}
+}
 </style>
 <div id="ambientBackdrop"><img id="ambientImg" alt="" hidden></div>
 <video id="remote" autoplay playsinline></video><div id="shade"></div>

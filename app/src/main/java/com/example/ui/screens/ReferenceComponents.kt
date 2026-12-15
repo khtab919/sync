@@ -29,6 +29,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import com.example.ui.theme.*
 import org.json.JSONObject
 import java.util.Locale
@@ -58,9 +60,30 @@ internal fun ReferenceAvatar(name: String, frame: Int = 0, size: Int = 52, image
 
 @Composable
 internal fun ReferenceImage(url: String, modifier: Modifier = Modifier, contentScale: ContentScale = ContentScale.Crop) {
-    Box(modifier.clip(RoundedCornerShape(22.dp)).background(Brush.linearGradient(listOf(MaterialTheme.colorScheme.primaryContainer, MaterialTheme.colorScheme.surfaceVariant))), contentAlignment = Alignment.Center) {
-        Icon(Icons.Rounded.Image, null, Modifier.size(38.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = .45f))
-        if (url.startsWith("https://")) AsyncImage(model = url, contentDescription = null, modifier = Modifier.fillMaxSize(), contentScale = contentScale)
+    val colors = MaterialTheme.colorScheme
+    val available = url.startsWith("https://")
+    var failed by remember(url) { mutableStateOf(false) }
+    var loaded by remember(url) { mutableStateOf(false) }
+    Box(
+        modifier.clip(MaterialTheme.shapes.medium).background(colors.surfaceVariant),
+        contentAlignment = Alignment.Center
+    ) {
+        if (!loaded) {
+            if (available && !failed) LinearProgressIndicator(
+                Modifier.width(28.dp).height(2.dp).clip(CircleShape), color = colors.primary
+            ) else Icon(
+                if (failed) Icons.Rounded.BrokenImage else Icons.Rounded.Image,
+                if (failed) "تعذّر عرض الصورة" else null,
+                Modifier.size(26.dp), tint = colors.onSurfaceVariant
+            )
+        }
+        if (available) AsyncImage(
+            model = url, contentDescription = null,
+            modifier = Modifier.matchParentSize(), contentScale = contentScale,
+            onLoading = { loaded = false; failed = false },
+            onSuccess = { loaded = true; failed = false },
+            onError = { loaded = false; failed = true }
+        )
     }
 }
 

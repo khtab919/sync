@@ -107,6 +107,47 @@ class ReferenceDesignTest {
     }
 
     @Test @Config(qualifiers = "ar-rSA-w320dp-h760dp-port-mdpi")
+    fun royalHomeKeepsAllPrimaryActionsVisibleAtLargeFont() {
+        val user = JSONObject().put("display_name", "اسم مستخدم طويل للتأكد من ملاءمة العرض")
+        compose.setContent {
+            MyApplicationTheme(darkTheme = true) {
+                CompositionLocalProvider(
+                    androidx.compose.ui.platform.LocalDensity provides androidx.compose.ui.unit.Density(1f, 1.6f)
+                ) {
+                    RelaxiaHomeDashboard(user, 13000000L, {}, {}, {}, {})
+                }
+            }
+        }
+        listOf("الرصيد", "بث مباشر", "غرف صوتية").forEach { title ->
+            compose.onNodeWithText(title).assertIsDisplayed().assertHasClickAction()
+        }
+        screenshot("23-home-royal-night-320-xl")
+    }
+
+    @Test fun missingAvatarDoesNotExposePlaceholderInitial() {
+        compose.setContent { MyApplicationTheme { ReferenceAvatar("Kareem", size = 64) } }
+        compose.onNodeWithText("K").assertDoesNotExist()
+    }
+
+    @Test fun visitorModerationRemainsAvailableWithoutCompetingWithProfileActions() {
+        var blocks = 0
+        var reports = 0
+        compose.setContent {
+            MyApplicationTheme {
+                ProfileHero(JSONObject().put("display_name", "اسم تجريبي"), false, {}, {}, {},
+                    onBlock = { blocks++ }, onReport = { reports++ })
+            }
+        }
+        compose.onNodeWithText("مراسلة").assertIsDisplayed()
+        compose.onNodeWithText("حظر الحساب").assertDoesNotExist()
+        compose.onNodeWithContentDescription("خيارات الحساب").performClick()
+        compose.onNodeWithText("حظر الحساب").performClick()
+        compose.onNodeWithContentDescription("خيارات الحساب").performClick()
+        compose.onNodeWithText("الإبلاغ").performClick()
+        compose.runOnIdle { org.junit.Assert.assertEquals(listOf(1, 1), listOf(blocks, reports)) }
+    }
+
+    @Test @Config(qualifiers = "ar-rSA-w320dp-h760dp-port-mdpi")
     fun roomFiltersWrapAtCompactWidthWithLargeText() {
         var selected by mutableStateOf("all")
         compose.setContent {

@@ -8,6 +8,12 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.draw.clip
@@ -307,11 +313,31 @@ private fun PublicationEditor(api:LayaliApi, mode:String, accountId:Int, returnT
         drafts.edit().putString("title",title).putString("description",description).putString("caption",caption).putString("reelPrice",reelPrice).putString("duration",duration).putString("terms",terms).putString("price",price).putString("category",category).putString("offerJson",offerJson).putString("reelJson",reelJson).putString("reelUri",reelUri).putString("offerUri",offerUri).putString("videoSource",videoSource).putBoolean("reelPaid",reelPaid).apply()
     }
     if(previewVideo && videoSource.isNotBlank()){
-        AlertDialog(onDismissRequest={previewVideo=false}, title={Text("معاينة الريلز")},text={
-            androidx.compose.ui.viewinterop.AndroidView(factory={ctx->android.widget.VideoView(ctx).apply{
-                val controls=android.widget.MediaController(ctx);controls.setAnchorView(this);setMediaController(controls)
-                setVideoURI(android.net.Uri.parse(videoSource));setOnPreparedListener{start()}
-            }},modifier=Modifier.fillMaxWidth().height(260.dp))
+        var previewState by remember(videoSource) { mutableStateOf("جارٍ تجهيز المعاينة…") }
+        AlertDialog(onDismissRequest={previewVideo=false}, title={Text("معاينة الفيديو الأصلي")},text={
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                if (previewState.isNotEmpty()) {
+                    Text(previewState, Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                        style = MaterialTheme.typography.bodyMedium)
+                }
+                androidx.compose.ui.viewinterop.AndroidView(factory = { ctx ->
+                    android.widget.VideoView(ctx).apply {
+                        val controls = android.widget.MediaController(ctx)
+                        controls.setAnchorView(this)
+                        setMediaController(controls)
+                        setOnPreparedListener { previewState = ""; start() }
+                        setOnErrorListener { _, _, _ ->
+                            previewState = "تعذّرت المعاينة. جرّب اختيار فيديو MP4 آخر."
+                            true
+                        }
+                        setVideoURI(android.net.Uri.parse(videoSource))
+                    }
+                }, modifier = Modifier.fillMaxWidth().heightIn(min = 132.dp, max = 210.dp),
+                    onRelease = { it.stopPlayback() })
+                if (clipStart.isNotBlank() || clipEnd.isNotBlank()) {
+                    Text("يُطبّق القص عند تجهيز الملف للنشر.", style = MaterialTheme.typography.bodySmall)
+                }
+            }
         },confirmButton={TextButton({previewVideo=false}){Text("إغلاق")}})
     }
     if(publishedJson.isNotEmpty()){
@@ -337,6 +363,16 @@ private fun PublicationEditor(api:LayaliApi, mode:String, accountId:Int, returnT
     val validReelPrice = !reelPaid || reelPrice.toIntOrNull() in 1..1000000
     val publishEnabled = !busy && selectedMedia.has("id") &&
         (if(reel||photo) validReelPrice else validOffer)
+    val readinessHint = when {
+        !selectedMedia.has("id") && pendingUri.isNotBlank() -> "جهّز الملف المختار أولًا."
+        !selectedMedia.has("id") -> if (reel) "اختر فيديو MP4 للبدء." else "أضف صورة للبدء."
+        (reel || photo) && !validReelPrice -> "أدخل سعر فتح صالحًا بالكوينز."
+        !reel && !photo && title.trim().length < 3 -> "العنوان يحتاج إلى 3 أحرف على الأقل."
+        !reel && !photo && description.trim().length < 10 -> "الوصف يحتاج إلى 10 أحرف على الأقل."
+        !reel && !photo && duration.toIntOrNull() !in 1..1440 -> "أدخل مدة من دقيقة إلى 1440 دقيقة."
+        !reel && !photo && !validMoney -> "أدخل سعرًا أكبر من صفر."
+        else -> ""
+    }
 
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
         Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
@@ -361,7 +397,7 @@ private fun PublicationEditor(api:LayaliApi, mode:String, accountId:Int, returnT
                     }
                 }
                 Row(
-                    Modifier.fillMaxWidth().padding(top = 5.dp, bottom = 10.dp),
+                    Modifier.fillMaxWidth().padding(top = 5.dp, bottom = 10.dp).selectableGroup(),
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     PublishSegment("خدمة أو منتج", !reel&&!photo, !busy, Modifier.weight(1f)) {
@@ -405,8 +441,15 @@ private fun PublicationEditor(api:LayaliApi, mode:String, accountId:Int, returnT
                                 PublishInput(clipEnd,{clipEnd=it.filter(Char::isDigit).take(3);reelJson="{}";reelUri=videoSource},"النهاية بالثواني",numeric=true,modifier=Modifier.weight(1f),enabled=!busy)
                             }
                             Row {
-                                TextButton({previewVideo=true},enabled=!busy){Text("معاينة الفيديو")}
-                                TextButton({videoSource="";reelJson="{}";reelUri="";note=""},enabled=!busy){Text("إزالة الفيديو")}
+                                TextButton({previewVideo=true},enabled=!busy){Text("معاينة")}
+                                TextButton({videoSource="";reelJson="{}";reelUri="";note=""},enabled=!busy){Text("إزالة")}
+                            }
+                            if (pendingUri.isNotBlank()) {
+                                OutlinedButton(
+                                    onClick = { uploadDraft(android.net.Uri.parse(pendingUri), true) },
+                                    enabled = !busy,
+                                    modifier = Modifier.fillMaxWidth(),
+                                ) { Text(if (noteIsError) "إعادة تجهيز الفيديو" else "تجهيز الفيديو للنشر") }
                             }
                         }
                         Text("${caption.length} / 500",style=MaterialTheme.typography.labelSmall)
@@ -452,7 +495,7 @@ private fun PublicationEditor(api:LayaliApi, mode:String, accountId:Int, returnT
                             )
                         }
                         Row(
-                            Modifier.fillMaxWidth(),
+                            Modifier.fillMaxWidth().selectableGroup(),
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             listOf("خدمة", "جلسة", "منتج").forEach { kind ->
@@ -489,15 +532,21 @@ private fun PublicationEditor(api:LayaliApi, mode:String, accountId:Int, returnT
                         FilterChip(privatePost,{privatePost=true},enabled=!busy,label={Text("أنا فقط")})
                     }
                     Row(verticalAlignment=Alignment.CenterVertically){Text("السماح بالتعليقات",Modifier.weight(1f));Switch(allowComments,{allowComments=it},enabled=!busy)}
-                    if(pendingUri.isNotBlank() && !busy) {
-                        OutlinedButton({ uploadDraft(android.net.Uri.parse(pendingUri),reel) }) { Text(if(noteIsError)"إعادة محاولة الرفع" else "رفع الملف المختار") }
+                    if(!reel && pendingUri.isNotBlank() && !busy) {
+                        OutlinedButton({ uploadDraft(android.net.Uri.parse(pendingUri),false) }) { Text(if(noteIsError)"إعادة محاولة الرفع" else "رفع الملف المختار") }
                     }
                     Spacer(Modifier.height(6.dp))
+                }
 
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                 Column(
-                    Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 10.dp),
+                    Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 8.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
+                    if (!busy && readinessHint.isNotBlank()) {
+                        Text(readinessHint, style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
                     if(busy) {
                         if(uploadProgress >= 0f) {
                             Text(if(uploadProgress>=1f)"اكتمل الرفع · جارٍ تجهيز الملف" else "رفع الملف · ${(uploadProgress*100).toInt()}٪")
@@ -554,7 +603,6 @@ private fun PublicationEditor(api:LayaliApi, mode:String, accountId:Int, returnT
                         )
                     }
                 }
-                }
             }
         }
     }
@@ -567,9 +615,9 @@ private fun PublishSegment(
 ) {
     val shape = MaterialTheme.shapes.small
     Surface(
-        onClick = onClick,
-        enabled = enabled,
-        modifier = modifier.heightIn(min = 49.dp),
+        modifier = modifier.heightIn(min = 49.dp).clip(shape).selectable(
+            selected = selected, enabled = enabled, role = Role.Tab, onClick = onClick
+        ),
         shape = shape,
         border = androidx.compose.foundation.BorderStroke(
             1.dp, if(selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant
@@ -578,8 +626,10 @@ private fun PublishSegment(
         contentColor = if(selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface
     ) {
         Row(Modifier.fillMaxWidth().heightIn(min = 49.dp).padding(horizontal = 4.dp, vertical = 6.dp), verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.Center) {
-            Icon(if(title=="ريلز") Icons.Rounded.SmartDisplay else if(title=="صورة") Icons.Rounded.PhotoCamera else Icons.Rounded.Storefront,null,Modifier.size(16.dp))
-            Spacer(Modifier.width(3.dp))
+            if (title == "ريلز" || title == "صورة") {
+                Icon(if (title == "ريلز") Icons.Rounded.SmartDisplay else Icons.Rounded.PhotoCamera, null, Modifier.size(16.dp))
+                Spacer(Modifier.width(3.dp))
+            }
             Text(
                 title, fontWeight = if(selected) FontWeight.Bold else FontWeight.Medium,
                 style = MaterialTheme.typography.labelLarge, maxLines = 2, overflow = TextOverflow.Ellipsis,
@@ -604,7 +654,7 @@ private fun PublishInput(
         minLines = lines, maxLines = if(lines == 1) 1 else 5,
         enabled = enabled,
         keyboardOptions = KeyboardOptions(
-            keyboardType = if(numeric) KeyboardType.Decimal else KeyboardType.Text
+            keyboardType = if(numeric) KeyboardType.Number else KeyboardType.Text
         ),
         colors = OutlinedTextFieldDefaults.colors(
             unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,

@@ -534,3 +534,20 @@ html[data-theme=light] body.audio-mode #stage header #name {
 html[data-theme=light] body.audio-mode #stage header .live-pill{
  background:linear-gradient(145deg,#C42E4A,#E14B5D)!important;
 }
+
+/* The non-interactive recipient always precedes the scrollable catalogue. */
+#sheet.gift-store-open #sheetBody .gift-target-summary {
+ order:-2; flex:none; padding:7px 12px; text-align:start;
+ background:#142850; border-color:#adc1ff65;
+}
+#sheet.gift-store-open #sheetBody .gift-target-summary.gift-target-unavailable {
+ background:#2a263d; border-color:#d5a98180;
+}
+#sheet.gift-store-open #sheetBody .gift-balance { order:-1; flex:none; }
+@media(max-width:360px){
+ #stage #sheet.gift-store-open #sheetBody .gift-grid {
+  grid-template-columns:repeat(2,minmax(0,1fr))!important;
+  max-height:33dvh;
+ }
+ #sheet.gift-store-open #sheetBody .gift-card strong {font-size:12px!important}
+}

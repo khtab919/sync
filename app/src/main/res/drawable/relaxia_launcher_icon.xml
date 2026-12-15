@@ -1,6 +1,7 @@
-<?xml version="1.0" encoding="utf-8"?>
-<bitmap xmlns:android="http://schemas.android.com/apk/res/android"
-    android:src="@drawable/relaxia_launcher_art"
-    android:antialias="true"
-    android:filter="true"
-    android:gravity="fill" />
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
+    <path android:fillColor="#142850" android:pathData="M0,0 H108 V108 H0 Z" />
+    <path android:fillColor="#244DB3" android:pathData="M54,21 A33,33 0,1 1,54 87 A33,33 0,1 1,54 21" />
+    <path android:fillColor="#ADC1FF" android:pathData="M54,27 A27,27 0,1 1,54 81 A27,27 0,1 1,54 27 M54,29 A25,25 0,1 0,54 79 A25,25 0,1 0,54 29" android:fillType="evenOdd" />
+    <path android:fillColor="#F2F5FC" android:pathData="M42,37 H56 C64,37 69,42 69,49 C69,55 66,59 61,61 L70,72 H61 L51,59 H49 V72 H42 Z M49,43 V53 H56 C60,53 62,51 62,48 C62,45 60,43 56,43 Z" android:fillType="evenOdd" />
+</vector>

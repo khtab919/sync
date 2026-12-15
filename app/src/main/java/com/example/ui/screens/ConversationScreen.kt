@@ -11,7 +11,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
@@ -21,6 +21,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.ChatBubbleOutline
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -210,23 +218,65 @@ internal fun ConversationScreen(api: LayaliApi, peerId: Int, peerName: String, m
     Scaffold(
         containerColor = conversationColors().background,
         topBar = { ChatHeader(actualPeer.ifBlank { "المحادثة" }, { if(recording) finishRecording(false); back() }, { beginCall("audio") }, buy, !busy && !recording, peerHandle, peerAvatar, video = { beginCall("video") }, verified = peerVerified, priceCoins = peerPrice, online = peerOnline, presenceKnown = presenceKnown, block={blockConfirm=true}) },
-        bottomBar = { Surface(color = conversationColors().background) { Column(Modifier.navigationBarsPadding().imePadding()) {
-            if(replyTarget!=null)Row(Modifier.fillMaxWidth().padding(horizontal=16.dp),verticalAlignment=Alignment.CenterVertically){Text("رد: "+replyTarget!!.optString("body").ifBlank{"مرفق"},Modifier.weight(1f),maxLines=1,style=MaterialTheme.typography.bodySmall);TextButton({replyTarget=null}){Text("إلغاء")}}
-            if(error.isNotBlank()) Text(error, modifier=Modifier.fillMaxWidth().padding(horizontal=16.dp,vertical=4.dp), color = MaterialTheme.colorScheme.error)
-            if(loadError.isNotBlank() && displayed.isNotEmpty()) Text(loadError, modifier=Modifier.fillMaxWidth().padding(horizontal=16.dp,vertical=4.dp), color=MaterialTheme.colorScheme.error)
-            if(recording) {
-                RecordingIndicator(seconds, amplitude, amplitudeHistory, recordingPaused)
-                Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceEvenly) {
-                    TextButton(onClick={runCatching{if(recordingPaused)recorder?.resume()else recorder?.pause()}.onSuccess{recordingPaused=!recordingPaused}.onFailure{error="تعذّر تغيير حالة التسجيل."}}){Text(if(recordingPaused)"استكمال"else"إيقاف مؤقت")}
-                    Button(onClick={finishRecording(true)}){Text("إرسال")}
-                    TextButton(onClick={finishRecording(false)}){Text("إلغاء")}
-                }
-            } else {
-                ChatComposer(body, { changeBody(it.take(2000)) }, busy, { chooseAttachment = true }, { permission.launch(Manifest.permission.RECORD_AUDIO) }) {
-                    enqueue(null, "text")
+        bottomBar = {
+            Surface(color = MaterialTheme.colorScheme.surface, tonalElevation = 3.dp) {
+                Column(Modifier.fillMaxWidth().navigationBarsPadding().imePadding()) {
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                    replyTarget?.let { target ->
+                        Surface(
+                            Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
+                            shape = RoundedCornerShape(18.dp),
+                            color = MaterialTheme.colorScheme.secondaryContainer
+                        ) {
+                            Row(Modifier.fillMaxWidth().padding(start = 12.dp),
+                                verticalAlignment = Alignment.CenterVertically) {
+                                Column(Modifier.weight(1f).padding(vertical = 8.dp)) {
+                                    Text("ردّ على رسالة", style = MaterialTheme.typography.labelMedium)
+                                    Text(target.optString("body").ifBlank { "مرفق" }, maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall)
+                                }
+                                IconButton(onClick = { replyTarget = null }) {
+                                    Icon(Icons.Rounded.Close, "إلغاء الرد")
+                                }
+                            }
+                        }
+                    }
+                    val composerError = error.ifBlank { loadError.takeIf { displayed.isNotEmpty() }.orEmpty() }
+                    if (composerError.isNotBlank()) Surface(
+                        Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
+                        shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.errorContainer
+                    ) {
+                        Text(composerError,
+                            Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+                                .semantics { liveRegion = LiveRegionMode.Polite },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onErrorContainer)
+                    }
+                    if (recording) {
+                        RecordingIndicator(seconds, amplitude, amplitudeHistory, recordingPaused)
+                        Row(
+                            Modifier.fillMaxWidth().padding(horizontal = 8.dp),
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            TextButton(
+                                modifier = Modifier.weight(1f),
+                                onClick = {
+                                    runCatching { if (recordingPaused) recorder?.resume() else recorder?.pause() }
+                                        .onSuccess { recordingPaused = !recordingPaused }
+                                        .onFailure { error = "تعذّر تغيير حالة التسجيل." }
+                                }
+                            ) { Text(if (recordingPaused) "استكمال" else "إيقاف مؤقت", textAlign = TextAlign.Center) }
+                            Button(onClick = { finishRecording(true) }) { Text("إرسال") }
+                            TextButton(onClick = { finishRecording(false) }) { Text("إلغاء") }
+                        }
+                    } else {
+                        ChatComposer(body, { changeBody(it.take(2000)) }, busy, { chooseAttachment = true },
+                            { permission.launch(Manifest.permission.RECORD_AUDIO) }) { enqueue(null, "text") }
+                    }
                 }
             }
-        } } }
+        }
     ) { padding ->
         Box(Modifier.fillMaxSize().padding(padding)) {
         if(displayed.isEmpty()) Column(
@@ -236,7 +286,7 @@ internal fun ConversationScreen(api: LayaliApi, peerId: Int, peerName: String, m
         ) {
             if(loadError.isNotBlank()){
                 Text("تعذّر تحميل المحادثة", style=MaterialTheme.typography.titleLarge)
-                Text(loadError, color=MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(loadError, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
                 OutlinedButton(onClick={
                     scope.launch {
                         try { refresh() }
@@ -246,9 +296,8 @@ internal fun ConversationScreen(api: LayaliApi, peerId: Int, peerName: String, m
                 }) { Text("إعادة المحاولة") }
                 TextButton(onClick=back) { Text("العودة إلى المحادثات") }
             } else {
-                Text("مساحة لحديثكما", style=MaterialTheme.typography.titleLarge)
-                Text("اكتب رسالة أو أرسل صورة أو تسجيلًا صوتيًا.",
-                    color=MaterialTheme.colorScheme.onSurfaceVariant)
+                ReferenceEmpty(Icons.Rounded.ChatBubbleOutline, "ابدأ المحادثة",
+                    "اكتب رسالة أو أرسل صورة أو تسجيلًا صوتيًا.")
             }
         }
         LazyColumn(Modifier.fillMaxSize(), state = listState, contentPadding = PaddingValues(horizontal = 12.dp, vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -259,9 +308,10 @@ internal fun ConversationScreen(api: LayaliApi, peerId: Int, peerName: String, m
                     catch(e:Exception){error="تعذّر تحميل الرسائل الأقدم. أعد المحاولة."}finally{loadingOlder=false}
                 }}){Text(if(loadingOlder)"تحميل…"else"عرض الرسائل الأقدم")}
             }
-            items(displayed, key = { it.optString("client_key").ifBlank { it.optInt("id").toString() } }) { message ->
+            itemsIndexed(displayed, key = { _, message ->
+                message.optString("client_key").ifBlank { message.optInt("id").toString() }
+            }) { index, message ->
                 val mine = message.optInt("sender_id") == myId
-                val index = displayed.indexOf(message)
                 val day = message.optString("created_at").take(10)
                 val previousDay = displayed.getOrNull(index - 1)?.optString("created_at")?.take(10)
                 if(day.isNotBlank() && day != previousDay) ChatDayLabel(runCatching {
