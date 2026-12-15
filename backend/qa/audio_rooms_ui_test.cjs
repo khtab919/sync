@@ -47,9 +47,11 @@ const js=fs.readFileSync(path.join(root,'core/static/core/live-stage.js'),'utf8'
    const gridLayout=await page.locator('.gift-grid').evaluate(grid=>{
     const cards=Array.from(grid.children).map(el=>el.getBoundingClientRect());
     const bounds=grid.getBoundingClientRect();
-    return {top:bounds.top,bottom:bounds.bottom,first:cards[0].top,second:cards[5].bottom,
+    const columns=getComputedStyle(grid).gridTemplateColumns.trim().split(/\s+/).length;
+    return {top:bounds.top,bottom:bounds.bottom,first:cards[0].top,second:cards[columns*2-1].bottom, columns,
             screen:innerHeight,scroll:grid.scrollHeight-grid.clientHeight};
    });
+   assert.equal(gridLayout.columns, width<=360 ? 2 : 3, 'gift columns adapt to available room width');
    assert.ok(gridLayout.first>=gridLayout.top-1 && gridLayout.second<=gridLayout.bottom+1 &&
              gridLayout.second<=gridLayout.screen && gridLayout.scroll>0,'two complete gift rows and reachable overflow '+JSON.stringify(gridLayout));
    await page.locator('#closeSheet').click();

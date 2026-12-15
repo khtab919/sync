@@ -124,6 +124,23 @@ class ReferenceDesignTest {
         screenshot("23-home-royal-night-320-xl")
     }
 
+    @Test @Config(qualifiers = "ar-rSA-w320dp-h760dp-port-mdpi")
+    fun streamDiscoveryRendersEachRoomOnceAndOpensItsRealId() {
+        var opened = ""
+        val room = JSONObject().put("id", "identity-42").put("title", "غرفة الأصدقاء")
+            .put("owner_name", "سمر").put("mode", "audio").put("viewers", 5)
+        compose.setContent {
+            MyApplicationTheme {
+                RelaxiaActiveHomeStreams(listOf(room, JSONObject(room.toString())), false, false,
+                    onOpenRoom = { opened = it.getString("id") }, onBrowse = {})
+            }
+        }
+        compose.onAllNodesWithText("غرفة الأصدقاء").assertCountEquals(1)
+        compose.onNodeWithText("غرفة الأصدقاء").performClick()
+        compose.runOnIdle { org.junit.Assert.assertEquals("identity-42", opened) }
+        screenshot("24-live-home-card-320")
+    }
+
     @Test fun missingAvatarDoesNotExposePlaceholderInitial() {
         compose.setContent { MyApplicationTheme { ReferenceAvatar("Kareem", size = 64) } }
         compose.onNodeWithText("K").assertDoesNotExist()
