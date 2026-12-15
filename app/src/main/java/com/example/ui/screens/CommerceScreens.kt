@@ -333,7 +333,7 @@ private fun PublicationEditor(api:LayaliApi, mode:String, accountId:Int, returnT
                         setVideoURI(android.net.Uri.parse(videoSource))
                     }
                 }, modifier = Modifier.fillMaxWidth().heightIn(min = 132.dp, max = 210.dp),
-                    onRelease = { it.stopPlayback() })
+                    onReset = null, onRelease = { it.stopPlayback() })
                 if (clipStart.isNotBlank() || clipEnd.isNotBlank()) {
                     Text("يُطبّق القص عند تجهيز الملف للنشر.", style = MaterialTheme.typography.bodySmall)
                 }
@@ -654,7 +654,7 @@ private fun PublishInput(
         minLines = lines, maxLines = if(lines == 1) 1 else 5,
         enabled = enabled,
         keyboardOptions = KeyboardOptions(
-            keyboardType = if(numeric) KeyboardType.Number else KeyboardType.Text
+            keyboardType = if(numeric) KeyboardType.Decimal else KeyboardType.Text
         ),
         colors = OutlinedTextFieldDefaults.colors(
             unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
