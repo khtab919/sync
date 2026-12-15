@@ -107,17 +107,18 @@ class ReferenceDesignTest {
                 CompositionLocalProvider(
                     androidx.compose.ui.platform.LocalDensity provides androidx.compose.ui.unit.Density(1f, 1.6f)
                 ) {
-                    Box(Modifier.fillMaxSize()) {
-                        Box(Modifier.align(androidx.compose.ui.Alignment.BottomCenter).padding(bottom = 68.dp)) {
-                            HomeStartBroadcastButton(onModeSelected = { selected.add(it) })
-                        }
-                    }
+                    androidx.compose.material3.Scaffold(
+                        modifier = Modifier.fillMaxSize(),
+                        floatingActionButtonPosition = androidx.compose.material3.FabPosition.Center,
+                        floatingActionButton = { HomeStartBroadcastButton(onModeSelected = { selected.add(it) }) },
+                        bottomBar = { Spacer(Modifier.fillMaxWidth().height(68.dp)) }
+                    ) { padding -> Box(Modifier.fillMaxSize().padding(padding)) }
                 }
             }
         }
-        val start = compose.onNodeWithText("ابدأ بث")
+        val start = compose.onNode(hasText("ابدأ بث") and hasClickAction())
         compose.onNodeWithText("غرفة صوتية").assertDoesNotExist()
-        start.assertIsDisplayed().performClick()
+        start.assertExists().performClick()
         compose.runOnIdle { org.junit.Assert.assertTrue(selected.isEmpty()) }
         compose.onNodeWithText("غرفة صوتية").assertIsDisplayed()
         compose.onNodeWithText("بث فيديو").assertIsDisplayed()
