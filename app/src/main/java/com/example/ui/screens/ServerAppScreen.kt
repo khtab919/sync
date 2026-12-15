@@ -453,10 +453,17 @@ fun ServerAppScreen(baseUrl: String) {
     val sponsorAccountId = profile.optInt("id")
     var reelSponsors by remember(signedIn, sponsorAccountId) { mutableStateOf(emptyList<ReelSponsor>()) }
     var sponsorInterval by remember(signedIn, sponsorAccountId) { mutableIntStateOf(6) }
-    LaunchedEffect(screen, signedIn, sponsorAccountId) {
+    var adNativeUnit by remember(signedIn, sponsorAccountId, screen) { mutableStateOf<String?>(null) }
+    var adRewardUnit by remember(signedIn, sponsorAccountId, screen) { mutableStateOf<String?>(null) }
+    LaunchedEffect(screen, signedIn, sponsorAccountId, revision) {
         if (screen != "ريلز" || !signedIn || sponsorAccountId <= 0) return@LaunchedEffect
         try {
-            val placements = api.request("/api/ads/placements").optJSONObject("reels")
+            val networkAds = api.request("/api/ads/placements")
+            val placements = networkAds.optJSONObject("reels")
+            adNativeUnit = selectedAdUnit(networkAds.optJSONObject("admob_native"), ADMOB_NATIVE_UNIT, ADMOB_TEST_NATIVE)
+            val rewarded = networkAds.optJSONObject("rewarded")
+            adRewardUnit = if (rewarded != null && rewarded.optString("item") == "promo_coins" && rewarded.optInt("amount") == 1)
+                selectedAdUnit(rewarded, ADMOB_REWARDED_UNIT, ADMOB_TEST_REWARDED) else null
             val cards = placements?.optJSONArray("cards")
             sponsorInterval = placements?.optInt("every", 6) ?: 6
             reelSponsors = buildList {
@@ -474,6 +481,8 @@ fun ServerAppScreen(baseUrl: String) {
             throw e
         } catch (_: Exception) {
             reelSponsors = emptyList()
+            adNativeUnit = null
+            adRewardUnit = null
         }
     }
     LaunchedEffect(screen, signedIn, revision) {
@@ -906,8 +915,18 @@ fun ServerAppScreen(baseUrl: String) {
                 }
                 if(searchLoading)LuxuryLoadingStatus("جارٍ البحث")
                 if (screen == "ريلز" && rows.isNotEmpty()) {
-                    val campaigns = if (sponsorEligibleReels && !savedReels && directReel.isBlank() && selectedReelId <= 0) reelSponsors else emptyList()
-                    val slots = remember(rows.size, campaigns, sponsorInterval) { reelFeedSlots(rows.size, campaigns, sponsorInterval) }
+                    val adEligible = sponsorEligibleReels && !savedReels && directReel.isBlank() &&
+                        selectedReelId <= 0 && signedIn && sponsorAccountId > 0
+                    val campaigns = if (adEligible) reelSponsors else emptyList()
+                    val nativeUnit = adNativeUnit.takeIf { adEligible }
+                    val rewardUnit = adRewardUnit.takeIf { adEligible }
+                    val consent = rememberReelAdConsent(nativeUnit != null || rewardUnit != null)
+                    val adState = rememberReelNativeState(nativeUnit, sponsorAccountId)
+                    val nativeAd = adState.ad.takeIf { nativeUnit != null && consent.permitted }
+                    val nativeAfter = adState.after.takeIf { nativeAd != null }
+                    val slots = remember(rows.size, campaigns, sponsorInterval, nativeAfter) {
+                        reelFeedSlots(rows.size, campaigns, sponsorInterval, nativeAfter)
+                    }
                     val pager = rememberPagerState(pageCount = { slots.size })
                     LaunchedEffect(rows, slots, selectedReelId, loading) {
                         if(selectedReelId > 0 && loadedRowsScreen == "ريلز" && !loading){
@@ -923,8 +942,10 @@ fun ServerAppScreen(baseUrl: String) {
                     val organicIndex = when (val slot = slots.getOrNull(pager.currentPage)) {
                         is ReelFeedSlot.Organic -> slot.index
                         is ReelFeedSlot.Sponsored -> slot.after - 1
+                        is ReelFeedSlot.AdMob -> slot.after - 1
                         null -> -1
                     }
+                    MaintainReelNativeAd(adState, nativeUnit, organicIndex, rows.size, consent.permitted, foreground)
                     LaunchedEffect(organicIndex,rows.size,nextReels){
                         if(organicIndex>=0 && organicIndex>=rows.size-3 && nextReels.isNotBlank() && !moreReels){
                             moreReels=true
@@ -939,9 +960,14 @@ fun ServerAppScreen(baseUrl: String) {
                             when (val slot = slots[pageIndex]) {
                                 is ReelFeedSlot.Organic -> "reel:${rows[slot.index].getInt("id")}"
                                 is ReelFeedSlot.Sponsored -> "sponsor:${slot.after}:${slot.campaign.id}"
+                                is ReelFeedSlot.AdMob -> "admob:${slot.after}"
                             }
                         }, modifier = Modifier.fillMaxSize()) { index ->
                             val slot = slots[index]
+                            if (slot is ReelFeedSlot.AdMob) {
+                                nativeAd?.let { ReelNativeAdPage(it) }
+                                return@VerticalPager
+                            }
                             if (slot is ReelFeedSlot.Sponsored) {
                                 ReelSponsorCard(slot.campaign)
                                 return@VerticalPager
@@ -975,6 +1001,17 @@ fun ServerAppScreen(baseUrl: String) {
                             color = Color.White,
                             fontWeight = FontWeight.Bold
                         )
+                        if (slots.getOrNull(pager.currentPage) is ReelFeedSlot.Organic &&
+                            (rewardUnit != null || (adEligible && consent.needsOptions))) {
+                            Column(
+                                Modifier.align(Alignment.TopEnd).padding(top = 56.dp, end = 12.dp)
+                                    .background(Color.Black.copy(alpha = 0.62f), RoundedCornerShape(12.dp)),
+                                horizontalAlignment = Alignment.End,
+                            ) {
+                                ReelRewardedAd(api, sponsorAccountId, rewardUnit, consent.permitted)
+                                ReelAdPrivacy(consent)
+                            }
+                        }
                         IconButton(
                             onClick = { tab = 0; page = ""; notice = ""; revision++ },
                             modifier = Modifier.align(Alignment.TopStart).padding(start=12.dp, top=12.dp)
@@ -1394,7 +1431,6 @@ fun ServerAppScreen(baseUrl: String) {
                                         style = MaterialTheme.typography.bodySmall)
                                 } }
                                 ReferencePrimary("إضافة رصيد", !submitting) { buyCredits() }
-                                RewardedPromoSection(api, profile.optInt("id"))
                                 ReferenceRow(Icons.Rounded.ReceiptLong, "سجل العمليات والإيصالات") { open("سجل العمليات") }
                                 Text("القابل للسحب من الدعم والحجوزات: ${wallet.optLong("withdrawable_coins")} كوين")
                                 Text("سحب USDT", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)

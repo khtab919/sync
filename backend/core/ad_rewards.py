@@ -23,8 +23,11 @@ from .views import ApiError, endpoint
 
 
 ITEM = 'promo_coins'
+ADMOB_NATIVE_UNIT = 'ca-app-pub-4967618709234736/9709848254'
+ADMOB_REWARDED_UNIT = 'ca-app-pub-4967618709234736/3529426596'
+ADMOB_REWARD_ITEM = 'نقطة ترويجية'
+ADMOB_REWARD_AMOUNT = 1
 ATTEMPT_LIMIT = 5
-_UNIT = re.compile(r'ca-app-pub-[0-9]{16}/[0-9]{10}')
 _TOKEN = re.compile(r'[A-Za-z0-9_-]{1,180}={0,2}')
 _EVENT = re.compile(r'[0-9A-Fa-f]{16,128}')
 
@@ -48,12 +51,17 @@ def _ad_config():
     if os.getenv('RELAXIA_ADMOB_REWARDED_ENABLED') != '1':
         return None
     unit = os.getenv('RELAXIA_ADMOB_REWARDED_UNIT', '')
-    raw_amount = os.getenv('RELAXIA_ADMOB_REWARD_AMOUNT', '5')
-    if not _UNIT.fullmatch(unit) or not re.fullmatch(r'[0-9]{1,3}', raw_amount):
+    if unit != ADMOB_REWARDED_UNIT or os.getenv('RELAXIA_ADMOB_REWARD_AMOUNT') != str(ADMOB_REWARD_AMOUNT):
         return None
     keys = _public_keys(os.getenv('RELAXIA_ADMOB_PUBLIC_KEYS_JSON', '{}'))
-    amount = int(raw_amount)
-    return (unit, amount, keys) if keys and 1 <= amount <= 100 else None
+    return (unit, ADMOB_REWARD_AMOUNT, keys) if keys else None
+
+
+def native_offer():
+    if (os.getenv('RELAXIA_ADMOB_NATIVE_ENABLED') == '1' and
+            os.getenv('RELAXIA_ADMOB_NATIVE_UNIT') == ADMOB_NATIVE_UNIT):
+        return {'enabled': True, 'ad_unit_id': ADMOB_NATIVE_UNIT}
+    return {'enabled': False}
 
 
 def reward_offer():
@@ -96,8 +104,17 @@ def attempt(request):
 
 @endpoint(['GET'])
 def status(request):
-    amount = AdRewardAttempt.objects.filter(user=request.actor, earned_at__isnull=False).aggregate(n=Sum('amount'))['n'] or 0
-    return _private({'promo_coins': amount})
+    earned = AdRewardAttempt.objects.filter(user=request.actor, earned_at__isnull=False)
+    amount = earned.aggregate(n=Sum('amount'))['n'] or 0
+    result = {'promo_coins': amount}
+    raw_attempt = request.GET.get('attempt')
+    if raw_attempt is not None:
+        try:
+            attempt_id = uuid.UUID(raw_attempt)
+        except ValueError as exc:
+            raise ApiError('invalid_input') from exc
+        result['confirmed'] = earned.filter(pk=attempt_id).exists()
+    return _private(result)
 
 
 def _verify(query, keys):
@@ -128,12 +145,16 @@ def admob(request):
         raise ApiError('rewarded_ads_unavailable', 404)
     unit, _, keys = config
     fields = _verify(request.META.get('QUERY_STRING', ''), keys)
-    nonce = uuid.UUID(fields['custom_data'])
-    event = fields['transaction_id']
-    if not _EVENT.fullmatch(event) or fields['ad_unit'] not in (unit, unit.split('/')[1]) or fields['reward_item'] != ITEM:
+    try:
+        nonce = uuid.UUID(fields['custom_data'])
+    except (KeyError, ValueError):
+        raise ApiError('invalid_callback') from None
+    event = fields.get('transaction_id', '')
+    if (not _EVENT.fullmatch(event) or fields.get('ad_unit') not in (unit, unit.split('/')[1]) or
+            fields.get('reward_item') != ADMOB_REWARD_ITEM):
         raise ApiError('unexpected_reward')
     event = event.lower()
-    signed_at = fields['timestamp']
+    signed_at = fields.get('timestamp', '')
     if not re.fullmatch(r'[0-9]{13,16}', signed_at) or len(signed_at) not in (13, 16):
         raise ApiError('invalid_reward_time')
     millis = int(signed_at) if len(signed_at) == 13 else int(signed_at) // 1000
@@ -143,7 +164,7 @@ def admob(request):
     try:
         with transaction.atomic():
             row = AdRewardAttempt.objects.select_for_update().get(pk=nonce, user__is_active=True)
-            if row.ad_unit_id != unit or str(row.amount) != fields['reward_amount']:
+            if row.ad_unit_id != unit or str(row.amount) != fields.get('reward_amount'):
                 raise ApiError('unexpected_reward', 409)
             if row.provider_event == event:
                 return _private({'ok': True})
@@ -154,6 +175,8 @@ def admob(request):
             row.provider_event = event
             row.earned_at = timezone.now()
             row.save(update_fields=['provider_event', 'earned_at'])
+    except AdRewardAttempt.DoesNotExist:
+        raise ApiError('unknown_reward_attempt', 404) from None
     except IntegrityError:
         raise ApiError('reward_event_reused', 409)
     return _private({'ok': True})

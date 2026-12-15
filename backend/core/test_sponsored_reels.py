@@ -33,7 +33,7 @@ class SponsoredReelsTests(TestCase):
         with patch.dict(os.environ, dict(zip(KEYS, ('0', json.dumps([SAMPLE]), 'sponsor.example')))):
             resp = self.client.get(PATH, **self.headers)
             self.assertEqual(resp.status_code, 200)
-            self.assertEqual(resp.json(), {'reels': {'every': 6, 'cards': []}, 'rewarded': {'enabled': False}})
+            self.assertEqual(resp.json(), {'reels': {'every': 6, 'cards': []}, 'rewarded': {'enabled': False}, 'admob_native': {'enabled': False}})
         wallet, _ = Wallet.objects.get_or_create(user=self.user)
         self.assertEqual(self.client.post(PATH, {'coins': 50}, **self.headers).status_code, 405)
         wallet.refresh_from_db()
