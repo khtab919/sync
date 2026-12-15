@@ -531,4 +531,59 @@ class ReferenceDesignTest {
         screenshot("20-all-frame-alignment")
     }
 
+    @Test @Config(qualifiers = "ar-rSA-w360dp-h760dp-port-mdpi")
+    fun outageDoesNotHideTheRtlActionsAndRetryDoesNotStartBroadcast() {
+        var retries = 0
+        var starts = 0
+        compose.setContent {
+            MyApplicationTheme(darkTheme = true) {
+                CompositionLocalProvider(
+                    androidx.compose.ui.platform.LocalDensity provides androidx.compose.ui.unit.Density(1f, 1.3f)
+                ) {
+                    renderHostSetup(audio = true, offline = true, retry = { retries++ }, start = { starts++ })
+                }
+            }
+        }
+
+        compose.onNodeWithText("إعداد البث").assertIsDisplayed()
+        compose.onNodeWithText("الميكروفون فقط").assertIsDisplayed()
+        compose.onNodeWithText("تعذّر الاتصال بخدمة الصوت والصورة. حاول بعد قليل.").assertIsDisplayed()
+        compose.onNodeWithText("إعادة التحقق").performScrollTo().performClick()
+        compose.onNodeWithText("بدء الغرفة الصوتية").assertIsDisplayed().assertIsNotEnabled()
+        listOf("دخول مدفوع", "للمدعوين فقط", "خيارات متقدمة").forEach {
+            compose.onNodeWithText(it).performScrollTo().assertIsDisplayed().assertHasClickAction()
+        }
+        compose.onNodeWithText("خيارات متقدمة").performClick()
+        compose.onNodeWithText("إعدادات البث المتقدمة").assertIsDisplayed()
+        compose.runOnIdle {
+            org.junit.Assert.assertEquals(1, retries)
+            org.junit.Assert.assertEquals(0, starts)
+        }
+    }
+
+    @Test @Config(qualifiers = "ar-rSA-w360dp-h760dp-port-mdpi")
+    fun selectingVideoShowsAnExplicitPreviewActionWithoutStarting() {
+        var starts = 0
+        compose.setContent {
+            MyApplicationTheme { renderHostSetup(audio = false, offline = false, start = { starts++ }) }
+        }
+        compose.onNodeWithText("بث فيديو").assertIsSelected()
+        compose.onNodeWithText("معاينة الكاميرا").assertIsDisplayed().assertHasClickAction()
+        compose.onNodeWithText("إيقاف المعاينة").assertDoesNotExist()
+        compose.runOnIdle { org.junit.Assert.assertEquals(0, starts) }
+    }
+
+    @androidx.compose.runtime.Composable
+    private fun renderHostSetup(audio: Boolean, offline: Boolean, retry: (() -> Unit)? = null, start: () -> Unit) {
+        LiveHostSetupScreen(
+            onClose = {}, audioOnly = audio, onAudioOnlyChange = {}, title = "", onTitleChange = {},
+            privateLive = false, onPrivateLiveChange = {}, price = "100", onPriceChange = {},
+            inviteOnly = false, onInviteOnlyChange = {}, invites = "", onInvitesChange = {},
+            speakers = if (audio) "9" else "1", onSpeakersChange = {}, limit = "25",
+            onLimitChange = {}, minimum = "30", onMinimumChange = {}, gifts = true, onGiftsChange = {},
+            giftGoal = "0", onGiftGoalChange = {}, maximumLimit = 25, busy = offline,
+            error = if (offline) "تعذّر الاتصال بخدمة الصوت والصورة. حاول بعد قليل." else "",
+            retryReadiness = retry, onStartStream = start
+        )
+    }
 }

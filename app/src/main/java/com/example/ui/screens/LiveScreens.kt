@@ -11,7 +11,6 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.draw.clip
@@ -20,12 +19,15 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.material.icons.filled.*
 
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -424,13 +426,20 @@ private fun liveError(e:Exception)=when(e.message){
     if(create){LiveHostSetupScreen(onClose={if(initialCreate)back() else { create=false; error="" }},audioOnly=audioOnly,onAudioOnlyChange={audioOnly=it;speakers=if(it)"9"else"1"},title=title,onTitleChange={title=it},privateLive=privateLive,onPrivateLiveChange={privateLive=it},price=price,onPriceChange={price=it},inviteOnly=inviteOnly,onInviteOnlyChange={inviteOnly=it},invites=invites,onInvitesChange={invites=it},speakers=speakers,onSpeakersChange={speakers=it},limit=limit,onLimitChange={limit=it},minimum=minimum,onMinimumChange={minimum=it},gifts=gifts,onGiftsChange={gifts=it},giftGoal=giftGoal,onGiftGoalChange={giftGoal=it},maximumLimit=maximumLimit,busy=busy||!allowed||!available,
         error=error.ifBlank {
             when {
-                !checkedLive -> "جارٍ التحقق من جاهزية البث…"
+                !checkedLive -> ""
                 listError.isNotBlank() -> listError
                 !allowed -> "هذا الحساب غير مخوّل لبدء بث حاليًا."
                 else -> ""
             }
         },
         resuming=resumableHostRoom.isNotBlank(),
+        checkingReadiness=!checkedLive || refreshingList,
+        retryReadiness=if(checkedLive && !available && listError.isNotBlank()) ({
+            if(!refreshingList && !busy) {
+                refreshingList = true
+                listRefresh++
+            }
+        }) else null,
         onStartStream={
             act {
                 if (resumableHostRoom.isNotBlank()) {
@@ -932,6 +941,7 @@ internal fun CameraPreviewSurface(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable internal fun LiveHostSetupScreen(
     onClose: () -> Unit,
     audioOnly: Boolean,
@@ -960,6 +970,8 @@ internal fun CameraPreviewSurface(
     busy: Boolean,
     error: String,
     resuming: Boolean = false,
+    checkingReadiness: Boolean = false,
+    retryReadiness: (() -> Unit)? = null,
     onStartStream: () -> Unit
 ){
     val context = LocalContext.current
@@ -967,13 +979,16 @@ internal fun CameraPreviewSurface(
     var hasCameraPermission by remember{
         mutableStateOf(ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED)
     }
+    var previewError by remember { mutableStateOf("") }
     val cameraPermissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()){ granted ->
         hasCameraPermission = granted
+        if (!granted) previewError = "لم يُمنح إذن الكاميرا. يمكنك المتابعة بغرفة صوتية."
     }
     var showAdvancedSettings by remember{mutableStateOf(false)}
     var showPriceDialog by remember{mutableStateOf(false)}
     var showInviteDialog by remember{mutableStateOf(false)}
-    var previewError by remember { mutableStateOf("") }
+    // Selecting a video mode does not open the camera or prompt for permission.
+    var previewRequested by remember(audioOnly) { mutableStateOf(false) }
     var starting by remember { mutableStateOf(false) }
     val previewLifecycle = LocalLifecycleOwner.current.lifecycle
     var foreground by remember { mutableStateOf(previewLifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) }
@@ -1006,227 +1021,192 @@ internal fun CameraPreviewSurface(
     }
     LaunchedEffect(audioOnly, facingFront) { previewError = "" }
 
-    LaunchedEffect(audioOnly){
-        if(!audioOnly && !hasCameraPermission){
-            cameraPermissionLauncher.launch(Manifest.permission.CAMERA)
-        }
-    }
+    BackHandler { onClose() }
 
-    BackHandler{onClose()}
-
-    Box(Modifier.fillMaxSize().background(Color(0xFF080F23))){
-        // Live camera preview layer (or calm visualizer for audio-only)
-        if(!audioOnly && hasCameraPermission && foreground && !starting){
-            CameraPreviewSurface(
-                context = context,
-                facingFront = facingFront,
-                modifier = Modifier.fillMaxSize(),
-                onError = { previewError = it }
-            )
-            // Soft dark gradient overlay to ensure UI elements are legible
-            Box(Modifier.fillMaxSize().background(
-                Brush.verticalGradient(
-                    listOf(
-                        Color(0xB3080F23),
-                        Color(0x33080F23),
-                        Color(0x80080F23),
-                        Color(0xE6080F23)
-                    )
-                )
-            ))
-        } else {
-            // Calm, refined Relaxia plum stage
-            Box(Modifier.fillMaxSize().background(
-                Brush.verticalGradient(listOf(Color(0xFF112342), Color(0xFF0C1931), Color(0xFF080F23)))
-            )){
-                Box(Modifier.size(320.dp).align(Alignment.TopEnd).background(Brush.radialGradient(listOf(Color(0x2E5D9AE8), Color.Transparent)), CircleShape))
-                Box(Modifier.size(260.dp).align(Alignment.BottomStart).background(Brush.radialGradient(listOf(Color(0x1A8BB8F0), Color.Transparent)), CircleShape))
-                if(audioOnly){
-                    Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally){
-                        Box(Modifier.size(100.dp).background(Color(0x22FFFFFF), CircleShape), contentAlignment = Alignment.Center){
-                            Icon(Icons.Filled.VolumeUp, null, tint = Color(0xFF61A4F4), modifier = Modifier.size(48.dp))
-                        }
-                        Spacer(Modifier.height(14.dp))
-                        Text("غرفة صوتية", color = Color(0xFFF1F6FF), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                        Text("المايكروفون فقط سيكون مفعلًا", color = Color(0xFFB4C6E5), style = MaterialTheme.typography.bodySmall)
-                    }
-                } else if(!hasCameraPermission){
-                    Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally){
-                        Icon(Icons.Filled.CameraAlt, null, tint = Color(0xFFB4C6E5), modifier = Modifier.size(44.dp))
-                        Spacer(Modifier.height(10.dp))
-                        Text("إذن الكاميرا مطلوب للمعاينة", color = Color(0xFFF1F6FF), style = MaterialTheme.typography.bodyMedium)
-                        Spacer(Modifier.height(8.dp))
-                        TextButton(onClick = { cameraPermissionLauncher.launch(Manifest.permission.CAMERA) }){
-                            Text("منح الإذن", color = Color(0xFF61A4F4))
-                        }
-                    }
-                }
-            }
-        }
-
-        // Top Navigation Bar
-        Row(
-            Modifier.fillMaxWidth().safeDrawingPadding().padding(horizontal=16.dp,vertical=8.dp),
-            horizontalArrangement=Arrangement.SpaceBetween,
-            verticalAlignment=Alignment.CenterVertically
-        ){
-            IconButton(onClick=onClose, modifier=Modifier.size(40.dp).background(Color(0x55080F23), CircleShape)){
-                Icon(Icons.Filled.Close, "إغلاق", tint=Color.White)
-            }
-        }
-
-        // Right-Side Controls: Camera flip and Settings
-        Column(
-            horizontalAlignment=Alignment.CenterHorizontally,
-            modifier=Modifier.align(Alignment.TopEnd).safeDrawingPadding().padding(top=54.dp, end=16.dp),
-            verticalArrangement=Arrangement.spacedBy(16.dp)
-        ){
-            if(!audioOnly && hasCameraPermission){
-                Column(horizontalAlignment=Alignment.CenterHorizontally){
-                    IconButton(onClick={ facingFront = !facingFront }, modifier=Modifier.size(44.dp).background(Color(0x55080F23), CircleShape)){
-                        Icon(Icons.Filled.CameraAlt, "تبديل الكاميرا", tint=Color.White)
-                    }
-                    Text(if(facingFront)"أمامية" else "خلفية", color=Color(0xDDFFFFFF), style=MaterialTheme.typography.labelSmall)
-                }
-            }
-            Column(horizontalAlignment=Alignment.CenterHorizontally){
-                IconButton(onClick={ showAdvancedSettings = true }, modifier=Modifier.size(44.dp).background(Color(0x55080F23), CircleShape)){
-                    Icon(Icons.Filled.Settings, "إعدادات البث", tint=Color.White)
-                }
-                Text("إعدادات", color=Color(0xDDFFFFFF), style=MaterialTheme.typography.labelSmall)
-            }
-        }
-
-        // Bottom Controls Area
-        Column(
-            Modifier.align(Alignment.BottomCenter).fillMaxWidth().safeDrawingPadding().padding(horizontal=18.dp, vertical=16.dp),
-            verticalArrangement=Arrangement.spacedBy(12.dp)
-        ){
-            if(error.isNotBlank()){
-                Text(error, color=Color(0xFFFF6B6B), style=MaterialTheme.typography.bodySmall, modifier=Modifier.padding(horizontal=8.dp))
-            }
-            if(previewError.isNotBlank() && !audioOnly){
-                Text(previewError, color=Color(0xFFFFC078), style=MaterialTheme.typography.bodySmall, modifier=Modifier.padding(horizontal=8.dp))
-            }
-
-            // Mode Selector Capsule
+    val colors = MaterialTheme.colorScheme
+    val showingPreview = !audioOnly && previewRequested && hasCameraPermission && foreground && !starting
+    val requiresCameraPermission = !audioOnly && !resuming && !hasCameraPermission
+    Surface(Modifier.fillMaxSize(), color = colors.background) {
+        Column(Modifier.fillMaxSize().safeDrawingPadding().imePadding()) {
             Row(
-                Modifier.align(Alignment.CenterHorizontally).background(Color(0x77080F23), RoundedCornerShape(30.dp)).padding(4.dp),
-                horizontalArrangement=Arrangement.spacedBy(4.dp),
-                verticalAlignment=Alignment.CenterVertically
-            ){
-                Row(
-                    Modifier.clip(RoundedCornerShape(26.dp)).background(if(audioOnly) Color(0x44FFFFFF) else Color.Transparent)
-                        .clickable{ onAudioOnlyChange(true) }.padding(horizontal=18.dp, vertical=8.dp),
-                    verticalAlignment=Alignment.CenterVertically
-                ){
-                    Icon(Icons.Filled.VolumeUp, null, tint=Color.White, modifier=Modifier.size(17.dp))
-                    Spacer(Modifier.width(6.dp))
-                    Text("غرفة صوتية", color=Color.White, fontWeight=if(audioOnly) FontWeight.Bold else FontWeight.Normal, style=MaterialTheme.typography.bodyMedium)
+                Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                IconButton(onClick = onClose) { Icon(Icons.Rounded.Close, "إغلاق إعداد البث") }
+                Text(
+                    "إعداد البث", Modifier.weight(1f), textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                    style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold
+                )
+                Spacer(Modifier.width(48.dp))
+            }
+            HorizontalDivider(color = colors.outlineVariant)
+
+            Column(
+                Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState())
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                FlowRow(
+                    Modifier.fillMaxWidth().selectableGroup(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    FilterChip(
+                        selected = audioOnly, enabled = !starting, onClick = { onAudioOnlyChange(true) },
+                        label = { Text("غرفة صوتية") },
+                        leadingIcon = { Icon(Icons.Rounded.Mic, null, Modifier.size(18.dp)) }
+                    )
+                    FilterChip(
+                        selected = !audioOnly, enabled = !starting, onClick = { onAudioOnlyChange(false) },
+                        label = { Text("بث فيديو") },
+                        leadingIcon = { Icon(Icons.Rounded.Videocam, null, Modifier.size(18.dp)) }
+                    )
                 }
-                Row(
-                    Modifier.clip(RoundedCornerShape(26.dp)).background(if(!audioOnly) Color(0x44FFFFFF) else Color.Transparent)
-                        .clickable{ onAudioOnlyChange(false) }.padding(horizontal=18.dp, vertical=8.dp),
-                    verticalAlignment=Alignment.CenterVertically
-                ){
-                    Icon(Icons.Filled.Videocam, null, tint=Color.White, modifier=Modifier.size(17.dp))
-                    Spacer(Modifier.width(6.dp))
-                    Text("فيديو مباشر", color=Color.White, fontWeight=if(!audioOnly) FontWeight.Bold else FontWeight.Normal, style=MaterialTheme.typography.bodyMedium)
+
+                Surface(
+                    modifier = Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.large,
+                    color = colors.surfaceContainerLow, tonalElevation = 2.dp
+                ) {
+                    Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Surface(shape = MaterialTheme.shapes.small, color = colors.primaryContainer) {
+                                Icon(
+                                    if (audioOnly) Icons.Rounded.Mic else Icons.Rounded.Videocam, null,
+                                    Modifier.size(40.dp).padding(9.dp), tint = colors.onPrimaryContainer
+                                )
+                            }
+                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Text(if (audioOnly) "الميكروفون فقط" else "الكاميرا",
+                                    style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                                Text(
+                                    if (audioOnly) "الكاميرا لا تُستخدم في الغرفة الصوتية."
+                                    else "المعاينة على جهازك ولا تبدأ بثًا.",
+                                    style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant
+                                )
+                            }
+                        }
+                        if (!audioOnly) {
+                            if (showingPreview && previewError.isBlank()) {
+                                CameraPreviewSurface(
+                                    context = context, facingFront = facingFront,
+                                    modifier = Modifier.fillMaxWidth().height(150.dp).clip(MaterialTheme.shapes.medium),
+                                    onError = { previewError = it }
+                                )
+                            }
+                            if (previewError.isNotBlank()) {
+                                Text(
+                                    previewError, Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                                    style = MaterialTheme.typography.bodySmall, color = colors.error
+                                )
+                            }
+                            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                if (showingPreview && previewError.isBlank()) {
+                                    TextButton(
+                                        onClick = { previewRequested = false },
+                                        modifier = Modifier.heightIn(min = 48.dp)
+                                    ) { Text("إيقاف المعاينة") }
+                                    TextButton(
+                                        onClick = { facingFront = !facingFront },
+                                        modifier = Modifier.heightIn(min = 48.dp)
+                                    ) { Text(if (facingFront) "عرض الكاميرا الخلفية" else "عرض الكاميرا الأمامية") }
+                                } else {
+                                    TextButton(
+                                        onClick = {
+                                            previewError = ""
+                                            previewRequested = true
+                                            if (!hasCameraPermission) cameraPermissionLauncher.launch(Manifest.permission.CAMERA)
+                                        },
+                                        enabled = !starting,
+                                        modifier = Modifier.heightIn(min = 48.dp)
+                                    ) { Text(if (previewError.isNotBlank()) "إعادة محاولة المعاينة" else "معاينة الكاميرا") }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                if (checkingReadiness || error.isNotBlank()) {
+                    val inError = error.isNotBlank()
+                    Surface(
+                        Modifier.fillMaxWidth().semantics { liveRegion = LiveRegionMode.Polite },
+                        shape = MaterialTheme.shapes.medium,
+                        color = if (inError) colors.errorContainer else colors.surfaceContainer
+                    ) {
+                        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text(
+                                if (inError && retryReadiness != null) "خدمة البث غير متاحة الآن"
+                                else if (inError) "راجع إعداد البث"
+                                else "جارٍ التحقق من جاهزية البث…",
+                                color = if (inError) colors.onErrorContainer else colors.onSurface,
+                                style = MaterialTheme.typography.titleSmall
+                            )
+                            if (inError) Text(error, color = colors.onErrorContainer,
+                                style = MaterialTheme.typography.bodySmall)
+                            if (retryReadiness != null) TextButton(
+                                onClick = retryReadiness, enabled = !checkingReadiness && !starting,
+                                modifier = Modifier.heightIn(min = 48.dp)
+                            ) { Text(if (checkingReadiness) "جارٍ التحقق…" else "إعادة التحقق", color = colors.onErrorContainer) }
+                        }
+                    }
+                }
+
+                OutlinedTextField(
+                    value = title, onValueChange = { onTitleChange(it.take(120)) },
+                    label = { Text("عنوان البث (اختياري)") },
+                    leadingIcon = { Icon(Icons.Rounded.Edit, null) },
+                    enabled = !starting, singleLine = true,
+                    shape = MaterialTheme.shapes.small, modifier = Modifier.fillMaxWidth()
+                )
+
+                Text("الخصوصية والخيارات", style = MaterialTheme.typography.titleSmall)
+                FlowRow(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.Start),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    FilterChip(
+                        selected = privateLive, enabled = !starting, onClick = { showPriceDialog = true },
+                        label = { Text(if (privateLive) "دخول مدفوع: $price رصيد" else "دخول مدفوع") },
+                        leadingIcon = { Icon(Icons.Rounded.AttachMoney, null, Modifier.size(16.dp)) }
+                    )
+                    FilterChip(
+                        selected = inviteOnly, enabled = !starting, onClick = { showInviteDialog = true },
+                        label = { Text(if (inviteOnly) "للمدعوين فقط (مفعّل)" else "للمدعوين فقط") },
+                        leadingIcon = { Icon(Icons.Rounded.PersonAdd, null, Modifier.size(16.dp)) }
+                    )
+                    AssistChip(
+                        enabled = !starting, onClick = { showAdvancedSettings = true },
+                        label = { Text("خيارات متقدمة") },
+                        leadingIcon = { Icon(Icons.Rounded.Settings, null, Modifier.size(16.dp)) }
+                    )
                 }
             }
 
-            // Stream Title Input
-            OutlinedTextField(
-                value=title,
-                onValueChange={ onTitleChange(it.take(120)) },
-                placeholder={ Text("عنوان البث (اختياري)", color=Color(0x99FFFFFF)) },
-                leadingIcon={ Icon(Icons.Filled.Edit, null, tint=Color(0xAAFFFFFF)) },
-                shape=RoundedCornerShape(24.dp),
-                colors=OutlinedTextFieldDefaults.colors(
-                    focusedContainerColor=Color(0x66080F23),
-                    unfocusedContainerColor=Color(0x4D080F23),
-                    focusedBorderColor=Color(0xFF61A4F4),
-                    unfocusedBorderColor=Color(0x33FFFFFF),
-                    focusedTextColor=Color.White,
-                    unfocusedTextColor=Color.White
-                ),
-                singleLine=true,
-                modifier=Modifier.fillMaxWidth()
-            )
-
-            // Horizontally Scrollable Action Chips (Responsive on all screen widths)
-            Row(
-                Modifier.fillMaxWidth().horizontalScroll(androidx.compose.foundation.rememberScrollState()),
-                horizontalArrangement=Arrangement.spacedBy(8.dp),
-                verticalAlignment=Alignment.CenterVertically
-            ){
-                // Paid Admission Chip (Controls privateLive with price)
-                FilterChip(
-                    selected=privateLive,
-                    onClick={ showPriceDialog = true },
-                    label={ Text(if(privateLive)"دخول مدفوع: $price رصيد" else "دخول مدفوع") },
-                    leadingIcon={ Icon(Icons.Filled.AttachMoney, null, modifier=Modifier.size(16.dp)) },
-                    shape=RoundedCornerShape(20.dp),
-                    colors=FilterChipDefaults.filterChipColors(
-                        selectedContainerColor=Color(0x662B66B5),
-                        selectedLabelColor=Color.White,
-                        containerColor=Color(0x4D080F23),
-                        labelColor=Color(0xDDFFFFFF)
-                    )
-                )
-
-                // Invite-Only Chip (Controls inviteOnly with invite list)
-                FilterChip(
-                    selected=inviteOnly,
-                    onClick={ showInviteDialog = true },
-                    label={ Text(if(inviteOnly)"للمدعوين فقط (مفعّل)" else "للمدعوين فقط") },
-                    leadingIcon={ Icon(Icons.Filled.PersonAdd, null, modifier=Modifier.size(16.dp)) },
-                    shape=RoundedCornerShape(20.dp),
-                    colors=FilterChipDefaults.filterChipColors(
-                        selectedContainerColor=Color(0x662B66B5),
-                        selectedLabelColor=Color.White,
-                        containerColor=Color(0x4D080F23),
-                        labelColor=Color(0xDDFFFFFF)
-                    )
-                )
-
-                // Advanced Settings Chip
-                FilterChip(
-                    selected=gifts || speakers != "1",
-                    onClick={ showAdvancedSettings = true },
-                    label={ Text("خيارات متقدمة") },
-                    leadingIcon={ Icon(Icons.Filled.Settings, null, modifier=Modifier.size(16.dp)) },
-                    shape=RoundedCornerShape(20.dp),
-                    colors=FilterChipDefaults.filterChipColors(
-                        selectedContainerColor=Color(0x662B66B5),
-                        selectedLabelColor=Color.White,
-                        containerColor=Color(0x4D080F23),
-                        labelColor=Color(0xDDFFFFFF)
-                    )
-                )
-            }
-
-            // Start Live Broadcast Button (Calm Relaxia teal/gold gradient)
-            Button(
-                onClick={ starting = true },
-                enabled=!busy && !starting && (resuming || audioOnly || hasCameraPermission),
-                modifier=Modifier.fillMaxWidth().height(52.dp),
-                shape=RoundedCornerShape(26.dp),
-                colors=ButtonDefaults.buttonColors(containerColor=Color.Transparent),
-                contentPadding=PaddingValues()
-            ){
-                Box(
-                    Modifier.fillMaxSize().background(
-                        Brush.horizontalGradient(listOf(Color(0xFF194C9F), Color(0xFF10346A)))
-                    ),
-                    contentAlignment=Alignment.Center
-                ){
-                    Text(
-                        if(starting)"جارٍ الاتصال…" else if(resuming)"متابعة البث الحالي" else if(audioOnly)"بدء الغرفة الصوتية" else "بدء البث",
-                        color=Color.White,
-                        style=MaterialTheme.typography.titleMedium,
-                        fontWeight=FontWeight.Bold
-                    )
+            Surface(color = colors.surface, tonalElevation = 3.dp) {
+                Column {
+                    HorizontalDivider(color = colors.outlineVariant)
+                    Button(
+                        onClick = {
+                            if (requiresCameraPermission) {
+                                previewRequested = false
+                                cameraPermissionLauncher.launch(Manifest.permission.CAMERA)
+                            } else starting = true
+                        },
+                        enabled = !busy && !starting,
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)
+                            .heightIn(min = 52.dp),
+                        shape = MaterialTheme.shapes.medium
+                    ) {
+                        Text(
+                            when {
+                                starting -> "جارٍ الاتصال…"
+                                resuming -> "متابعة البث الحالي"
+                                requiresCameraPermission -> "منح إذن الكاميرا"
+                                audioOnly -> "بدء الغرفة الصوتية"
+                                else -> "بدء بث الفيديو"
+                            }, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold
+                        )
+                    }
                 }
             }
         }
@@ -1248,7 +1228,7 @@ internal fun CameraPreviewSurface(
                         }
                     }else{
                         Text("عدد المتحدثين المسموح به:")
-                        Row(Modifier.fillMaxWidth().horizontalScroll(androidx.compose.foundation.rememberScrollState()), horizontalArrangement=Arrangement.spacedBy(6.dp)){
+                        FlowRow(Modifier.fillMaxWidth(), horizontalArrangement=Arrangement.spacedBy(6.dp)){
                             listOf("1","2","4","6","12").forEach{n->
                                 FilterChip(selected=speakers==n, onClick={onSpeakersChange(n)}, label={Text(n)})
                             }
