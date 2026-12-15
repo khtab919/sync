@@ -272,7 +272,7 @@ function giftSheet(preferredRecipientId=chosenRoomMember,selectedPerson=null){
  balance.textContent='رصيدك: '+Number(state.available_coins||0).toLocaleString('ar')+' كوين';box.append(balance);
  const target=document.createElement('small');
  target.className='gift-target-summary';target.setAttribute('role','status');
- target.setAttribute('aria-live','polite');
+ target.setAttribute('aria-live','polite');box.append(target);
  function recipientOf(snapshot){
   const speakers=[...(snapshot.speakers||[]),...(snapshot.participants_visible||[])];
   const host=speakers.find(s=>s.owner)||null;
@@ -320,7 +320,7 @@ function giftSheet(preferredRecipientId=chosenRoomMember,selectedPerson=null){
  comboTitle.textContent='إرسال متتابع';picker.append(comboTitle);
  const counts=document.createElement('div');counts.className='gift-combo-counts';picker.append(counts);
  const checkout=document.createElement('div');checkout.className='gift-checkout';box.append(checkout);
- const summary=document.createElement('div');summary.className='gift-checkout-summary';checkout.append(summary,target);
+ const summary=document.createElement('div');summary.className='gift-checkout-summary';checkout.append(summary);
  const confirmation=document.createElement('p');confirmation.className='gift-confirm-hint';confirmation.textContent='لم تُخصم أي كوينز.';checkout.append(confirmation);
  const send=button(checkout,'',async()=>{
   const recipient=recipientOf(state);
@@ -357,7 +357,7 @@ function giftSheet(preferredRecipientId=chosenRoomMember,selectedPerson=null){
   const recipient=recipientOf(state),current=selected&&recipient
    ?selected.code+':'+recipient.user_id+':'+selected.price_cents+':'+comboCount:null;
   if(readyFingerprint!==current)readyFingerprint=null;
-  summary.replaceChildren(target);
+  summary.replaceChildren();
   summary.append(document.createTextNode(selected
     ?selected.name+' ×'+comboCount+' · '+cost.toLocaleString('ar')+' كوين'
     :'لا توجد هدايا متاحة'));
@@ -620,7 +620,7 @@ function renderPortrait(node,user){
  node.classList.add('room-portrait');
  const face=document.createElement('span');
  face.className='portrait-face';
- face.textContent=Array.from(user.name||'')[0]||'';
+ face.setAttribute('aria-hidden','true');
  node.replaceChildren(face);
  if(/^https:\/\//.test(user.avatar_url)){
   const photo=document.createElement('img');

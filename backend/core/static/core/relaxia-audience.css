@@ -49,3 +49,22 @@
 #stage #sheet.gift-store-open .gift-send{min-height:44px!important}
 #stage #sheet.gift-store-open .gift-confirm-hint{margin:3px 0!important;font-size:11px!important}
 @media(max-height:480px){#stage #sheet.gift-store-open .gift-combo-picker{padding:2px!important}#stage #sheet.gift-store-open .gift-card{min-height:70px!important}}
+
+
+/* Resize the catalogue to the number of occupied rows on compact screens. */
+@media(max-width:480px){
+ #stage #sheet.gift-store-open #sheetBody .gift-grid {
+  grid-template-columns:repeat(3,minmax(0,1fr))!important;
+ }
+ #stage #sheet.gift-store-open #sheetBody .gift-grid:not(:has(> :nth-child(4))) {
+  height:calc(var(--gift-row) + 8px);
+ }
+}
+@media(max-width:360px){
+ #stage #sheet.gift-store-open #sheetBody .gift-grid {
+  grid-template-columns:repeat(2,minmax(0,1fr))!important;
+ }
+ #stage #sheet.gift-store-open #sheetBody .gift-grid:has(> :nth-child(3)) {
+  height:calc(var(--gift-row) + var(--gift-row) + 12px);
+ }
+}

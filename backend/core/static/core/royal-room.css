@@ -214,16 +214,16 @@ html[data-theme] body.audio-mode #stage.royal-room header #follow:not([hidden]){
 
 /* Compact header keeps the live state and identity in separate visual layers. */
 html[data-theme] body.audio-mode #stage.royal-room header {
-  flex:0 0 auto; min-height:52px; flex-wrap:wrap;
+  flex:0 0 auto; min-height:52px; flex-wrap:nowrap;
   margin-block-end:6px!important; padding:4px 7px!important;
   border:1px solid #abc5ff33!important; border-radius:20px;
   background:#13223d!important;
 }
 html[data-theme] body.audio-mode #stage.royal-room header #profile {
-  flex:1 1 100px; min-width:84px;
+  flex:1 1 90px; min-width:0!important;
 }
 html[data-theme] body.audio-mode #stage.royal-room header .live-pill {
-  flex:none; font-size:11px; padding-inline:6px;
+  flex:none; font-size:10px!important; padding-inline:5px!important;
 }
 html[data-theme] body.audio-mode #stage.royal-room header #hostLevel:not([hidden]) {
   display:inline-block!important; color:#ffe0a4!important;
@@ -237,4 +237,48 @@ html[data-theme] body.audio-mode #stage.royal-room #messages[role=log] {
 }
 html[data-theme] body.audio-mode #stage.royal-room footer .quick-actions button:focus-visible {
   outline:2px solid #adc1ff; outline-offset:2px; border-radius:14px;
+}
+
+html[data-theme] body.audio-mode #stage.royal-room header #follow:not([hidden]) {
+  padding-inline:5px!important; font-size:11px!important;
+}
+html[data-theme] body.audio-mode #stage.royal-room header #viewers {
+  padding-inline:5px!important; flex:none;
+}
+html[data-theme] body.audio-mode #stage.royal-room header #exit {
+  flex:none; width:36px!important; min-width:36px!important; height:36px!important;
+}
+#stage :is(.portrait-face,.identity-fallback):not(:has(img:not([hidden]))) {
+  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23d6e4ff' stroke-width='1.65' stroke-linecap='round'%3E%3Ccircle cx='12' cy='8' r='3'/%3E%3Cpath d='M5 20c0-3.6 3.1-6 7-6s7 2.4 7 6'/%3E%3C/svg%3E");
+  background-position:center;
+  background-repeat:no-repeat;
+  background-size:54%;
+}
+
+/* At 320px/large text, keep the full account ID instead of clipping it. */
+@media(max-width:375px){
+ html[data-theme] body.audio-mode #stage.royal-room header {
+  display:grid!important;
+  grid-template-columns:minmax(0,1fr) auto auto auto;
+  align-items:center;
+  gap:3px 6px!important;
+ }
+ html[data-theme] body.audio-mode #stage.royal-room header #profile {
+  grid-row:1;grid-column:1 / 4;justify-self:stretch;
+ }
+ html[data-theme] body.audio-mode #stage.royal-room header #exit {
+  grid-row:1;grid-column:4;justify-self:end;
+ }
+ html[data-theme] body.audio-mode #stage.royal-room header .live-pill {
+  grid-row:2;grid-column:1;justify-self:start;
+ }
+ html[data-theme] body.audio-mode #stage.royal-room header #viewers {
+  grid-row:2;grid-column:2;
+ }
+ html[data-theme] body.audio-mode #stage.royal-room header #follow {
+  grid-row:2;grid-column:3;
+ }
+ html[data-theme] body.audio-mode #stage.royal-room header #roomMini {
+  grid-row:2;grid-column:4;
+ }
 }

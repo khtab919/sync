@@ -31,13 +31,13 @@
     <button id="profile" class="identity" aria-label="ملف صاحب البث">
       <div class="identity-avatar-ring">
         <img id="ownerAvatar" hidden alt="">
-        <div class="identity-fallback">{{ config.ownerName|first }}</div>
+        <div class="identity-fallback" aria-hidden="true"></div>
       </div>
       <span class="identity-meta">
         <strong id="name">{{ config.ownerName }}</strong>
         <small id="title">ID: {{ config.ownerPublicId|default:"—" }}</small>
+        <span id="hostLevel" class="host-level-chip" hidden></span>
       </span>
-      <span id="hostLevel" class="host-level-chip" hidden></span>
     </button>
     <button id="follow" class="accent" hidden>متابعة</button>
   </header>

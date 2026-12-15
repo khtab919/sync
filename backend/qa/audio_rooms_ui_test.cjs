@@ -5,7 +5,7 @@ const fs=require('node:fs'),path=require('node:path'),assert=require('node:asser
 const root=path.resolve(__dirname,'..');
 const html=execFileSync(process.env.TEST_PYTHON||'python',['-c',`import django;django.setup()
 from django.template.loader import render_to_string
-config={'id':'room-test','owner':False,'ownerName':'مضيف تجريبي','ownerId':1,'ownerPublicId':'58321','userId':2,'userName':'زائر تجريبي','mode':'audio','maxSpeakers':8,'title':'غرفة الأصدقاء','gifts':True,'private':False}
+config={'id':'room-test','owner':False,'ownerName':'مضيف تجريبي','ownerId':1,'ownerPublicId':'58321','userId':2,'userName':'زائر تجريبي','mode':'audio','maxSpeakers':9,'title':'غرفة الأصدقاء','gifts':True,'private':False}
 print(render_to_string('core/live_room.html',{'config':config,'nonce':'qa','theme':'dark'}))`],{cwd:root,env:{...process.env,DJANGO_SETTINGS_MODULE:'config.settings',DJANGO_SECRET_KEY:'test-only',POSTGRES_PASSWORD:'test-only',LAYALI_TESTING:'1'},encoding:'utf8'}).replace(/<script src="[^\"]+"><\/script>/g,'').replace(/<link rel="stylesheet"[^>]+>/g,'');
 const css=fs.readFileSync(path.join(root,'core/static/core/live-stage.css'),'utf8');
 const cinemaCss=fs.readFileSync(path.join(root,'core/static/core/gift-cinema.css'),'utf8');
@@ -28,13 +28,13 @@ const js=fs.readFileSync(path.join(root,'core/static/core/live-stage.js'),'utf8'
    }
    await page.evaluate(()=>{window.LivekitClient={Room:{},RoomEvent:{},Track:{},ConnectionState:{Connected:'connected'}};window.RelaxiaMedia={}});
    await page.addScriptTag({content:cinemaJs});await page.addScriptTag({content:js});
-   assert.equal(await page.locator('.audio-seat').count(),8,'placeholder seats render before network response');
+   assert.equal(await page.locator('.audio-seat').count(),9,'placeholder seats render before network response');
    await page.evaluate(()=>{
     window.sent=[];room={state:'connected',localParticipant:{}};
-    const result={status:'active',mode:'audio',max_speakers:8,server_time:new Date().toISOString(),speakers:[{identity:'host-1',user_id:1,name:'مضيف تجريبي',owner:true,mode:'audio',avatar_url:''}],comments:[],gift_events:[],gift_catalog:[{code:'gift_flower',name:'زهرة',symbol:'🌷',price_cents:50,effect:'simple',category:'simple',icon_url:'/static/core/gifts/icons/gift_flower.webp'},{code:'gift_blue_whale',name:'الحوت الأزرق',symbol:'🐋',price_cents:10000,effect:'depth',category:'luxury',icon_url:'/static/core/gifts/icons/gift_blue_whale.webp'},{code:'gift_eagle',name:'نسر',symbol:'🦅',price_cents:6000,effect:'depth',category:'luxury',icon_url:'/static/core/gifts/icons/gift_eagle.webp'}]};
+    const result={status:'active',mode:'audio',max_speakers:9,server_time:new Date().toISOString(),speakers:[{identity:'host-1',user_id:1,name:'مضيف تجريبي',owner:true,mode:'audio',avatar_url:''}],comments:[],gift_events:[],gift_catalog:[{code:'gift_flower',name:'زهرة',symbol:'🌷',price_cents:50,effect:'simple',category:'simple',icon_url:'/static/core/gifts/icons/gift_flower.webp'},{code:'gift_blue_whale',name:'الحوت الأزرق',symbol:'🐋',price_cents:10000,effect:'depth',category:'luxury',icon_url:'/static/core/gifts/icons/gift_blue_whale.webp'},{code:'gift_eagle',name:'نسر',symbol:'🦅',price_cents:6000,effect:'depth',category:'luxury',icon_url:'/static/core/gifts/icons/gift_eagle.webp'}]};
     window.qaRoom=result;api=async action=>{if(action)window.sent.push(action);return {...window.qaRoom,seat_status:action?.action==='seat_request'?'pending':''}};drawState(result);
    });
-   assert.equal(await page.locator('.audio-seat').count(),8);
+   assert.equal(await page.locator('.audio-seat').count(),9);
    await page.evaluate(()=>{
     const catalog=qaRoom.gift_catalog;
     const extra=['gift_rose','gift_teddy','gift_coffee','gift_cake','gift_star','gift_moon','gift_sun'].map((code,index)=>({
@@ -52,16 +52,21 @@ const js=fs.readFileSync(path.join(root,'core/static/core/live-stage.js'),'utf8'
             screen:innerHeight,scroll:grid.scrollHeight-grid.clientHeight};
    });
    assert.equal(gridLayout.columns, width<=360 ? 2 : 3, 'gift columns adapt to available room width');
+   const recipientBand=await page.locator('.gift-target-summary').boundingBox();
+   assert.ok(recipientBand && recipientBand.y+recipientBand.height<=gridLayout.top,
+             'recipient is visible before the gift catalogue');
    assert.ok(gridLayout.first>=gridLayout.top-1 && gridLayout.second<=gridLayout.bottom+1 &&
              gridLayout.second<=gridLayout.screen && gridLayout.scroll>0,'two complete gift rows and reachable overflow '+JSON.stringify(gridLayout));
    await page.locator('#closeSheet').click();
-   assert.equal(await page.locator('.empty-seat').count(),7);
+   assert.equal(await page.locator('.empty-seat').count(),8);
    assert.equal(await page.locator('.empty-seat small').count(),0,'empty places have accessible numbers, not visually crowded labels');
-   assert.equal(await page.locator('.empty-seat .seat-plus svg').count(),7,'all empty seats use consistent microphone SVG icons');
+   assert.equal(await page.locator('.empty-seat .seat-plus svg').count(),8,'all empty seats use consistent microphone SVG icons');
    assert.ok(await page.locator('.host-seat').count()===1,'host uses distinct decorated seat');
    assert.ok(!(await page.locator('body').innerText()).includes('80٪'),'the live room never reveals payout percentages');
    assert.equal(await page.locator('.empty-seat').first().getAttribute('aria-label'),'مقعد 1 · طلب الميكروفون');
    assert.equal(await page.locator('#title').innerText(),'ID: 58321');
+   assert.ok(await page.locator('#title').evaluate(el=>el.scrollWidth<=el.clientWidth+1),
+             'the public ID is legible, not clipped in the compact header');
    assert.ok(!(await page.locator('#badge').innerText()).includes('undefined'),'level must not expose undefined placeholders');
    await page.evaluate(async()=>{qaRoom.status='starting';reconnectSince=Date.now()-13000;await refresh()});
    assert.equal(await page.locator('#reconnectAction').isVisible(),true,'stalled startup offers reconnect');
@@ -85,6 +90,8 @@ const js=fs.readFileSync(path.join(root,'core/static/core/live-stage.js'),'utf8'
    assert.equal(await page.locator('#profile .portrait-frame').count(),1);
    assert.equal(await page.locator('.comment-avatar .portrait-frame').count(),1);
    assert.equal(await page.locator('.comment-author .public-level').innerText(),'Lv 17');
+   assert.ok(await page.locator('#hostLevel').isVisible(),'host level remains visible in the header');
+   assert.equal(await page.locator('#profile .portrait-face').textContent(),'','no placeholder initial');
    await page.evaluate(()=>{
     Object.assign(qaRoom.speakers[0],{level:18,selected_frame:0});
     Object.assign(qaRoom.comments[0],{level:18,selected_frame:0});
@@ -94,7 +101,7 @@ const js=fs.readFileSync(path.join(root,'core/static/core/live-stage.js'),'utf8'
    assert.equal(await page.locator('.comment-author .public-level').innerText(),'Lv 18');
    await page.evaluate(()=>{qaRoom.speakers=[originalHost];qaRoom.comments=[];drawState(qaRoom)});
    const cssSeats=await page.locator('#audioStage').evaluate(el=>getComputedStyle(el).gridTemplateColumns.split(' ').length);
-   assert.equal(cssSeats,4,'eight seats arranged into four columns');
+   assert.equal(cssSeats,4,'eight guest seats arranged into four columns');
    const chatStyle=await page.locator('#messages').evaluate(el=>getComputedStyle(el).overflowY);
    assert.equal(chatStyle,'auto','messages remain scrollable');
 
@@ -223,7 +230,7 @@ const js=fs.readFileSync(path.join(root,'core/static/core/live-stage.js'),'utf8'
    await page.getByRole('button',{name:'إرسال البلاغ',exact:true}).click();
    assert.equal(await page.evaluate(()=>sent.filter(a=>a.action==='report').length),1,'report reaches the real action');
    assert.equal(await page.locator('#sheet').evaluate(el=>el.open),false);
-   assert.equal(await page.locator('.empty-seat').count(),7);
+   assert.equal(await page.locator('.empty-seat').count(),8);
    const seats=await page.locator('#audioStage').boundingBox(),footer=await page.locator('footer').boundingBox();
    assert.ok(seats.y+seats.height<footer.y,'seat grid must not overlap controls');
    const comments=await page.locator('#messages').boundingBox();
@@ -267,7 +274,7 @@ const js=fs.readFileSync(path.join(root,'core/static/core/live-stage.js'),'utf8'
    await page.getByRole('button',{name:'تثبيت التعليق',exact:true}).click();
    assert.equal(await page.evaluate(()=>sent.filter(a=>a.action==='pin_comment').length),1);
    await page.evaluate(()=>{qaRoom={...qaRoom,manage_room:false,comments:[]};drawState(qaRoom)});
-   await page.evaluate(()=>{const before=document.querySelector('.audio-seat');window.seatBefore=before;drawAudioSeats({max_speakers:8,speakers:[{identity:'host-1',name:'مضيف تجريبي',owner:true,avatar_url:''}]})});
+   await page.evaluate(()=>{const before=document.querySelector('.audio-seat');window.seatBefore=before;drawAudioSeats({max_speakers:9,speakers:[{identity:'host-1',name:'مضيف تجريبي',owner:true,avatar_url:''}]})});
    assert.equal(await page.evaluate(()=>seatBefore===document.querySelector('.audio-seat')),true,'poll must not rebuild unchanged seats');
    await page.locator('.empty-seat').first().click();
    await page.getByRole('button',{name:'طلب الانضمام صوتيًا',exact:true}).click();
@@ -343,6 +350,6 @@ const js=fs.readFileSync(path.join(root,'core/static/core/live-stage.js'),'utf8'
    assert.equal(await page.locator('.member-identity .portrait-frame').count(),0);
    await page.close();
   }
-  console.log('PASS: 8 seats at 320/360/430px, five-digit ID, speaker mute/unmute, emoji picker, comment and like, guest request, two-tap confirmation, procedural whale, safe seat selection. Synthetic UI only.');
+  console.log('PASS: host and eight guest seats at 320/360/430px, five-digit ID, speaker mute/unmute, emoji picker, comment and like, guest request, two-tap confirmation, procedural whale, safe seat selection. Synthetic UI only.');
  }finally{await browser.close()}
 })().catch(e=>{console.error(e);process.exitCode=1});
