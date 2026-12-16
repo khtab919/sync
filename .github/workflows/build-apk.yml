@@ -14,7 +14,7 @@ on:
 
 
 env:
-  LAYALI_API_URL: ${{ inputs.api_url || vars.LAYALI_API_URL || 'https://165-227-128-113.sslip.io' }}
+  LAYALI_API_URL: ${{ inputs.api_url || ((github.ref_name == 'feat/relaxia-admob-integration-20261215' || github.ref_name == 'review/relaxia-admob-20261216') && 'https://relaxia-mobile-production.up.railway.app') || vars.LAYALI_API_URL || 'https://165-227-128-113.sslip.io' }}
 
 permissions:
   contents: write
@@ -110,10 +110,8 @@ jobs:
       - name: Compile Android sources before signing validation
         run: gradle compileDebugKotlin "-PLAYALI_API_URL=${LAYALI_API_URL}" --no-daemon --stacktrace
 
-      # Run Android/Robolectric regression tests before requiring the production
-      # signing key, so UI regressions remain detectable in public CI.
-      - name: Test adult access age boundaries
-        run: gradle testDebugUnitTest --tests com.example.ui.auth.AdultWelcomeScreenTest --tests com.example.ui.screens.ReferenceDesignTest --tests com.example.data.api.SecureSessionStoreTest --no-daemon
+      - name: Test AdMob gates and reel placement
+        run: gradle testDebugUnitTest --tests com.example.ui.screens.AdMobReelsPolicyTest --tests com.example.ui.screens.ReelSponsorsTest --no-daemon
 
       # Produce an independent unsigned release for manual signing in a trusted
       # environment. Never rename this artifact to "signed" or "installable".
@@ -134,9 +132,14 @@ jobs:
       - name: Upload unsigned APK for trusted offline signing
         uses: actions/upload-artifact@v4
         with:
-          name: Relaxia-11.7.9-NativeTRC20-unsigned
+          name: Relaxia-review-unsigned
           path: app/build/outputs/apk/release/app-release-unsigned.apk
           retention-days: 7
+
+      # Run Android/Robolectric regression tests before requiring the production
+      # signing key, so UI regressions remain detectable in public CI.
+      - name: Test adult access age boundaries
+        run: gradle testDebugUnitTest --tests com.example.ui.auth.AdultWelcomeScreenTest --tests com.example.ui.screens.ReferenceDesignTest --tests com.example.data.api.SecureSessionStoreTest --no-daemon
 
       - name: Prepare Debug Keystore
         env:

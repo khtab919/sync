@@ -24,10 +24,14 @@ android {
       "LAYALI_API_URL must be an HTTPS origin"
     }
     buildConfigField("String", "LAYALI_API_URL", "\"$backendUrl\"")
-    versionCode = 68
-    versionName = "11.7.27"
+    versionCode = 69
+    versionName = "11.7.28"
     val revision = providers.environmentVariable("GITHUB_SHA").orElse("local").get().take(12)
     buildConfigField("String", "BUILD_REVISION", "\"$revision\"")
+
+    val adQa = providers.gradleProperty("RELAXIA_ADMOB_QA").orElse("false").get().toBoolean()
+    buildConfigField("boolean", "RELAXIA_ADMOB_QA", adQa.toString())
+    manifestPlaceholders["adMobAppId"] = "ca-app-pub-4967618709234736~8270296586"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }
@@ -74,7 +78,7 @@ android {
       signingConfig = if (providers.gradleProperty("RELAXIA_UNSIGNED_BUILD").orElse("false").get() == "true") null else signingConfigs.getByName("release")
     }
     debug {
-      buildConfigField("boolean", "RELAXIA_REWARDED_QA", providers.gradleProperty("RELAXIA_REWARDED_QA").orElse("false").get().equals("true", ignoreCase = true).toString())
+      manifestPlaceholders["adMobAppId"] = "ca-app-pub-3940256099942544~3347511713"
       // Do not remove or modify this signingConfig assignment. It is necessary for Android apps in
       // AI Studio.
       signingConfig = if (providers.gradleProperty("RELAXIA_UNSIGNED_BUILD").orElse("false").get() == "true") null else signingConfigs.getByName("debugConfig")
@@ -108,7 +112,8 @@ googleServices { missingGoogleServicesStrategy = MissingGoogleServicesStrategy.W
 // Some unused dependencies are commented out below instead of being removed.
 // This makes it easy to add them back in the future if needed.
 dependencies {
-  debugImplementation("com.google.android.gms:play-services-ads:25.5.0")
+  implementation("com.google.android.gms:play-services-ads:25.5.0")
+  implementation("com.google.android.ump:user-messaging-platform:4.0.0")
   implementation(platform(libs.androidx.compose.bom))
   implementation(platform(libs.firebase.bom))
   implementation("com.google.firebase:firebase-messaging")

@@ -12,6 +12,7 @@ internal data class ReelSponsor(
 
 internal sealed interface ReelFeedSlot {
     data class Organic(val index: Int) : ReelFeedSlot
+    data class AdMob(val after: Int) : ReelFeedSlot
     data class Sponsored(val after: Int, val campaign: ReelSponsor) : ReelFeedSlot
 }
 
@@ -20,13 +21,15 @@ internal fun secureSponsorUrl(raw: String): String? =
         ?.takeIf { it.scheme.equals("https", ignoreCase = true) && it.host != null && it.userInfo == null }
         ?.toASCIIString()
 
-internal fun reelFeedSlots(count: Int, campaigns: List<ReelSponsor>, interval: Int): List<ReelFeedSlot> =
+internal fun reelFeedSlots(count: Int, campaigns: List<ReelSponsor>, interval: Int, nativeAfter: Int? = null): List<ReelFeedSlot> =
     buildList {
         val spacing = interval.coerceAtLeast(4)
         for (index in 0 until count) {
             add(ReelFeedSlot.Organic(index))
             val position = index + 1
-            if (campaigns.isNotEmpty() && position < count && position % spacing == 0) {
+            if (position == nativeAfter && position < count) {
+                add(ReelFeedSlot.AdMob(position))
+            } else if (campaigns.isNotEmpty() && position < count && position % spacing == 0) {
                 add(ReelFeedSlot.Sponsored(position, campaigns[(position / spacing - 1) % campaigns.size]))
             }
         }
