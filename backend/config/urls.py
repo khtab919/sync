@@ -13,3 +13,10 @@ path('api/content/<str:kind>/<int:item_id>/unlock',paid_content.unlock),
 path('api/reels/<int:reel_id>',views.reel_detail),
 path('api/services/<int:service_id>',views.service_detail),
 path('api/reels/<int:reel_id>/like', views.reel_like), path('api/wallet', views.wallet), path('api/withdrawals', wallet_v2.withdrawals), path('api/reports', views.reports)]
+
+from core import email_recovery
+urlpatterns += [
+    path('account/recover/', email_recovery.page),
+    path('api/account/recovery/request', email_recovery.request_code),
+    path('api/account/recovery/confirm', email_recovery.confirm_code),
+]

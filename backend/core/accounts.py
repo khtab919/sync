@@ -2,6 +2,7 @@ from django.contrib.auth import get_user_model
 from django.contrib.auth.tokens import default_token_generator
 from django.contrib.auth.password_validation import validate_password
 from django.core.mail import send_mail
+from django.template.loader import render_to_string
 from django.conf import settings
 from django.db import transaction
 from django.db.models import Q
@@ -20,7 +21,7 @@ def reset_request(request):
     if len(users)==1:
         user=users[0];code=urlsafe_base64_encode(force_bytes(user.pk))+'.'+default_token_generator.make_token(user)
         # User enters the one-time code in the app; no untrusted redirect URL.
-        try:send_mail('استعادة حساب Relaxia','أدخل هذا الرمز في التطبيق لتعيين كلمة مرور جديدة. صالح لمدة 30 دقيقة:\n\n'+code+'\n\nإذا لم تطلب التغيير فتجاهل الرسالة.',settings.DEFAULT_FROM_EMAIL,[user.email],fail_silently=False)
+        try:send_mail('استعادة حساب Relaxia','أدخل هذا الرمز في التطبيق لتعيين كلمة مرور جديدة. صالح لمدة 30 دقيقة:\n\n'+code+'\n\nإذا لم تطلب التغيير فتجاهل الرسالة.',settings.DEFAULT_FROM_EMAIL,[user.email],fail_silently=False,html_message=render_to_string("core/mail/legacy_recovery.html",{"code":code}))
         except Exception:pass # Do not reveal account existence through SMTP failures.
     return JsonResponse({'ok':True,'message':'إذا كان البريد مسجلاً فستصلك رسالة الاستعادة.'})
 

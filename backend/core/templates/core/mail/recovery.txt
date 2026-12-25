@@ -1,0 +1,11 @@
+Relaxia | الأمان والخصوصية
+
+رمز استعادة حسابك / Your password recovery code
+
+{{ code }}
+
+صالح لمدة {{ minutes }} دقائق فقط. استخدمه في صفحة استعادة الحساب.
+Never share this code. It expires in {{ minutes }} minutes.
+
+إن لم تطلب استعادة الحساب، تجاهل الرسالة؛ لن تتغير كلمة مرورك.
+If you didn't request this, ignore this message. Your password will not change.

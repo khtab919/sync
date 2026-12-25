@@ -710,3 +710,14 @@ class ReelPreference(models.Model):
     watch_seconds=models.PositiveIntegerField(default=0)
     class Meta:
         constraints=[models.UniqueConstraint(fields=['user','reel'],name='unique_reel_preference')]
+
+class EmailRecoveryCode(models.Model):
+    """Latest recovery challenge per normalized mailbox; no plaintext code/email."""
+    key = models.CharField(primary_key=True, max_length=64)
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, on_delete=models.CASCADE)
+    digest = models.CharField(max_length=64)
+    nonce = models.CharField(max_length=32)
+    expires_at = models.DateTimeField()
+    issued_at = models.DateTimeField()
+    attempts = models.PositiveSmallIntegerField(default=0)
+    consumed = models.BooleanField(default=False)
