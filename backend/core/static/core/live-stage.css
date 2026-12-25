@@ -1684,3 +1684,15 @@ body.audio-mode #audioStage .audio-seat[data-identity]:focus-visible{
   outline:2px solid #F2D19C;
   outline-offset:3px;
 }
+
+
+/* Shared live telemetry: compact, readable labels; never use colour alone for freshness. */
+#stage header .live-pill { display:inline-flex;align-items:center;gap:4px;flex-wrap:wrap;max-width:100%;font-size:11px;line-height:1.3 }
+#stage header #liveElapsed { font-variant-numeric:tabular-nums;white-space:nowrap;font-size:10px;font-weight:600; }
+#stage header #viewers.telemetry-stale::after { content:"آخر";font-size:10px; }
+#stage header .live-pill.telemetry-stale .pulse-dot { background:#e9b96e;animation:none; }
+#stage #connection:not(.is-ready) { background:#152947;color:#eaf2ff;border-color:#83a7df66; }
+#stage #connection #reconnectAction:not([hidden]) { min-height:44px;padding:8px 12px;border-radius:16px;background:#325fb1;color:#fff; }
+#stage #sheet #sheetBody button:not([hidden]) { min-height:44px; }
+@media(max-width:375px){#stage header .live-pill{gap:3px;font-size:10px}#stage header #liveElapsed{font-size:10px}}
+@media(prefers-reduced-motion:reduce){#stage header .pulse-dot{animation:none!important}}
