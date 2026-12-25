@@ -45,6 +45,9 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.res.painterResource
 import com.example.R
+import com.example.media.RoomAudioShares
+import com.example.media.RoomAudioShareItem
+import com.example.media.RoomAudioSharePrompt
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -524,6 +527,12 @@ internal fun roomAudioDocumentAllowed(scheme:String?,authority:String?,mime:Stri
     // Only the authenticated owner of an audio room can choose a local audio file.
     val roomAudioEnabled=owner&&audioOnly&&bootstrap.optBoolean("room_audio_enabled")
     var roomAudioCallback by remember(roomTicket){mutableStateOf<ValueCallback<Array<Uri>>?>(null)}
+    var shareCandidate by remember(roomTicket){mutableStateOf<RoomAudioShareItem?>(null)}
+    var preparedSharedAudio by remember(roomTicket){mutableStateOf<RoomAudioShareItem?>(null)}
+    var shareSerial by remember(roomTicket){mutableIntStateOf(0)}
+    var validatingShare by remember(roomTicket){mutableStateOf(false)}
+    var lastShareAt by remember(roomTicket){mutableLongStateOf(-10_000L)}
+
     val roomAudioPicker=rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()){uri->
         val callback=roomAudioCallback
         if(callback!=null)endScope.launch {
@@ -561,6 +570,58 @@ internal fun roomAudioDocumentAllowed(scheme:String?,authority:String?,mime:Stri
     var webWidthPx by remember(roomTicket){mutableIntStateOf(0)}
     var webHeightPx by remember(roomTicket){mutableIntStateOf(0)}
     var scriptFailure by remember(roomTicket){mutableStateOf("")}
+    val shareEligible by rememberUpdatedState(roomAudioEnabled&&pageReady&&!minimized&&!exitCompleted&&!endDialog&&!endBusy&&!bridgeChecking&&error.isBlank())
+    fun currentRoomWebView():WebView?=view?.takeIf{
+        shareEligible&&trustedCallOrigin(it.url.orEmpty(),baseUrl)&&
+            Uri.parse(it.url.orEmpty()).path==Uri.parse(bootstrap.optString("url")).path
+    }
+    // The listener exists only for the active authorized host room; no queue
+    // survives process death, room exit, minimization or an eligibility change.
+    DisposableEffect(roomTicket,roomAudioEnabled,pageReady,minimized,exitCompleted,endDialog,endBusy,bridgeChecking,error){
+        val registration=if(shareEligible)RoomAudioShares.register { request ->
+            val now=android.os.SystemClock.elapsedRealtime()
+            if(currentRoomWebView()==null||roomAudioCallback!=null||shareCandidate!=null||
+                preparedSharedAudio!=null||validatingShare||now-lastShareAt<2000)false
+            else{
+                lastShareAt=now;validatingShare=true
+                val serial=++shareSerial
+                endScope.launch {
+                    try{
+                        val item=withContext(Dispatchers.IO){RoomAudioShares.validate(context,request)}
+                        if(serial==shareSerial&&currentRoomWebView()!=null){
+                            if(item!=null)shareCandidate=item
+                            else android.widget.Toast.makeText(context,"اختر ملفًا صوتيًا صالحًا بحجم لا يتجاوز 24 ميغابايت.",android.widget.Toast.LENGTH_LONG).show()
+                        }
+                    }finally{if(serial==shareSerial)validatingShare=false}
+                }
+                true
+            }
+        }else null
+        onDispose{registration?.close();shareSerial++;validatingShare=false;shareCandidate=null;preparedSharedAudio=null}
+    }
+    LaunchedEffect(shareCandidate,preparedSharedAudio){
+        val item=shareCandidate?:preparedSharedAudio?:return@LaunchedEffect
+        delay((item.request.expiresAt-android.os.SystemClock.elapsedRealtime()).coerceAtLeast(0))
+        if(shareCandidate===item)shareCandidate=null
+        if(preparedSharedAudio===item)preparedSharedAudio=null
+    }
+    shareCandidate?.let{item->
+        key(item.request){
+            RoomAudioSharePrompt(fileName=item.displayName,onCancel={shareCandidate=null},onPrepare={
+                shareCandidate=null
+                val w=currentRoomWebView()
+                if(w!=null&&android.os.SystemClock.elapsedRealtime()<item.request.expiresAt){
+                    preparedSharedAudio=item
+                    w.evaluateJavascript("(function(){if(typeof roomMusic!=='undefined' && roomMusic?.allowed() && typeof roomMusicSheet==='function'){roomMusicSheet();return true}return false})()"){ok->
+                        if(ok!="true"&&preparedSharedAudio===item){
+                            preparedSharedAudio=null
+                            android.widget.Toast.makeText(context,"الموسيقى غير متاحة حاليًا في هذه الغرفة.",android.widget.Toast.LENGTH_LONG).show()
+                        }
+                    }
+                }
+            })
+        }
+    }
     fun bootFailureReason(flags:Int):String {
         val hint=if(scriptFailure.isBlank())"" else " · $scriptFailure"
         return when {
@@ -799,7 +860,22 @@ internal fun roomAudioDocumentAllowed(scheme:String?,authority:String?,mime:Stri
                         params?.mode==FileChooserParams.MODE_OPEN,params?.isCaptureEnabled!=false)
                     if(!allowed||roomAudioCallback!=null){callback.onReceiveValue(null);return true}
                     roomAudioCallback=callback
-                    try{roomAudioPicker.launch(arrayOf("audio/*"))}catch(_:Exception){roomAudioCallback=null;callback.onReceiveValue(null)}
+                    val shared=preparedSharedAudio
+                    if(shared!=null){
+                        preparedSharedAudio=null
+                        // The user has now actively clicked the existing audio
+                        // picker after its explicit rights confirmation. Consume
+                        // the one shared URI, without injecting a URI into JS.
+                        endScope.launch {
+                            val valid=withContext(Dispatchers.IO){RoomAudioShares.validate(context,shared.request)}
+                            if(roomAudioCallback===callback){
+                                roomAudioCallback=null
+                                val active=currentRoomWebView()!=null
+                                callback.onReceiveValue(if(active&&valid!=null)arrayOf(valid.request.uri)else null)
+                                if(active&&valid==null)view?.evaluateJavascript("window.relaxiaRoomAudioInvalid?.()",null)
+                            }
+                        }
+                    }else try{roomAudioPicker.launch(arrayOf("audio/*"))}catch(_:Exception){roomAudioCallback=null;callback.onReceiveValue(null)}
                     return true
                 }
 
