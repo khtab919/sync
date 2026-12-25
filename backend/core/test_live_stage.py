@@ -74,7 +74,33 @@ class StageTests(TestCase):
         self.assertContains(page,'aria-label="البث المباشر" hidden')
         self.assertContains(page,'جارٍ تجهيز الصوت…')
         self.assertContains(page,'window.relaxiaStageLoaded')
-        self.assertContains(page,'v=rooms-controls-28')
+        self.assertContains(page,'/static/core/live-stage.css?v=telemetry-1')
+        self.assertContains(page,'/static/core/live-stage.js?v=telemetry-1')
+        self.assertContains(page,'/static/core/royal-room.css?v=telemetry-1')
+        self.assertContains(page,'id="viewerCount">—</span>')
+        self.assertContains(page,'id="liveElapsed" dir="ltr" aria-label="مدة البث">—</time>')
+
+    def test_live_telemetry_uses_provider_participants_and_server_start(self):
+        row=self.create()
+        self.join(row,self.viewer);self.join(row,self.other)
+        endpoint=f'/api/live/{row.pk}/events'
+        first=self.request(endpoint).json()
+        self.assertEqual(first['viewers'],0)  # Host and unconnected admissions are not viewers.
+        self.assertIsNotNone(first['started_at'])
+        self.assertIsNotNone(first['viewers_checked_at'])
+        admission=LiveAdmission.objects.get(broadcast=row,user=self.viewer)
+        self.parts.append({'identity':str(admission.pk),'tracks':[]})
+        live.synchronize(row,True)
+        connected=self.request(endpoint).json()
+        self.assertEqual(connected['viewers'],1)
+        self.assertEqual(connected['started_at'],first['started_at'])
+        self.assertGreaterEqual(connected['viewers_checked_at'],first['viewers_checked_at'])
+        self.parts.pop()
+        live.synchronize(row,True)
+        disconnected=self.request(endpoint).json()
+        self.assertEqual(disconnected['viewers'],0)
+        self.assertEqual(disconnected['started_at'],first['started_at'])
+        self.assertGreaterEqual(disconnected['viewers_checked_at'],connected['viewers_checked_at'])
 
     def test_audio_host_sources_and_guest_consent_permissions(self):
         row=self.stage();row.mode='audio';row.save()
