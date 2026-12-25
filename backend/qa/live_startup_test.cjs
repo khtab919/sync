@@ -44,6 +44,30 @@ print(render_to_string('core/live_room.html',{'config':config,'nonce':'test-only
    assert.equal(await room.evaluate(()=>typeof window.RelaxiaAudience?.open),'function');
    await room.close();
   }
+  // Real shipped dialog: cancel has no end request; only one pending request;
+  // failure retains the live page, success closes through the legitimate flow.
+  for(const mode of ['audio','video']){
+   const p=await browser.newPage({viewport:{width:320,height:640}});
+   let ends=0,releaseEnd=null;
+   await p.route('**/api/live/test-room/control',async route=>{
+    let body={};try{body=route.request().postDataJSON()||{}}catch{}
+    if(body.action!=='end')return route.fulfill({status:503,contentType:'application/json',body:'{"error":"live_server_unavailable"}'});
+    ends++;await new Promise(resolve=>{releaseEnd=resolve});
+    return route.fulfill({status:ends===1?503:200,contentType:'application/json',body:ends===1?'{"error":"network"}':'{"status":"ended"}'});
+   });
+   await p.goto(origin+'/'+mode);await p.waitForFunction(()=>window.relaxiaStageLoaded===true);
+   await p.locator('#exit').click();assert.equal(await p.locator('#liveEndDialog').isVisible(),true);
+   await p.locator('#liveEndCancel').click();assert.equal(ends,0);assert.equal(await p.locator('#liveEndDialog').isVisible(),false);assert.equal(await p.locator('#ended').isVisible(),false);
+   await p.locator('#exit').click();await p.locator('#liveEndConfirm').click();await p.waitForFunction(()=>document.getElementById('liveEndConfirm').disabled);
+   while(!releaseEnd)await new Promise(r=>setTimeout(r,10));
+   assert.equal(ends,1);assert.equal(await p.locator('#liveEndCancel').isDisabled(),true);
+   await p.keyboard.press('Escape');assert.equal(await p.locator('#liveEndDialog').isVisible(),true);
+   await p.evaluate(()=>document.getElementById('liveEndConfirm').click());assert.equal(ends,1);
+   const fail=releaseEnd;releaseEnd=null;fail();await p.waitForFunction(()=>document.getElementById('liveEndStatus').textContent.includes('لم نتلقّ'));
+   assert.equal(await p.locator('#ended').isVisible(),false);assert.equal(await p.locator('#liveEndDialog').isVisible(),true);
+   await p.locator('#liveEndConfirm').click();while(!releaseEnd)await new Promise(r=>setTimeout(r,10));assert.equal(ends,2);releaseEnd();
+   await p.locator('#ended').waitFor({state:'visible'});assert.equal(await p.locator('#liveEndDialog').isVisible(),false);await p.close();
+  }
   // Regression for Android D06: the live DOM and scripts exist, yet
   // a zero-height viewport makes #stage have no visible geometry.
   // Run the *same repair expression* shipped in LiveScreens.kt, not a copy.

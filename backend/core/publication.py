@@ -33,4 +33,7 @@ def comments(request,kind,item_id):
         if blocked(request.actor,"messages"):raise ApiError("feature_restricted",403)
         PublicationComment.objects.create(kind=kind,item_id=item_id,user=request.actor,body=text(request.payload,"body",1,500))
     qs=PublicationComment.objects.filter(kind=kind,item_id=item_id,user__is_active=True).exclude(user_id__in=visible_owners(request.actor)).select_related("user__profile").order_by("-id")[:100]
-    return JsonResponse({"items":[{"name":x.user.profile.display_name or x.user.username,"body":x.body} for x in qs]})
+    from .public_presence import public_presence_bulk, public_face
+    rows=list(qs)
+    identities=public_presence_bulk(x.user for x in rows)
+    return JsonResponse({"items":[{**public_face(identities[x.user_id]), "id":x.pk, "body":x.body} for x in rows]})

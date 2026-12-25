@@ -28,7 +28,7 @@ object NotificationRoutes {
         if(category !in channels.keys)return
         pending.value=listOf("category","target","account_id","event_id").associateWith { intent.getStringExtra(it).orEmpty() }
     }
-    val channels=mapOf("messages" to "الرسائل", "calls" to "المكالمات", "live" to "البث المباشر", "bookings" to "الحجوزات", "wallet" to "المحفظة")
+    val channels=mapOf("follow" to "المتابعون", "messages" to "الرسائل", "calls" to "المكالمات", "live" to "البث المباشر", "bookings" to "الحجوزات", "wallet" to "المحفظة")
     fun setup(context:Context) {
         if(Build.VERSION.SDK_INT>=26){
             val manager=context.getSystemService(NotificationManager::class.java)

@@ -1735,3 +1735,15 @@ body.ime-open:not(.audio-mode) #stage #messages{max-height:min(20dvh,calc(var(--
 #stage #viewerPortraits .viewer-portrait+.viewer-portrait{margin-left:-5px}
 #stage #viewerPortraits img{width:100%;height:100%;object-fit:cover}
 @media(max-width:350px){#stage #viewerPortraits{display:none!important}}
+
+/* Accessible in-room end confirmation, independent of the gift/menu sheets. */
+#liveEndDialog{inset:auto 12px 12px;margin:0 auto;width:min(calc(100% - 24px),420px);max-width:420px;max-height:calc(100dvh - 24px);padding:22px;border-radius:24px;background:var(--panel);color:var(--ink);box-shadow:0 12px 50px #0005;text-align:start;direction:rtl}
+#liveEndDialog h2{margin:0 0 12px;font-size:20px;line-height:1.4}
+#liveEndDialog p{margin:0 0 12px;line-height:1.65;color:var(--ink);font-size:14px}
+#liveEndStatus:empty{display:none}
+.live-end-actions{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:18px}
+.live-end-actions button{min-height:48px;border-radius:14px;font-weight:700;padding:8px;line-height:1.4}
+#liveEndCancel{background:var(--panel);border:1px solid var(--border);color:var(--ink)}
+#liveEndConfirm{background:#B5273D;border:1px solid #B5273D;color:white}
+.live-end-actions button:focus-visible{outline:2px solid var(--brand);outline-offset:3px}
+.live-end-actions button:disabled{opacity:.65;cursor:wait}

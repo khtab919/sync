@@ -9,7 +9,14 @@ plugins {
   alias(libs.plugins.google.services)
 }
 
+// Native transport POC is not compiled or packaged in normal builds.
+val nativeLivePoc = providers.gradleProperty("RELAXIA_NATIVE_LIVE_POC").orElse("false").get() == "true"
+
 android {
+  if (nativeLivePoc) {
+    sourceSets.getByName("debug").kotlin.srcDir("src/nativeLivePoc/java")
+    sourceSets.getByName("testDebug").kotlin.srcDir("src/nativeLivePocTest/java")
+  }
   namespace = "com.example"
   compileSdk { version = release(36) { minorApiLevel = 1 } }
 
@@ -24,8 +31,8 @@ android {
       "LAYALI_API_URL must be an HTTPS origin"
     }
     buildConfigField("String", "LAYALI_API_URL", "\"$backendUrl\"")
-    versionCode = 70
-    versionName = "11.7.29"
+    versionCode = 71
+    versionName = "11.7.30"
     val revision = providers.environmentVariable("GITHUB_SHA").orElse("local").get().take(12)
     buildConfigField("String", "BUILD_REVISION", "\"$revision\"")
 
@@ -108,6 +115,9 @@ googleServices { missingGoogleServicesStrategy = MissingGoogleServicesStrategy.W
 // Some unused dependencies are commented out below instead of being removed.
 // This makes it easy to add them back in the future if needed.
 dependencies {
+  if (nativeLivePoc) {
+    add("debugImplementation", "io.livekit:livekit-android:2.32.0")
+  }
   debugImplementation("com.google.android.gms:play-services-ads:25.5.0")
   implementation(platform(libs.androidx.compose.bom))
   implementation(platform(libs.firebase.bom))

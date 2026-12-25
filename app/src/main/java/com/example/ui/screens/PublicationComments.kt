@@ -5,6 +5,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.example.data.api.LayaliApi
@@ -38,7 +39,15 @@ internal fun PublicationComments(api:LayaliApi,kind:String,id:Int){
     LaunchedEffect(path){load(false)}
     AlertDialog(onDismissRequest={open=false},title={Text("التعليقات")},text={Column{
         LazyColumn(Modifier.fillMaxWidth().heightIn(max=250.dp)){
-            items(rows){row->Text(row.optString("name"),style=MaterialTheme.typography.labelMedium);Text(row.optString("body"))}
+            items(rows){row->
+                Row(Modifier.fillMaxWidth().padding(vertical=6.dp),verticalAlignment=Alignment.Top,horizontalArrangement=Arrangement.spacedBy(10.dp)){
+                    ReferenceAvatar(row.optString("name"),row.optInt("selected_frame"),38,row.optString("avatar_url"))
+                    Column(Modifier.weight(1f)){
+                        Text(row.optString("name"),style=MaterialTheme.typography.labelMedium)
+                        Text(row.optString("body"))
+                    }
+                }
+            }
         }
         if(rows.isEmpty()&&!busy&&error.isBlank())Text("كن أول من يعلّق")
         if(error.isNotBlank())Text(error)

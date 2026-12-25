@@ -70,9 +70,20 @@ def _content_access(user,owner,content):
     return ContentUnlock.objects.filter(buyer=user,post=content,operation__status='settled').exists()
 
 
-def post_json(row,request):
+def content_owner_face(row, identity=None):
+    from .public_presence import public_presence
+    if identity is None:
+        identity = public_presence(row.owner)
+    return {'owner_name':identity['name'], 'owner_frame':identity['selected_frame'],
+        'owner_avatar_url':identity['avatar_url'], 'selected_frame':identity['selected_frame'],
+        'avatar_url':identity['avatar_url'], 'level':identity['level'],
+        'identity_verified':identity['identity_verified']}
+
+
+def post_json(row,request,identity=None):
     unlocked=_content_access(request.actor,row.owner,row)
     return {
+        **content_owner_face(row,identity),
         'owner_only':row.owner_only,'comments_allowed':row.comments_allowed,'type':'photo','id':row.pk,'owner_id':row.owner_id,
         'caption':row.caption,'price_cents':row.price_cents,
         'locked':not unlocked,
@@ -82,9 +93,10 @@ def post_json(row,request):
     }
 
 
-def reel_json(row,request):
+def reel_json(row,request,identity=None):
     unlocked=row.price_cents<=0 or _content_access(request.actor,row.owner,row)
     return {
+        **content_owner_face(row,identity),
         'owner_only':row.owner_only,'comments_allowed':row.comments_allowed,'id':row.pk,'owner_id':row.owner_id,'caption':row.caption,
         'price_cents':row.price_cents,'locked':not unlocked,
         'preview_url':request.build_absolute_uri('/api/media/'+str(row.preview_id)) if row.preview_id else '',
@@ -105,7 +117,9 @@ def paid_posts(request):
         else:
             queryset=queryset.exclude(owner_id__in=visible_owners(request.actor))
         posts=list(queryset.select_related('owner','media','preview').order_by('-created_at')[:100])
-        return JsonResponse({'items':[post_json(p,request) for p in posts]})
+        from .public_presence import public_presence_bulk
+        identities=public_presence_bulk(p.owner for p in posts)
+        return JsonResponse({'items':[post_json(p,request,identities[p.owner_id]) for p in posts]})
     if not Profile.objects.filter(user=request.actor,publishing_allowed=True).exists():
         raise ApiError('publishing_not_allowed',403)
     media_id=uuid.UUID(text(request.payload,'media_id',36,36))
@@ -188,10 +202,10 @@ def creator_content(request,creator_id):
     reels=Reel.objects.filter(owner=owner).filter(Q(active=True,approved=True) | Q(owner=request.actor,owner_only=True)).select_related('owner','media','preview').order_by('-created_at')[:100]
     offers=Service.objects.filter(owner=owner).filter(Q(active=True,approved=True) | Q(owner=request.actor,owner_only=True)).order_by('-created_at')[:100]
     entries=[]
-    for p in photos:entries.append({'kind':'photo',**post_json(p,request)})
-    for r in reels:entries.append({'kind':'reel',**reel_json(r,request),'created_at':r.created_at.isoformat()})
     from .public_presence import public_presence
     identity = public_presence(owner)
+    for p in photos:entries.append({'kind':'photo',**post_json(p,request,identity)})
+    for r in reels:entries.append({'kind':'reel',**reel_json(r,request,identity),'created_at':r.created_at.isoformat()})
     for s in offers:entries.append({'kind':'service',**service_json(s,request.actor,identity),'created_at':s.created_at.isoformat()})
     entries.sort(key=lambda x:x['created_at'],reverse=True)
     return JsonResponse({'items':entries[:150]})

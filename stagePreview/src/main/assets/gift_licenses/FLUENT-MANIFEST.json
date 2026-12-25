@@ -1,0 +1,427 @@
+{
+  "title": "Relaxia — Microsoft Fluent small/mid gift review",
+  "source": "https://github.com/microsoft/fluentui-emoji-animated",
+  "commit": "daa0365c09795789ed2bc6e8b228c97736cb6669",
+  "license": "MIT",
+  "license_url": "https://github.com/microsoft/fluentui-emoji-animated/blob/daa0365c09795789ed2bc6e8b228c97736cb6669/LICENSE",
+  "copyright": "Microsoft Corporation",
+  "state": "Private candidate not approved, deployed, priced, or catalog enabled. NOT cinematic premium 3D.",
+  "assets": [
+    {
+      "slug": "clap",
+      "path": "assets/Clapping hands/Default/animated/clapping_hands_animated_default.png",
+      "label": "تصفيق",
+      "existing_catalog": "gift_clap",
+      "sha256": "5f594062bdc0effbfd9b1fe059f04595d243609efa3a7a6d592fcad80b283d87",
+      "size": 938738,
+      "pointer_blob_sha": "0d36b2672763d739e619502fc81ad65bbc03fb38",
+      "source_url": "https://github.com/microsoft/fluentui-emoji-animated/blob/daa0365c09795789ed2bc6e8b228c97736cb6669/assets/Clapping%20hands/Default/animated/clapping_hands_animated_default.png",
+      "original_frames": 28,
+      "original_duration_ms": 1176,
+      "original_size": [
+        256,
+        256
+      ],
+      "optimized": "clap.webp",
+      "optimized_frames": 28,
+      "optimized_duration_ms": 1176,
+      "optimized_size": [
+        192,
+        192
+      ],
+      "optimized_bytes": 187316,
+      "optimized_sha256": "edda77f0e125f00435a12cdb2631c4fb979ea8840612855038d96cc1479644da",
+      "poster": "clap.webp",
+      "poster_source_frame": 14,
+      "poster_size": [
+        160,
+        160
+      ],
+      "poster_bytes": 15144,
+      "poster_sha256": "122e4bebd2fbe75157fc653800f1344e4978505e5a21e84b80e95c845e5108b3",
+      "changes": "Downscale only; encode WebP lossy with alpha preserving timing, loop once; separate static poster derived from one source frame; no audio."
+    },
+    {
+      "slug": "coffee",
+      "path": "assets/Hot beverage/animated/hot_beverage_animated.png",
+      "label": "قهوة",
+      "existing_catalog": "gift_coffee",
+      "sha256": "4b0330ea6c52a2d6f2b9b5e923ddc92ed00f72abe02542cfb3118ca0c0508b03",
+      "size": 2510296,
+      "pointer_blob_sha": "037636d0f8da3377a9f7da704236a6ed960df15e",
+      "source_url": "https://github.com/microsoft/fluentui-emoji-animated/blob/daa0365c09795789ed2bc6e8b228c97736cb6669/assets/Hot%20beverage/animated/hot_beverage_animated.png",
+      "original_frames": 72,
+      "original_duration_ms": 3024,
+      "original_size": [
+        256,
+        256
+      ],
+      "optimized": "coffee.webp",
+      "optimized_frames": 72,
+      "optimized_duration_ms": 3024,
+      "optimized_size": [
+        192,
+        192
+      ],
+      "optimized_bytes": 438560,
+      "optimized_sha256": "3532211d20216c703c391c2264ba0e4f55c9863af4b782fe70decd3c8249bcfa",
+      "poster": "coffee.webp",
+      "poster_source_frame": 26,
+      "poster_size": [
+        160,
+        160
+      ],
+      "poster_bytes": 15164,
+      "poster_sha256": "9c4c0abf52cff4ab71dfffee9d6d07c85a0640fc3b0a2c12aec47c772bc8d31e",
+      "changes": "Downscale only; encode WebP lossy with alpha preserving timing, loop once; separate static poster derived from one source frame; no audio."
+    },
+    {
+      "slug": "heart",
+      "path": "assets/Red heart/animated/red_heart_animated.png",
+      "label": "قلب",
+      "existing_catalog": "gift_heart",
+      "sha256": "8a6040dba37b855ffbbaad939acac717f8e377b684b3e9796a0520f010b01cf8",
+      "size": 1848815,
+      "pointer_blob_sha": "596465121ac370a79940c4d2c78f55b7cf9c63ea",
+      "source_url": "https://github.com/microsoft/fluentui-emoji-animated/blob/daa0365c09795789ed2bc6e8b228c97736cb6669/assets/Red%20heart/animated/red_heart_animated.png",
+      "original_frames": 73,
+      "original_duration_ms": 3066,
+      "original_size": [
+        256,
+        256
+      ],
+      "optimized": "heart.webp",
+      "optimized_frames": 73,
+      "optimized_duration_ms": 3066,
+      "optimized_size": [
+        192,
+        192
+      ],
+      "optimized_bytes": 373046,
+      "optimized_sha256": "b39bd6b09a0c8b9aae8e21235c9a0dc12f33895ab7aab13a2cbdbbf37381135b",
+      "poster": "heart.webp",
+      "poster_source_frame": 23,
+      "poster_size": [
+        160,
+        160
+      ],
+      "poster_bytes": 12646,
+      "poster_sha256": "60b140242c50218ba1f5a6ed5a43dd3fdc8d33091bd8f37a6d180b6a555b566e",
+      "changes": "Downscale only; encode WebP lossy with alpha preserving timing, loop once; separate static poster derived from one source frame; no audio."
+    },
+    {
+      "slug": "teddy",
+      "path": "assets/Teddy bear/animated/teddy_bear_animated.png",
+      "label": "دبدوب",
+      "existing_catalog": "gift_teddy",
+      "sha256": "2d10184a840d493aa25f1b71d291368beadf144d53162dec2c3482f75e530a5c",
+      "size": 2813189,
+      "pointer_blob_sha": "73098f50c22a7e2362a7cf2fe3481e82e1b77151",
+      "source_url": "https://github.com/microsoft/fluentui-emoji-animated/blob/daa0365c09795789ed2bc6e8b228c97736cb6669/assets/Teddy%20bear/animated/teddy_bear_animated.png",
+      "original_frames": 69,
+      "original_duration_ms": 2898,
+      "original_size": [
+        256,
+        256
+      ],
+      "optimized": "teddy.webp",
+      "optimized_frames": 69,
+      "optimized_duration_ms": 2898,
+      "optimized_size": [
+        192,
+        192
+      ],
+      "optimized_bytes": 496394,
+      "optimized_sha256": "6098bc194c04ede3eb8ded153bd3ff271a12142ef85ab61b9937f53de0f85d4c",
+      "poster": "teddy.webp",
+      "poster_source_frame": 28,
+      "poster_size": [
+        160,
+        160
+      ],
+      "poster_bytes": 17818,
+      "poster_sha256": "5a873fd86dc3a755483c87cef5ded11d39eb07519bad8f96d8e5faa479da1312",
+      "changes": "Downscale only; encode WebP lossy with alpha preserving timing, loop once; separate static poster derived from one source frame; no audio."
+    },
+    {
+      "slug": "butterfly",
+      "path": "assets/Butterfly/animated/butterfly_animated.png",
+      "label": "فراشة",
+      "existing_catalog": "gift_butterfly",
+      "sha256": "e0b7fa46a7dfa80540161c4329f6d5415aaf5c2d05b4c52bd3ab7e9a06ea7cdc",
+      "size": 3377706,
+      "pointer_blob_sha": "92c067429f35f34e33a7ca851f5633cc54feb201",
+      "source_url": "https://github.com/microsoft/fluentui-emoji-animated/blob/daa0365c09795789ed2bc6e8b228c97736cb6669/assets/Butterfly/animated/butterfly_animated.png",
+      "original_frames": 72,
+      "original_duration_ms": 3024,
+      "original_size": [
+        256,
+        256
+      ],
+      "optimized": "butterfly.webp",
+      "optimized_frames": 72,
+      "optimized_duration_ms": 3024,
+      "optimized_size": [
+        192,
+        192
+      ],
+      "optimized_bytes": 662448,
+      "optimized_sha256": "72419c071cde0bc756ba2aa2462f7a2247cc1b8144a1989dfc72b00cf274da2a",
+      "poster": "butterfly.webp",
+      "poster_source_frame": 42,
+      "poster_size": [
+        160,
+        160
+      ],
+      "poster_bytes": 22418,
+      "poster_sha256": "2f41e7ba7858643a938036635abc3f17ffd77aa63c40b093b22c6c0befa7c363",
+      "changes": "Downscale only; encode WebP lossy with alpha preserving timing, loop once; separate static poster derived from one source frame; no audio."
+    },
+    {
+      "slug": "cake",
+      "path": "assets/Birthday cake/animated/birthday_cake_animated.png",
+      "label": "كيكة",
+      "existing_catalog": "gift_cake",
+      "sha256": "cdc2e591871b9593731a1e5178125e1076856775e3c755d4fd6166ac4e1aa4d8",
+      "size": 2774710,
+      "pointer_blob_sha": "d508eac1d09503e8b0825665c99bf1b13266b302",
+      "source_url": "https://github.com/microsoft/fluentui-emoji-animated/blob/daa0365c09795789ed2bc6e8b228c97736cb6669/assets/Birthday%20cake/animated/birthday_cake_animated.png",
+      "original_frames": 72,
+      "original_duration_ms": 3024,
+      "original_size": [
+        256,
+        256
+      ],
+      "optimized": "cake.webp",
+      "optimized_frames": 72,
+      "optimized_duration_ms": 3024,
+      "optimized_size": [
+        192,
+        192
+      ],
+      "optimized_bytes": 460606,
+      "optimized_sha256": "387f23efa403a6db4b9623c42651e33dc41d898b5a30398a9f0db9e5bf59ceba",
+      "poster": "cake.webp",
+      "poster_source_frame": 28,
+      "poster_size": [
+        160,
+        160
+      ],
+      "poster_bytes": 18002,
+      "poster_sha256": "04347da668ad3e2b943428723f0c76640a4a7b7e82dfbc031599323c53d82203",
+      "changes": "Downscale only; encode WebP lossy with alpha preserving timing, loop once; separate static poster derived from one source frame; no audio."
+    },
+    {
+      "slug": "star",
+      "path": "assets/Glowing star/animated/glowing_star_animated.png",
+      "label": "نجمة",
+      "existing_catalog": "gift_star",
+      "sha256": "67130ec8c9f3cd3a7b4152a4ed39350b3c966f68f2b0d44638c5d5795363ad3f",
+      "size": 1797652,
+      "pointer_blob_sha": "077a83e5f9b0740be9bc7c05442ec074265ab642",
+      "source_url": "https://github.com/microsoft/fluentui-emoji-animated/blob/daa0365c09795789ed2bc6e8b228c97736cb6669/assets/Glowing%20star/animated/glowing_star_animated.png",
+      "original_frames": 72,
+      "original_duration_ms": 3024,
+      "original_size": [
+        256,
+        256
+      ],
+      "optimized": "star.webp",
+      "optimized_frames": 72,
+      "optimized_duration_ms": 3024,
+      "optimized_size": [
+        192,
+        192
+      ],
+      "optimized_bytes": 578292,
+      "optimized_sha256": "fc3a37b240448acc3f7b56db152ee01f307192b8720a034fb000b5088477958f",
+      "poster": "star.webp",
+      "poster_source_frame": 18,
+      "poster_size": [
+        160,
+        160
+      ],
+      "poster_bytes": 13178,
+      "poster_sha256": "179341138f91e0a7aa6fddecdb3f72414a90100ac5eab9d7efddffd3b1317a1f",
+      "changes": "Downscale only; encode WebP lossy with alpha preserving timing, loop once; separate static poster derived from one source frame; no audio."
+    },
+    {
+      "slug": "heart-ribbon",
+      "path": "assets/Heart with ribbon/animated/heart_with_ribbon_animated.png",
+      "label": "قلب هدية",
+      "existing_catalog": null,
+      "sha256": "e57a3984c0fc0fdf66b2ac60dd5c324ff9a32bc3e09b1596d30ffb826c259cb4",
+      "size": 1803500,
+      "pointer_blob_sha": "a5fed0950c680460edba60a43f1ed9f03119476b",
+      "source_url": "https://github.com/microsoft/fluentui-emoji-animated/blob/daa0365c09795789ed2bc6e8b228c97736cb6669/assets/Heart%20with%20ribbon/animated/heart_with_ribbon_animated.png",
+      "original_frames": 57,
+      "original_duration_ms": 2394,
+      "original_size": [
+        256,
+        256
+      ],
+      "optimized": "heart-ribbon.webp",
+      "optimized_frames": 57,
+      "optimized_duration_ms": 2394,
+      "optimized_size": [
+        192,
+        192
+      ],
+      "optimized_bytes": 353886,
+      "optimized_sha256": "cb41c14de4769ba28840a848880736526a8ea4d9ff2c2097a1e4d0f1df297f05",
+      "poster": "heart-ribbon.webp",
+      "poster_source_frame": 22,
+      "poster_size": [
+        160,
+        160
+      ],
+      "poster_bytes": 15524,
+      "poster_sha256": "5c878abb24cc113aaf192aa3f1e98dd3a9b63cac2ae6ab8a2252e0a20688f505",
+      "changes": "Downscale only; encode WebP lossy with alpha preserving timing, loop once; separate static poster derived from one source frame; no audio."
+    },
+    {
+      "slug": "party",
+      "path": "assets/Party popper/animated/party_popper_animated.png",
+      "label": "احتفال",
+      "existing_catalog": null,
+      "sha256": "cae04ae58b7e5aeb0b22d37095f91342f10b807b661e8b5c1ef4c919f2829e12",
+      "size": 1635548,
+      "pointer_blob_sha": "b11a62de548adf1ef8c389c1f5ff833337ad1a28",
+      "source_url": "https://github.com/microsoft/fluentui-emoji-animated/blob/daa0365c09795789ed2bc6e8b228c97736cb6669/assets/Party%20popper/animated/party_popper_animated.png",
+      "original_frames": 61,
+      "original_duration_ms": 2562,
+      "original_size": [
+        256,
+        256
+      ],
+      "optimized": "party.webp",
+      "optimized_frames": 61,
+      "optimized_duration_ms": 2562,
+      "optimized_size": [
+        192,
+        192
+      ],
+      "optimized_bytes": 469632,
+      "optimized_sha256": "961bc9e420d9c1f24e1a5aeb91f7cbc0a50729095b5ed251ff1cf64606ea405e",
+      "poster": "party.webp",
+      "poster_source_frame": 4,
+      "poster_size": [
+        160,
+        160
+      ],
+      "poster_bytes": 19786,
+      "poster_sha256": "82f5f8c86956be34890fa8065f79f105328cbe590287bedfe680ae1b8c7a1c60",
+      "changes": "Downscale only; encode WebP lossy with alpha preserving timing, loop once; separate static poster derived from one source frame; no audio."
+    },
+    {
+      "slug": "rocket",
+      "path": "assets/Rocket/animated/rocket_animated.png",
+      "label": "صاروخ",
+      "existing_catalog": null,
+      "sha256": "f0743beadaabfe437e5510719a5b27b4aceee72a2e1fb3c4a4275bcae512458e",
+      "size": 2455424,
+      "pointer_blob_sha": "8fc8e84177635743c6ab2cce99164c8ae48e6e06",
+      "source_url": "https://github.com/microsoft/fluentui-emoji-animated/blob/daa0365c09795789ed2bc6e8b228c97736cb6669/assets/Rocket/animated/rocket_animated.png",
+      "original_frames": 73,
+      "original_duration_ms": 3066,
+      "original_size": [
+        256,
+        256
+      ],
+      "optimized": "rocket.webp",
+      "optimized_frames": 73,
+      "optimized_duration_ms": 3066,
+      "optimized_size": [
+        192,
+        192
+      ],
+      "optimized_bytes": 489438,
+      "optimized_sha256": "7522c4579c170b401ac04500bc3e9ccb2707a3563850660535eadefc8cfc5f5d",
+      "poster": "rocket.webp",
+      "poster_source_frame": 30,
+      "poster_size": [
+        160,
+        160
+      ],
+      "poster_bytes": 15856,
+      "poster_sha256": "494f8c462cde5764ef0e167be20068271e1e6882b00b85f7ff24a36e37bdd4a7",
+      "changes": "Downscale only; encode WebP lossy with alpha preserving timing, loop once; separate static poster derived from one source frame; no audio."
+    },
+    {
+      "slug": "sparkling-heart",
+      "path": "assets/Sparkling heart/animated/sparkling_heart_animated.png",
+      "label": "قلب لامع",
+      "existing_catalog": null,
+      "sha256": "efcebf90bf5e2e0787e1fa79ea744f65349f2cce49b0dce580f0cce824254d9d",
+      "size": 1129945,
+      "pointer_blob_sha": "98f742d587570bf783b16de48a2a7464d4a023ee",
+      "source_url": "https://github.com/microsoft/fluentui-emoji-animated/blob/daa0365c09795789ed2bc6e8b228c97736cb6669/assets/Sparkling%20heart/animated/sparkling_heart_animated.png",
+      "original_frames": 40,
+      "original_duration_ms": 1680,
+      "original_size": [
+        256,
+        256
+      ],
+      "optimized": "sparkling-heart.webp",
+      "optimized_frames": 40,
+      "optimized_duration_ms": 1680,
+      "optimized_size": [
+        192,
+        192
+      ],
+      "optimized_bytes": 222110,
+      "optimized_sha256": "19f6f28d4cf235ed6e130989bc9ca38ede8d6b147622558cc9ae55143e8299a1",
+      "poster": "sparkling-heart.webp",
+      "poster_source_frame": 12,
+      "poster_size": [
+        160,
+        160
+      ],
+      "poster_bytes": 12910,
+      "poster_sha256": "e4e47c35cc1187cb4fb29ed5eabc6115c895f10fa374fa4ab48e8e29009a1bdc",
+      "changes": "Downscale only; encode WebP lossy with alpha preserving timing, loop once; separate static poster derived from one source frame; no audio."
+    },
+    {
+      "slug": "shooting-star",
+      "path": "assets/Shooting star/animated/shooting_star_animated.png",
+      "label": "شهاب",
+      "existing_catalog": null,
+      "sha256": "96049314fcc446cd4f3b5576f6a6750ec9c153f860620afd5b5d54d37cb68b0f",
+      "size": 2342483,
+      "pointer_blob_sha": "e614920c6b35f2414e5c07bd59c63f5d6149c183",
+      "source_url": "https://github.com/microsoft/fluentui-emoji-animated/blob/daa0365c09795789ed2bc6e8b228c97736cb6669/assets/Shooting%20star/animated/shooting_star_animated.png",
+      "original_frames": 72,
+      "original_duration_ms": 3024,
+      "original_size": [
+        256,
+        256
+      ],
+      "optimized": "shooting-star.webp",
+      "optimized_frames": 72,
+      "optimized_duration_ms": 3024,
+      "optimized_size": [
+        192,
+        192
+      ],
+      "optimized_bytes": 235268,
+      "optimized_sha256": "88c21c87c3721a4b902434613fd2e2c86a8e9df6fe5f38f07b919b17b989d192",
+      "poster": "shooting-star.webp",
+      "poster_source_frame": 29,
+      "poster_size": [
+        160,
+        160
+      ],
+      "poster_bytes": 12994,
+      "poster_sha256": "46301fdff13895de7e26c3c7906e00fb9d8c0c2d8fb73efbb97c7e56a1055a87",
+      "changes": "Downscale only; encode WebP lossy with alpha preserving timing, loop once; separate static poster derived from one source frame; no audio."
+    }
+  ],
+  "preview": {
+    "file": "Relaxia-Fluent-Small-Gift-Preview.mp4",
+    "bytes": 567106,
+    "sha256": "738b1e1c0f7a2dbe8bc8a979ffed7d86fb4eac52b7a616cf7cada4fb9f43c370",
+    "duration_seconds": 4,
+    "audio": false,
+    "description": "Actual motion composited in gallery. Assets repeat only for preview. No pricing or premium cinematic claim."
+  }
+}

@@ -442,6 +442,7 @@ class LiveBroadcast(models.Model):
     ended_at=models.DateTimeField(null=True,blank=True)
     created_at=models.DateTimeField(auto_now_add=True)
     last_checked_at=models.DateTimeField(null=True,blank=True)
+    watch_media_ready=models.BooleanField(default=False)
     host_missing_at=models.DateTimeField(null=True,blank=True)
     viewers=models.PositiveIntegerField(default=0)
     gifts_enabled=models.BooleanField(default=False)
@@ -653,6 +654,24 @@ class LivePK(models.Model):
     created_at=models.DateTimeField(auto_now_add=True)
     ends_at=models.DateTimeField()
     cancelled_at=models.DateTimeField(null=True)
+
+class LivePKInvitation(models.Model):
+    id=models.UUIDField(primary_key=True,default=uuid.uuid4,editable=False)
+    broadcast=models.ForeignKey(LiveBroadcast,on_delete=models.CASCADE,related_name='pk_invitations')
+    host=models.ForeignKey(settings.AUTH_USER_MODEL,on_delete=models.PROTECT,related_name='pk_invites_sent')
+    target=models.ForeignKey(settings.AUTH_USER_MODEL,on_delete=models.PROTECT,related_name='pk_invites_received')
+    request_key=models.UUIDField()
+    duration=models.PositiveSmallIntegerField()
+    expires_at=models.DateTimeField()
+    status=models.CharField(max_length=12,default='pending',choices=[(s,s) for s in ('pending','accepted','declined','cancelled','expired')])
+    round=models.OneToOneField(LivePK,on_delete=models.PROTECT,null=True,blank=True,related_name='consent_invitation')
+    created_at=models.DateTimeField(auto_now_add=True)
+    updated_at=models.DateTimeField(auto_now=True)
+    class Meta:
+        constraints=[
+            models.UniqueConstraint(fields=['broadcast','host','request_key'],name='unique_pk_invite_request'),
+            models.UniqueConstraint(fields=['broadcast'],condition=models.Q(status='pending'),name='one_pending_pk_invite'),
+        ]
 
 class LiveGiftEvent(models.Model):
     broadcast=models.ForeignKey(LiveBroadcast,on_delete=models.PROTECT)

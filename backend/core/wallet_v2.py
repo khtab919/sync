@@ -344,9 +344,34 @@ def notifications(request):
         from .paging import page_rows
         page, cursor = page_rows(qs, request)
         fields = ("id", "kind", "title", "body", "reference", "created_at", "read_at")
+        from django.contrib.auth import get_user_model
+        from .paging import visible_owners
+        from .public_presence import public_presence_bulk, public_face
+        page=list(page)
+        def follow_actor(row):
+            ref=str(row.reference)
+            return int(ref) if row.kind=="follow" and ref.isascii() and ref.isdigit() and len(ref)<=10 else None
+        ids={value for row in page if (value:=follow_actor(row)) is not None}
+        actors=get_user_model().objects.filter(pk__in=ids,is_active=True).exclude(pk__in=visible_owners(request.actor))
+        identities=public_presence_bulk(actors)
+        from .models import Follow
+        followed=set(Follow.objects.filter(user=request.actor,creator_id__in=identities).values_list('creator_id',flat=True))
+        items=[]
+        for row in page:
+            item={key:getattr(row,key) for key in fields}
+            if row.kind=="follow":
+                uid=follow_actor(row)
+                if uid in identities and uid!=request.actor.pk:
+                    item["actor"]={**public_face(identities[uid]),"following":uid in followed}
+                    item["body"]=identities[uid]["name"]
+                else:
+                    # Preserve a historic notice but never expose a blocked/deleted actor.
+                    item["reference"]=""
+                    item["body"]="لم يعد الحساب متاحًا"
+            items.append(item)
         return JsonResponse({
             "unread": qs.filter(read_at__isnull=True).count(),
-            "items": [{key: getattr(row, key) for key in fields} for row in page],
+            "items": items,
             "next_cursor": cursor,
         })
     ids = request.payload.get("ids")

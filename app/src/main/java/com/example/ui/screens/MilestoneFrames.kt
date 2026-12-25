@@ -69,8 +69,9 @@ internal fun PlainAvatar(name: String, size: Int, imageUrl: String, modifier: Mo
 
 @Composable
 internal fun MilestoneAvatar(name: String, frame: Int, size: Int, imageUrl: String) {
+    if (frame !in 110..200 || frame % 10 != 0) { PlainAvatar(name,size,imageUrl); return }
     val context = LocalContext.current
-    val index = ((frame - 110) / 10).coerceIn(0, 9)
+    val index = (frame - 110) / 10
     val atlas = remember { synchronized(FrameAtlas) {
         FrameAtlas.image ?: BitmapFactory.decodeResource(context.resources, R.drawable.relaxia_frame_atlas).asImageBitmap().also { FrameAtlas.image = it }
     } }
@@ -82,7 +83,7 @@ internal fun MilestoneAvatar(name: String, frame: Int, size: Int, imageUrl: Stri
     }
     val motionAllowed = remember(context, visible) { Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) > 0f }
     var shimmer = .4f
-    if (index >= 4 && visible && motionAllowed && size >= 48) {
+    if (index >= 4 && visible && motionAllowed && size >= 72) {
         val transition = rememberInfiniteTransition(label = "frame-light")
         val value by transition.animateFloat(.15f, .9f, infiniteRepeatable(tween(2400 - index * 100, easing = LinearEasing), RepeatMode.Reverse), label = "gem-light")
         shimmer = value
@@ -90,9 +91,9 @@ internal fun MilestoneAvatar(name: String, frame: Int, size: Int, imageUrl: Stri
     val opening = frameOpenings[index]
     // Normalize the opening, not the ornament bounds: every face has the same
     // center and diameter. A small overlap sits beneath the inner metal rim.
-    val frameScale = .23f / opening.radius
+    val frameScale = .258f / opening.radius
     Box(Modifier.size(size.dp), contentAlignment = Alignment.Center) {
-        PlainAvatar(name, (size * .49f).toInt(), imageUrl,
+        PlainAvatar(name, (size * .55f).toInt(), imageUrl,
             Modifier.offset(y = (size * .03f).dp))
         Canvas(Modifier.fillMaxSize()) {
             val x = atlas.width * (index % 5) / 5
@@ -109,7 +110,7 @@ internal fun MilestoneAvatar(name: String, frame: Int, size: Int, imageUrl: Stri
                 drawImage(atlas, srcOffset = IntOffset(x, y), srcSize = IntSize(right - x, bottom - y),
                     dstOffset = IntOffset(left.toInt(), top.toInt()), dstSize = IntSize(extent, extent))
             }
-            if (index >= 4 && visible && motionAllowed && size >= 48) {
+            if (index >= 4 && visible && motionAllowed && size >= 72) {
                 val w = this.size.width
                 for (point in listOf(Offset(.5f,.13f), Offset(.17f,.6f), Offset(.83f,.62f)).take(if(index >= 7)3 else 1)) {
                     val p = Offset(left + point.x*w*frameScale, top + point.y*w*frameScale)

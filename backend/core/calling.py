@@ -43,8 +43,17 @@ def get_call(user, call_id, locked=False):
     return row
 
 
-def call_json(row):
-    return {'id': row.pk, 'caller_id': row.caller_id, 'callee_id': row.callee_id, 'caller_name':getattr(getattr(row.caller,'profile',None),'display_name','') or row.caller.username, 'callee_name':getattr(getattr(row.callee,'profile',None),'display_name','') or row.callee.username, 'mode': row.mode, 'status': row.status, 'ringing_at':row.ringing_at, 'caller_avatar':getattr(getattr(row.caller,'profile',None),'avatar_url',''), 'callee_avatar':getattr(getattr(row.callee,'profile',None),'avatar_url','')}
+def call_json(row,actor=None):
+    from .public_presence import public_presence_bulk
+    identities=public_presence_bulk([row.caller,row.callee])
+    caller,callee=identities[row.caller_id],identities[row.callee_id]
+    return {'id':row.pk,'caller_id':row.caller_id,'callee_id':row.callee_id,
+            'caller_name':caller['name'],'callee_name':callee['name'],
+            'caller_avatar':caller['avatar_url'],'callee_avatar':callee['avatar_url'],
+            'caller_frame':caller['selected_frame'],'callee_frame':callee['selected_frame'],
+            'caller_verified':caller['identity_verified'],'callee_verified':callee['identity_verified'],
+            'mode':row.mode,'status':row.status,'ringing_at':row.ringing_at,
+            'accepted_at':row.accepted_at,'ended_at':row.ended_at,'own_caller':bool(actor and actor.pk==row.caller_id)}
 
 
 @endpoint(['GET', 'POST'])
@@ -54,7 +63,7 @@ def calls(request):
         incoming = InternalCall.objects.filter(callee=request.actor, status='ringing', caller__is_active=True).select_related('caller', 'callee').first()
         if incoming and incoming.ringing_at is None:
             incoming.ringing_at=timezone.now(); incoming.save(update_fields=['ringing_at'])
-        return JsonResponse({'available': available(), 'incoming': call_json(incoming) if incoming else None})
+        return JsonResponse({'available': available(), 'incoming': call_json(incoming,request.actor) if incoming else None})
     if not available():
         raise ApiError('calls_setup_required', 503)
     mode = request.payload.get('mode', 'audio')
@@ -79,13 +88,13 @@ def calls(request):
         existing = InternalCall.objects.filter(status__in=LIVE).filter(Q(caller_id__in=people) | Q(callee_id__in=people)).first()
         if existing:
             if existing.caller_id == request.actor.pk and existing.callee_id == peer.pk and existing.mode == mode:
-                return JsonResponse(call_json(existing))
+                return JsonResponse(call_json(existing,request.actor))
             raise ApiError('call_busy', 409)
         if InternalCall.objects.filter(caller=request.actor, created_at__gt=timezone.now()-timedelta(minutes=1)).count() >= 5:
             raise ApiError('too_many_calls', 429)
         row = InternalCall.objects.create(caller=request.actor, callee=peer, mode=mode,booking=booking)
         Message.objects.create(sender=request.actor, recipient=peer, call=row, body='مكالمة فيديو' if mode == 'video' else 'مكالمة صوتية')
-    return JsonResponse(call_json(row), status=201)
+    return JsonResponse(call_json(row,request.actor), status=201)
 
 
 @endpoint(['GET', 'POST'])
@@ -110,7 +119,7 @@ def call_detail(request, call_id):
                 row.status = 'rejected' if action == 'reject' else 'ended'
                 row.ended_at = timezone.now()
                 row.save(update_fields=['status', 'ended_at'])
-    return JsonResponse(call_json(row))
+    return JsonResponse(call_json(row,request.actor))
 
 
 @endpoint(['POST'])
@@ -155,12 +164,17 @@ def room(request, call_id):
     token = signing.dumps({'call': str(call.pk), 'user': user.pk, 'session': row.session_id}, salt='internal-call')
     nonce = secrets.token_urlsafe(24)
     peer = call.callee if user.pk == call.caller_id else call.caller
-    peer_profile = Profile.objects.filter(user=peer).first()
-    config = {'peerAvatar':peer_profile.avatar_url if peer_profile else '', 'peerName': (peer_profile.display_name if peer_profile else '') or peer.username, 'peerVerified': bool(peer_profile and peer_profile.identity_verified), 'call': str(call.pk), 'caller': user.pk == call.caller_id, 'video': call.mode == 'video', 'token': token, 'iceServers': ice_servers(user, call.pk), 'relayOnly': os.environ.get('LAYALI_TESTING') == '1' and os.environ.get('LAYALI_CALL_TEST_RELAY_ONLY') == '1'}
+    from .public_presence import public_presence
+    identity=public_presence(peer)
+    config = {'peerAvatar':identity['avatar_url'],'peerName':identity['name'],
+              'peerVerified':identity['identity_verified'],'peerFrame':identity['selected_frame'],
+              'status':call.status,'call':str(call.pk),'caller':user.pk==call.caller_id,
+              'video':call.mode=='video','token':token,'iceServers':ice_servers(user,call.pk),
+              'relayOnly':os.environ.get('LAYALI_TESTING')=='1' and os.environ.get('LAYALI_CALL_TEST_RELAY_ONLY')=='1'}
     response = render(request, 'core/call_room.html', {'config': config, 'nonce': nonce,'theme':'light' if request.POST.get('theme')=='light' else 'dark'})
     response['Cache-Control'] = 'no-store'
     response['Referrer-Policy'] = 'no-referrer'
-    response['Content-Security-Policy'] = f"default-src 'none'; script-src 'nonce-{nonce}'; style-src 'unsafe-inline'; media-src 'self' blob:; connect-src 'self'; img-src 'self' data: https:; frame-ancestors 'none'; base-uri 'none'"
+    response['Content-Security-Policy'] = f"default-src 'none'; script-src 'nonce-{nonce}'; style-src 'self' 'unsafe-inline'; media-src 'self' blob:; connect-src 'self'; img-src 'self' data: https:; frame-ancestors 'none'; base-uri 'none'"
     return response
 
 
@@ -214,6 +228,8 @@ def signal(request, call_id):
                         raise ApiError('invalid_signal')
                     if payload.get('sdpMLineIndex') is not None and type(payload['sdpMLineIndex']) is not int:
                         raise ApiError('invalid_signal')
+                    if CallSignal.objects.filter(call=call,sender=session.user,kind='ice',data=payload).exists():
+                        return JsonResponse({'ok':True})
                 if CallSignal.objects.filter(call=call).count() >= 2000:
                     raise ApiError('signal_limit', 429)
                 CallSignal.objects.create(call=call, sender=session.user, kind=kind, data=payload)

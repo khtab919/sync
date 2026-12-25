@@ -62,6 +62,12 @@ def public_presence_bulk(users):
 def public_presence(user):
     return public_presence_bulk([user])[user.pk]
 
+def public_face(identity):
+    """Safe projection of already-authorized canonical identity."""
+    return {key: identity[key] for key in ('user_id', 'name', 'avatar_url',
+        'selected_frame', 'level', 'identity_verified')}
+
+
 def invalidate_public_presence(user_id):
     """Wake connected clients. They re-read their authorized Django view."""
     import base64

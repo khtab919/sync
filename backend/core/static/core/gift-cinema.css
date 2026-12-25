@@ -550,3 +550,13 @@ html[data-theme=light] body.audio-mode #stage header .live-pill{
  }
  #sheet.gift-store-open #sheetBody .gift-card strong {font-size:12px!important}
 }
+
+/* Private review-only licensed small/mid gifts; no 3D CPU shader or duplicate particles. */
+#giftEffect .gift-open-stage .gift-cinema-aurora,#giftEffect .gift-open-stage .gift-cinema-accents{display:none!important}
+#giftEffect .gift-open-art,#giftEffect .gift-open-neutral{width:min(100%,360px);height:clamp(150px,34vh,280px);position:relative;display:grid;place-items:center;pointer-events:none;overflow:hidden}
+#giftEffect.simple .gift-open-art,#giftEffect.simple .gift-open-neutral{height:clamp(120px,26vh,220px)}
+#sheet .gift-preview-art .gift-open-art,#sheet .gift-preview-art .gift-open-neutral{position:relative;width:100%;height:100%;display:grid;place-items:center;overflow:hidden}
+.gift-open-art img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;display:block;pointer-events:none}
+.gift-open-art img[hidden]{display:none!important}
+.gift-open-neutral,.gift-open-text{font-size:14px;line-height:1.4;color:#F4F8FF;text-align:center;padding:8px;overflow-wrap:anywhere}
+#sheet .gift-open-neutral-medallion{font-size:12px;line-height:1.4;text-align:center;color:#ADC1FF;padding:4px;}

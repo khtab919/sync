@@ -3,18 +3,25 @@ package com.example.ui.screens
 import android.Manifest
 import android.content.pm.PackageManager
 import android.media.AudioManager
+import android.media.AudioDeviceInfo
+import android.os.Build
 import android.net.Uri
 import android.webkit.*
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -34,79 +41,90 @@ internal fun trustedCallOrigin(origin: String, baseUrl: String): Boolean = runCa
 }.getOrDefault(false)
 
 @Composable
-internal fun InternalCallScreen(api: LayaliApi, baseUrl: String, callId: String, finish: () -> Unit) {
+internal fun InternalCallScreen(api: LayaliApi, baseUrl: String, callId: String, myId:Int, finish: () -> Unit) {
     val transportTheme=if(MaterialTheme.colorScheme.background.luminance()<.25f)"dark"else"light"
     val context = LocalContext.current
     val lifecycle = LocalLifecycleOwner.current.lifecycle
+    var foreground by remember(lifecycle){mutableStateOf(lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED))}
     var call by remember(callId) { mutableStateOf(JSONObject()) }
     var bootstrap by remember(callId) { mutableStateOf<JSONObject?>(null) }
     var permissionGranted by remember(callId) { mutableStateOf(false) }
     var permissionRequested by remember(callId) { mutableStateOf(false) }
     var error by remember(callId) { mutableStateOf("") }
+    var attempt by remember(callId){mutableIntStateOf(0)}
     var webView by remember { mutableStateOf<WebView?>(null) }
     var speaker by remember { mutableStateOf(false) }
+    val status=call.optString("status")
+    val terminal=status in setOf("rejected","missed","ended")
+    val mediaAllowed=callMayRequestMedia(status,call.optString("mode"))
     val audio = remember { context.getSystemService(android.content.Context.AUDIO_SERVICE) as AudioManager }
     val permissions = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { result ->
         permissionGranted = result[Manifest.permission.RECORD_AUDIO] == true && (call.optString("mode") != "video" || result[Manifest.permission.CAMERA] == true)
         if(!permissionGranted) error = "يلزم السماح بالميكروفون، وبالكاميرا لمكالمة الفيديو."
     }
     BackHandler { finish() }
-    LaunchedEffect(callId) {
-        try { call = api.request("/api/calls/$callId"); speaker = call.optString("mode") == "video" }
-        catch(e: CancellationException) { throw e }
-        catch(e: Exception) { error = "تعذّر فتح المكالمة. تحقق من تحديث الخادم والاتصال." }
-    }
-    LaunchedEffect(call.optString("mode")) {
-        if(!call.has("mode") || permissionRequested) return@LaunchedEffect
-        permissionRequested = true
-        val needed = if(call.optString("mode") == "video") arrayOf(Manifest.permission.RECORD_AUDIO, Manifest.permission.CAMERA) else arrayOf(Manifest.permission.RECORD_AUDIO)
-        if(needed.all { ContextCompat.checkSelfPermission(context, it) == PackageManager.PERMISSION_GRANTED }) permissionGranted = true else permissions.launch(needed)
-    }
-    LaunchedEffect(permissionGranted, callId) {
-        if(!permissionGranted) return@LaunchedEffect
-        try { bootstrap = api.request("/api/calls/$callId/ticket", "POST", JSONObject()) }
-        catch(e: CancellationException) { throw e }
-        catch(e: Exception) { error = "تعذّر تجهيز الاتصال. ربما انتهت المكالمة أو لم يكتمل إعداد خادم الاتصال." }
-    }
-    LaunchedEffect(callId) {
-        while(true) {
-            delay(2000)
-            try {
-                val state = api.request("/api/calls/$callId").optString("status")
-                if(state !in listOf("ringing", "accepted")) { finish(); break }
-            } catch(e: CancellationException) { throw e }
-            catch(e: Exception) { if(api.token == null) { finish(); break } }
+    // Native status polling ends when the one-use WebView media ticket is issued.
+    LaunchedEffect(callId,attempt,bootstrap!=null) {
+        if(bootstrap!=null)return@LaunchedEffect
+        var failures=0
+        while(true){
+            try{
+                call=api.request("/api/calls/$callId")
+                failures=0
+                if(call.optString("status") in setOf("rejected","missed","ended"))break
+            }catch(e:CancellationException){throw e}
+            catch(_:Exception){
+                if(api.token==null||++failures>=2){error="تعذّر التحقق من حالة المكالمة. تحقق من الاتصال.";break}
+            }
+            delay(1800)
         }
     }
-    @Suppress("DEPRECATION")
-    DisposableEffect(audio, speaker) {
-        val oldMode = audio.mode
-        val oldSpeaker = audio.isSpeakerphoneOn
-        audio.mode = AudioManager.MODE_IN_COMMUNICATION
-        audio.isSpeakerphoneOn = speaker
-        onDispose { audio.isSpeakerphoneOn = oldSpeaker; audio.mode = oldMode }
+    LaunchedEffect(mediaAllowed,foreground,attempt) {
+        if(!mediaAllowed||!foreground||permissionRequested||error.isNotBlank())return@LaunchedEffect
+        permissionRequested=true
+        val needed=if(call.optString("mode")=="video")arrayOf(Manifest.permission.RECORD_AUDIO,Manifest.permission.CAMERA)else arrayOf(Manifest.permission.RECORD_AUDIO)
+        if(needed.all{ContextCompat.checkSelfPermission(context,it)==PackageManager.PERMISSION_GRANTED})permissionGranted=true
+        else permissions.launch(needed)
     }
-    DisposableEffect(permissionGranted,bootstrap) {
-        if(permissionGranted && bootstrap!=null)runCatching{com.example.notifications.MediaSessionService.start(context,true)}.onFailure{error="تعذّر تشغيل خدمة الصوت في الخلفية."}
-        onDispose { com.example.notifications.MediaSessionService.stop(context) }
+    LaunchedEffect(mediaAllowed,permissionGranted,foreground,attempt) {
+        if(!mediaAllowed||!permissionGranted||!foreground||bootstrap!=null||error.isNotBlank())return@LaunchedEffect
+        try{bootstrap=api.request("/api/calls/$callId/ticket","POST",JSONObject())}
+        catch(e:CancellationException){throw e}
+        catch(_:Exception){error="تعذّر تجهيز الاتصال. أعد المحاولة أو ارجع إلى المحادثة."}
+    }
+    val mediaActive=permissionGranted&&bootstrap!=null&&error.isBlank()
+    @Suppress("DEPRECATION")
+    DisposableEffect(audio,mediaActive) {
+        val oldMode=audio.mode
+        val oldSpeaker=audio.isSpeakerphoneOn
+        val oldDevice=if(Build.VERSION.SDK_INT>=31)audio.communicationDevice else null
+        if(mediaActive){
+            runCatching{audio.mode=AudioManager.MODE_IN_COMMUNICATION}
+            speaker=callSpeakerActive(audio)
+        }
+        onDispose{if(mediaActive)runCatching{
+            if(Build.VERSION.SDK_INT>=31){audio.clearCommunicationDevice();if(oldDevice!=null)audio.setCommunicationDevice(oldDevice)}
+            else audio.isSpeakerphoneOn=oldSpeaker
+            audio.mode=oldMode
+        }}
+    }
+    DisposableEffect(mediaActive) {
+        if(mediaActive)runCatching{com.example.notifications.MediaSessionService.start(context,true)}.onFailure{error="تعذّر تشغيل خدمة الصوت في الخلفية."}
+        onDispose { if(mediaActive)com.example.notifications.MediaSessionService.stop(context) }
     }
     DisposableEffect(lifecycle, webView) {
         val observer = LifecycleEventObserver { _, event ->
-            if(event==Lifecycle.Event.ON_STOP)webView?.evaluateJavascript("window.setNativeBackground?.(true)",null)
-            if(event==Lifecycle.Event.ON_START)webView?.evaluateJavascript("window.setNativeBackground?.(false)",null)
+            if(event==Lifecycle.Event.ON_STOP){foreground=false;webView?.evaluateJavascript("window.setNativeBackground?.(true)",null)}
+            if(event==Lifecycle.Event.ON_START){foreground=true;webView?.evaluateJavascript("window.setNativeBackground?.(false)",null)}
         }
         lifecycle.addObserver(observer)
         onDispose { lifecycle.removeObserver(observer) }
     }
     DisposableEffect(Unit) { onDispose { webView?.stopLoading(); webView?.loadUrl("about:blank"); webView?.destroy(); webView = null } }
+    LaunchedEffect(error){if(error.isNotBlank()){webView?.stopLoading();webView?.loadUrl("about:blank");webView?.destroy();webView=null}}
     Surface(Modifier.fillMaxSize(),color=MaterialTheme.colorScheme.background,contentColor=MaterialTheme.colorScheme.onBackground) { Column(Modifier.fillMaxSize().safeDrawingPadding()) {
-        if(bootstrap==null || error.isNotBlank()) Row(Modifier.fillMaxWidth().padding(12.dp),verticalAlignment=Alignment.CenterVertically) {
-            Text("اتصال Relaxia",Modifier.weight(1f),color=MaterialTheme.colorScheme.onBackground)
-            TextButton(finish){Text("إنهاء",color=Color(0xFFE7A2A8))}
-        }
-        if(error.isNotBlank()) Text(error, Modifier.padding(20.dp), color = MaterialTheme.colorScheme.error)
         val room = bootstrap
-        if(permissionGranted && room != null && error.isBlank()) {
+        if(mediaActive && room != null) {
             AndroidView(modifier = Modifier.weight(1f).fillMaxWidth(), factory = { viewContext ->
                 WebView(viewContext).apply {
                     webView = this
@@ -114,8 +132,10 @@ internal fun InternalCallScreen(api: LayaliApi, baseUrl: String, callId: String,
                     addJavascriptInterface(object {
                         @JavascriptInterface fun toggleSpeaker() { android.os.Handler(android.os.Looper.getMainLooper()).post {
                             if(trustedCallOrigin(this@apply.url.orEmpty(),baseUrl) && Uri.parse(this@apply.url).path=="/api/calls/$callId/room") {
-                                speaker=!speaker
-                                this@apply.evaluateJavascript("window.updateSpeaker && window.updateSpeaker($speaker)",null)
+                                val desired=!callSpeakerActive(audio)
+                                val ok=changeCallSpeaker(audio,desired)
+                                speaker=callSpeakerActive(audio)
+                                this@apply.evaluateJavascript("window.updateSpeaker?.($speaker,${ok&&speaker==desired})",null)
                             }
                         } }
                         @JavascriptInterface fun endCall() { android.os.Handler(android.os.Looper.getMainLooper()).post {
@@ -130,10 +150,13 @@ internal fun InternalCallScreen(api: LayaliApi, baseUrl: String, callId: String,
                     settings.mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
                     settings.mediaPlaybackRequiresUserGesture = false
                     webViewClient = object : WebViewClient() {
-                        override fun onPageFinished(view:WebView?,url:String?) { if(trustedCallOrigin(url.orEmpty(),baseUrl)) view?.evaluateJavascript("window.updateSpeaker && window.updateSpeaker($speaker)",null) }
+                        override fun onPageFinished(view:WebView?,url:String?) { if(trustedCallOrigin(url.orEmpty(),baseUrl)&&Uri.parse(url.orEmpty()).path=="/api/calls/$callId/room") view?.evaluateJavascript("window.updateSpeaker?.($speaker,true);window.setNativeBackground?.(${!foreground})",null) }
                         override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
                             val uri = request?.url ?: return true
                             return !trustedCallOrigin(uri.toString(), baseUrl) || uri.path != "/api/calls/$callId/room"
+                        }
+                        override fun onRenderProcessGone(view:WebView?,detail:RenderProcessGoneDetail?):Boolean{
+                            webView=null;view?.destroy();error="توقّف محرك المكالمة. ارجع وابدأ مكالمة جديدة.";return true
                         }
                         override fun onReceivedSslError(view: WebView?, handler: SslErrorHandler?, sslError: android.net.http.SslError?) { handler?.cancel(); error = "شهادة أمان الخادم غير صالحة. لم يُفتح الاتصال." }
                         override fun onReceivedError(view: WebView?, request: WebResourceRequest?, failure: WebResourceError?) { if(request?.isForMainFrame == true) error = "تعذّر تحميل شاشة الاتصال. تحقق من الإنترنت." }
@@ -142,7 +165,7 @@ internal fun InternalCallScreen(api: LayaliApi, baseUrl: String, callId: String,
                     webChromeClient = object : WebChromeClient() {
                         override fun onPermissionRequest(request: PermissionRequest?) {
                             if(request == null) return
-                            if(!trustedCallOrigin(request.origin.toString(), baseUrl)) { request.deny(); return }
+                            if(!trustedCallOrigin(request.origin.toString(), baseUrl)||Uri.parse(this@apply.url.orEmpty()).path!="/api/calls/$callId/room") { request.deny(); return }
                             val allowed = request.resources.filter { resource ->
                                 (resource == PermissionRequest.RESOURCE_AUDIO_CAPTURE && ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) ||
                                     (resource == PermissionRequest.RESOURCE_VIDEO_CAPTURE && call.optString("mode") == "video" && ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED)
@@ -156,6 +179,63 @@ internal fun InternalCallScreen(api: LayaliApi, baseUrl: String, callId: String,
                     else error = "رفض فتح عنوان اتصال غير تابع للخادم."
                 }
             })
-        } else if(error.isBlank()) { LuxuryLoadingStatus("جارٍ التحميل"); Text("جارٍ تجهيز الاتصال داخل التطبيق…", Modifier.padding(24.dp)) }
+        } else {
+            val caller=if(call.has("own_caller"))call.optBoolean("own_caller")else call.optInt("caller_id")==myId
+            val peer=if(caller)"callee" else "caller"
+            CallWaitingCard(call.optString(peer+"_name"),call.optString(peer+"_avatar"),call.optInt(peer+"_frame"),
+                call.optString("mode")=="video",status,!call.isNull("ringing_at"),error,
+                error.isNotBlank()&&!terminal&&bootstrap==null&&api.token!=null,
+                {error="";permissionRequested=false;attempt++},finish)
+        }
     } }
+}
+
+internal fun callMayRequestMedia(status:String,mode:String)=status=="accepted"&&mode in setOf("audio","video")
+internal fun callStateLabel(status:String,ringing:Boolean)=when(status){
+    "ringing"->if(ringing)"يرنّ لدى الطرف الآخر" else "جارٍ إرسال الاتصال"
+    "accepted"->"جارٍ تجهيز الاتصال"
+    "rejected"->"تم رفض المكالمة"
+    "missed"->"لم يتم الرد"
+    "ended"->"انتهت المكالمة"
+    else->"جارٍ التحقق من الاتصال"
+}
+@Suppress("DEPRECATION")
+private fun callSpeakerActive(audio:AudioManager):Boolean=runCatching{
+    if(Build.VERSION.SDK_INT>=31)audio.communicationDevice?.type==AudioDeviceInfo.TYPE_BUILTIN_SPEAKER else audio.isSpeakerphoneOn
+}.getOrDefault(false)
+@Suppress("DEPRECATION")
+private fun changeCallSpeaker(audio:AudioManager,enabled:Boolean):Boolean=runCatching{
+    if(Build.VERSION.SDK_INT>=31){
+        if(enabled){
+            val device=audio.availableCommunicationDevices.firstOrNull{it.type==AudioDeviceInfo.TYPE_BUILTIN_SPEAKER}
+            device!=null&&audio.setCommunicationDevice(device)
+        }else{audio.clearCommunicationDevice();true}
+    }else{audio.isSpeakerphoneOn=enabled;audio.isSpeakerphoneOn==enabled}
+}.getOrDefault(false)
+
+@Composable
+internal fun CallWaitingCard(name:String,avatar:String,frame:Int,video:Boolean,status:String,ringing:Boolean,error:String,canRetry:Boolean,onRetry:()->Unit,onEnd:()->Unit){
+    val colors=MaterialTheme.colorScheme
+    val terminal=status in setOf("rejected","missed","ended")
+    Box(Modifier.fillMaxSize().safeDrawingPadding(),contentAlignment=Alignment.Center){
+        Column(Modifier.widthIn(max=440.dp).fillMaxWidth().verticalScroll(rememberScrollState()).padding(24.dp),
+            horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(18.dp)){
+            Text(if(video)"مكالمة فيديو خاصة" else "مكالمة صوتية خاصة",style=MaterialTheme.typography.labelLarge)
+            Surface(Modifier.fillMaxWidth(),shape=RoundedCornerShape(28.dp),color=colors.surface,shadowElevation=3.dp){
+                Column(Modifier.padding(24.dp),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(14.dp)){
+                    if(name.isNotBlank()){
+                        ReferenceAvatar(name,frame,104,avatar)
+                        Text(name,style=MaterialTheme.typography.headlineSmall,fontWeight=FontWeight.Bold,textAlign=TextAlign.Center)
+                    }
+                    Text(callStateLabel(status,ringing),style=MaterialTheme.typography.titleLarge,fontWeight=FontWeight.SemiBold,textAlign=TextAlign.Center)
+                    Text(error.ifBlank{if(status=="ringing")"لا يُشغّل الميكروفون أو الكاميرا حتى قبول المكالمة." else if(terminal)"يمكنك العودة إلى المحادثة." else "ننتظر التحقق من الوسائط."},
+                        color=if(error.isNotBlank())colors.error else colors.onSurfaceVariant,textAlign=TextAlign.Center)
+                    if(canRetry)Button(onRetry,Modifier.fillMaxWidth().heightIn(min=52.dp)){Text("إعادة المحاولة")}
+                    Button(onEnd,Modifier.fillMaxWidth().heightIn(min=52.dp),colors=ButtonDefaults.buttonColors(containerColor=if(terminal)colors.primary else colors.error)){
+                        Text(if(terminal)"العودة إلى المحادثة" else "إنهاء المكالمة")
+                    }
+                }
+            }
+        }
+    }
 }

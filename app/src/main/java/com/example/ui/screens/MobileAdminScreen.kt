@@ -425,6 +425,10 @@ internal fun MobileAdminScreen(api: LayaliApi, adminName: String, liveOnly:Boole
                         if(row.optString("kind") == "topup") {
                             Text("المحوّل: ${cents(row.optLong("amount_cents"))} · نقاط ترويجية: ${row.optLong("bonus_cents")}")
                             Text("${row.optString("method","usdt")} · المطلوب: ${row.optString("payment_amount")} ${row.optString("payment_currency")}")
+                            if(row.optString("funding_source")=="external_portal") {
+                                Text("طلب إيداع عبر الموقع الرسمي — طابق المبلغ والوجهة قبل التأكيد.")
+                                Text("وجهة الاستلام المثبتة: " + row.optString("payment_destination", "غير متاحة"))
+                            }
                             if(row.optBoolean("late_submission"))Text("إيصال أُرسل بعد انتهاء مهلة الطلب — راجع وقت التحويل.")
                             Text(row.optString("transaction_hash"))
                             ReferenceImage(row.optString("receipt_url"), Modifier.fillMaxWidth().height(220.dp))

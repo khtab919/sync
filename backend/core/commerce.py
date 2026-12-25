@@ -193,6 +193,11 @@ def funding_settings():
     return PaymentSettings.objects.get_or_create(pk=1)[0]
 
 
+def manual_usdt_rate():
+    from decimal import Decimal
+    return Decimal(1)
+
+
 def bonus_for(cents):
     return cents * (8 if cents >= 10000 else 6 if cents >= 5000 else 4 if cents >= 2500 else 0) // 100
 
@@ -256,7 +261,7 @@ def quotes(request):
             if not stripe_configured():raise ApiError('stripe_not_configured',409)
         if method=='shamcash' and not(settings.shamcash_enabled and settings.shamcash_account and settings.shamcash_rate>0): raise ApiError('shamcash_not_configured',409)
         if method=='syriatelcash' and not(settings.syriatel_cash_enabled and settings.syriatel_cash_number.strip() and settings.syriatel_cash_syp_per_usd>0): raise ApiError('syriatelcash_not_configured',409)
-        rate=(bank_transfer.transfer_rate() if method=="banktr" else settings.syriatel_cash_syp_per_usd if method=='syriatelcash' else settings.shamcash_rate if method=='shamcash' else Decimal(1))
+        rate=(bank_transfer.transfer_rate() if method=="banktr" else settings.syriatel_cash_syp_per_usd if method=='syriatelcash' else settings.shamcash_rate if method=='shamcash' else manual_usdt_rate() if method=='usdt' else Decimal(1))
         destination=(bank_transfer.IBAN if method=="banktr" else settings.syriatel_cash_number if method=='syriatelcash' else
                      settings.shamcash_account if method=='shamcash' else
                      'NOWPayments hosted checkout' if method=='nowpayments' else
@@ -285,6 +290,7 @@ def topups(request):
         if request.payload.get('quote_id'):
             quote=TopUpQuote.objects.filter(pk=uuid.UUID(text(request.payload,'quote_id',36,36)),user=request.actor).first()
             if not quote:raise ApiError('invalid_quote')
+            if quote.method in ('ext_usdt','ext_banktr'):raise ApiError('portal_submission_required',409)
         cents=quote.amount_cents if quote else amount(request.payload,'amount_cents')
         if cents<100:raise ApiError('minimum_topup_one_usdt')
         method=quote.method if quote else 'usdt'
@@ -403,6 +409,14 @@ def review_requests(request):
                 row.save(update_fields=['status', 'reviewer', 'review_note'])
                 audit(request.actor, row, f'{wanted}: {note}')
     payments = [{'id': str(r.pk), 'kind': 'topup', 'user_id':r.user_id,'public_id':r.user.profile.public_id, 'username': r.user.username, 'amount_cents': r.amount_cents, 'bonus_cents': r.bonus_cents, 'transaction_hash': r.transaction_hash, 'method': r.method, 'payment_amount': str(r.quote.payment_amount) if r.quote_id else str(r.amount_cents / 100), 'payment_currency': r.quote.payment_currency if r.quote_id else 'USDT', 'late_submission': r.late_submission, 'receipt_url': grant_url(request, r.receipt), 'status': r.status, 'review_note': r.review_note} for r in TopUp.objects.select_related('user', 'receipt').order_by(Case(When(status='pending', then=Value(0)), default=Value(1), output_field=IntegerField()), '-created_at')[:100]]
+    # Portal destination snapshots are available only to existing finance-authorized reviewers.
+    from .admin_security import scopes
+    if 'finance.view' in scopes(request.actor):
+        portal_quotes={str(r.pk):r.quote for r in TopUp.objects.filter(pk__in=[p['id'] for p in payments],quote__method__in=('ext_usdt','ext_banktr')).select_related('quote')}
+        for payment in payments:
+            portal_quote=portal_quotes.get(payment['id'])
+            if portal_quote:
+                payment.update({'funding_source':'external_portal','payment_destination':portal_quote.destination})
     sellers = [{'id': str(r.pk), 'kind': 'seller', 'user_id':r.user_id,'public_id':r.user.profile.public_id, 'username': r.user.username, 'description': r.description, 'status': r.status, 'review_note': r.review_note} for r in SellerApplication.objects.select_related('user').order_by(Case(When(status='pending', then=Value(0)), default=Value(1), output_field=IntegerField()), '-id')[:100]]
     from .models import GatewayInvoice
     gateway=[{'id':str(r.quote_id),'kind':'gateway','username':r.quote.user.username,'user_id':r.quote.user_id,'amount_cents':r.quote.amount_cents,'bonus_cents':r.quote.bonus_cents,'status':'approved' if r.credited_at else r.status,'review_note':'تحتاج مراجعة التاجر' if r.review_required else '','provider_id':r.payment_id or r.invoice_id or ''} for r in GatewayInvoice.objects.select_related('quote__user').order_by('-created_at')[:100]]

@@ -40,6 +40,16 @@ def send_one():
             peer=get_user_model().objects.filter(pk=row.target).first()
             if not peer or blocked(row.recipient,peer):
                 row.failed=True;row.save(update_fields=['failed']);return True
+        if row.category=='follow':
+            from django.contrib.auth import get_user_model
+            from .models import Follow
+            from .views import follow_target_allowed
+            try:
+                peer=get_user_model().objects.filter(pk=int(row.target),is_active=True).first()
+            except (ValueError,TypeError):
+                peer=None
+            if not peer or not follow_target_allowed(peer,row.recipient) or not Follow.objects.filter(user=peer,creator=row.recipient).exists():
+                row.failed=True;row.save(update_fields=['failed']);return True
         if row.category=='calls':
             from .models import InternalCall
             if not InternalCall.objects.filter(pk=row.target,callee_id=row.recipient_id,status='ringing').exists():

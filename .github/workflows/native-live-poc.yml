@@ -1,0 +1,31 @@
+name: Native LiveKit transport POC compile only
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  compile-poc:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          java-version: '21'
+          distribution: temurin
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '9.3.1'
+      - run: |
+          export ANDROID_SDK_ROOT="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+          mkdir -p "$ANDROID_SDK_ROOT/licenses"
+          if [ -x "$ANDROID_SDK_ROOT/cmdline-tools/latest/bin/sdkmanager" ]; then
+            yes | "$ANDROID_SDK_ROOT/cmdline-tools/latest/bin/sdkmanager" --licenses || true
+          fi
+          test -f .env || cp .env.example .env
+      - name: Compile opt-in native source and run protocol tests (no signing, no server)
+        run: |
+          gradle :app:compileDebugKotlin :app:testDebugUnitTest --tests com.example.nativepoc.NativeLiveProtocolTest --tests com.example.ui.screens.NativeStageQaContractTest --tests com.example.ui.screens.NativeStagePrototypeTest --tests com.example.ui.screens.NativeStagePreviewActivityTest -PRELAXIA_NATIVE_LIVE_POC=true -PRELAXIA_UNSIGNED_BUILD=true -PLAYALI_API_URL=https://example.invalid --no-daemon
+          find app/build -name 'NativeLiveTransport.class' -print -quit | grep -q NativeLiveTransport
+      - name: Verify dependency selection
+        run: |
+          gradle :app:dependencyInsight --configuration debugRuntimeClasspath --dependency livekit-android -PRELAXIA_NATIVE_LIVE_POC=true --no-daemon

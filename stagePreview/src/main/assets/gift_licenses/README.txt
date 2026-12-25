@@ -1,0 +1,1 @@
+Offline preview only. Art: Microsoft Fluent Emoji Animated (MIT), commit daa0365c09795789ed2bc6e8b228c97736cb6669. Original CC0 nonmusical local SFX. Seven existing IDs, five demo-only IDs. No real price, balance, payment or broadcast.

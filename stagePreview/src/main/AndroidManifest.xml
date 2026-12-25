@@ -1,0 +1,21 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" xmlns:tools="http://schemas.android.com/tools">
+  <!-- Deny capabilities even if a future transitive package requests them. -->
+  <uses-permission android:name="android.permission.INTERNET" tools:node="remove"/>
+  <uses-permission android:name="android.permission.CAMERA" tools:node="remove"/>
+  <uses-permission android:name="android.permission.RECORD_AUDIO" tools:node="remove"/>
+  <uses-permission android:name="android.permission.POST_NOTIFICATIONS" tools:node="remove"/>
+  <uses-permission android:name="com.google.android.gms.permission.AD_ID" tools:node="remove"/>
+  <application android:label="Relaxia Preview 2" android:icon="@drawable/relaxia_logo"
+    android:theme="@android:style/Theme.Material.NoActionBar" android:supportsRtl="true"
+    android:usesCleartextTraffic="false" android:allowBackup="false">
+    <!-- The isolated module has only fixture UI. No intent extras, links, or
+         access to the installed production app's data. -->
+    <activity android:name=".ui.screens.NativeStagePreviewActivity"
+      android:exported="true" android:windowSoftInputMode="adjustResize">
+      <intent-filter>
+        <action android:name="android.intent.action.MAIN"/>
+        <category android:name="android.intent.category.LAUNCHER"/>
+      </intent-filter>
+    </activity>
+  </application>
+</manifest>

@@ -102,6 +102,7 @@ fun ServerAppScreen(baseUrl: String) {
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
     var signedIn by remember { mutableStateOf(false) }
+    var depositOpening by remember { mutableStateOf(false) }
     var restoring by remember { mutableStateOf(true) }
     var remembered by remember { mutableStateOf(false) }
     var resumeRevision by remember { mutableIntStateOf(0) }
@@ -224,7 +225,27 @@ fun ServerAppScreen(baseUrl: String) {
         query = reelOriginQuery; searchCategory = reelOriginSearchCategory
         notice = ""; contentError = ""; directReel = ""; selectedReelId = 0; savedReels = false
     }
-    fun buyCredits() { open("شحن الرصيد") }
+    // Check the authenticated API on each tap. No account identifier or bearer token reaches the browser.
+    fun buyCredits() {
+        if (depositOpening || submitting) return
+        val originalSession = api.token ?: return
+        depositOpening = true
+        scope.launch {
+            try {
+                val ready = api.request("/api/deposit-portal")
+                if (api.token != originalSession || !signedIn) return@launch
+                val target = if (ready.optBoolean("enabled")) externalDepositIntent(ready.optString("url")) else null
+                if (target == null) { open("شحن الرصيد"); return@launch }
+                try { context.startActivity(target) }
+                catch (_: android.content.ActivityNotFoundException) { open("شحن الرصيد"); notice = "لا يوجد متصفح متاح. يمكنك متابعة الشحن داخل التطبيق." }
+                catch (_: SecurityException) { open("شحن الرصيد"); notice = "تعذّر فتح الشحن الخارجي. يمكنك متابعة الشحن داخل التطبيق." }
+            } catch (e: CancellationException) { throw e }
+            catch (_: Exception) {
+                if (api.token == originalSession && signedIn) open("شحن الرصيد")
+                else if (api.token == null) { signedIn = false; remembered = false }
+            } finally { depositOpening = false }
+        }
+    }
     fun back() { page = routeHistory.lastOrNull().orEmpty(); routeHistory = ArrayList(routeHistory.dropLast(1)); query = ""; notice = "" }
     fun perform(action: suspend () -> Unit) {
         if (submitting) return
@@ -360,7 +381,7 @@ fun ServerAppScreen(baseUrl: String) {
             if(route["account_id"]==profile.optInt("id").toString() || route["category"] in listOf("reel","profile","live_link")){
                 when(route["category"]){
                     "reel" -> enterReels(route["target"])
-                    "profile" -> route["target"]?.toIntOrNull()?.let{showCreator(it)}
+                    "profile", "follow" -> route["target"]?.toIntOrNull()?.let{showCreator(it)}
                     "live_link" -> open("البث المباشر")
                     "messages" -> route["target"]?.toIntOrNull()?.let{startChat(it,"")}
                     "calls" -> { incomingCall=runCatching{api.request("/api/calls").optJSONObject("incoming")}.getOrNull() }
@@ -473,14 +494,29 @@ fun ServerAppScreen(baseUrl: String) {
         catch (e: Exception) { walletError = "تعذّر تحديث الرصيد"; if (api.token == null) signedIn = false }
         finally { walletLoading = false }
     }
-    LaunchedEffect(signedIn, profile.optInt("id"), revision) {
-        if (signedIn) runCatching {
-            unreadNotifications = api.request("/api/notifications?limit=1").optInt("unread")
-        }
-        else unreadNotifications = 0
-    }
     var noticeCursor by remember(screen, signedIn, revision) { mutableStateOf("") }
     var requestedNoticeCursor by remember(screen, signedIn, revision) { mutableStateOf("") }
+    LaunchedEffect(signedIn, foreground, profile.optInt("id"), screen, revision) {
+        if (!signedIn) { unreadNotifications=0;return@LaunchedEffect }
+        if (!foreground) return@LaunchedEffect
+        val accountId=profile.optInt("id")
+        while(true){
+            try {
+                val refreshList=screen=="الإشعارات" && !loading && !submitting
+                val result=api.request(if(refreshList)"/api/notifications"else"/api/notifications?limit=1")
+                if(accountId==profile.optInt("id")&&!submitting){
+                    unreadNotifications=result.optInt("unread")
+                    if(refreshList&&!loading){
+                        val previous=rows.filter{it.has("read_at")&&it.has("kind")&&it.has("reference")}
+                        rows=(result.rows()+previous).distinctBy{it.getLong("id")}
+                        if(previous.isEmpty())noticeCursor=result.optString("next_cursor").takeUnless{it=="null"}.orEmpty()
+                    }
+                }
+            }catch(e:CancellationException){throw e}
+            catch(_:Exception){/* Retry without erasing the currently visible notification list. */}
+            delay(15000)
+        }
+    }
     LaunchedEffect(screen, signedIn, revision, requestedNoticeCursor) {
         if (!signedIn || screen != "الإشعارات" || requestedNoticeCursor.isEmpty()) return@LaunchedEffect
         try {
@@ -638,7 +674,7 @@ fun ServerAppScreen(baseUrl: String) {
         while (true) {
             try {
                 val fresh = api.request(if (own) "/api/me" else "/api/creators/$viewedProfileId")
-                if (own) profile = fresh else creator = fresh
+                if (own) profile = fresh else if(!submitting) creator = fresh
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
@@ -816,10 +852,16 @@ fun ServerAppScreen(baseUrl: String) {
             }
         }
         if (activeCall.isNotBlank() && signedIn) {
-            InternalCallScreen(api, baseUrl, activeCall) { finishInternalCall() }
+            InternalCallScreen(api, baseUrl, activeCall, profile.optInt("id")) { finishInternalCall() }
             return@MyApplicationTheme
         }
-        incomingCall?.let { incoming -> AlertDialog(onDismissRequest = {}, title = { Text(if(incoming.optString("mode") == "video") "مكالمة فيديو واردة" else "مكالمة صوتية واردة") }, text = { Text(incoming.optString("caller_name")) }, confirmButton = {
+        incomingCall?.let { incoming -> AlertDialog(onDismissRequest = {}, title = { Text(if(incoming.optString("mode") == "video") "مكالمة فيديو واردة" else "مكالمة صوتية واردة") }, text = {
+            Column(Modifier.fillMaxWidth(),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(12.dp)){
+                ReferenceAvatar(incoming.optString("caller_name"),incoming.optInt("caller_frame"),88,incoming.optString("caller_avatar"))
+                Text(incoming.optString("caller_name"),style=MaterialTheme.typography.titleLarge,fontWeight=FontWeight.Bold)
+                Text("لن تعمل الوسائط قبل قبولك ومنح الإذن.",style=MaterialTheme.typography.bodyMedium)
+            }
+        }, confirmButton = {
             TextButton(onClick = { openInternalCall(incoming.getString("id")) }, enabled = !submitting) { Text("قبول") }
         }, dismissButton = {
             TextButton(onClick = { perform { api.request("/api/calls/${incoming.getString("id")}", "POST", JSONObject().put("action", "reject")); incomingCall = null } }, enabled = !submitting) { Text("رفض") }
@@ -1199,7 +1241,8 @@ fun ServerAppScreen(baseUrl: String) {
                                     creators = creators.map { if (it.optInt("id") == creator.optInt("id")) creator else it }
                                 }
                             }, onBlock = if (own) null else ({ showBlockConfirmation = true }),
-                                onReport = if (own) null else ({ showReportConfirmation = true })) }
+                                onReport = if (own) null else ({ showReportConfirmation = true }),
+                                followEnabled = !submitting && person.optInt("id")>0 && person.has("following")) }
                             if (own) item { Box(Modifier.padding(horizontal = 20.dp, vertical = 8.dp)) { WalletSummary(if(walletAccountId == profile.optInt("id") && wallet.has("available_cents")) wallet.optLong("available_cents") else null, walletLoading, walletError, { buyCredits() }, { open("المحفظة") }, { revision++ }) } }
                             item { Box(Modifier.padding(horizontal = 20.dp)) { ReferenceCard {
                                 ReferenceRow(Icons.Rounded.ChatBubbleOutline, if (own) "سعر التحدث معي" else "سعر المحادثة", if (person.optInt("chat_price_cents") == 0) "محادثة مجانية" else "${usd(person.optLong("chat_price_cents"))} · تتطلب التحقق من الدفع") { if (own) editProfile() else startChat(person.optInt("id"), person.optString("display_name")) }
@@ -1510,12 +1553,36 @@ fun ServerAppScreen(baseUrl: String) {
                             }
                             items(rows) { row -> Box(Modifier.padding(horizontal = 18.dp)) {
                                 ReferenceCard { Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    Text(row.optString("title"), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                                    Text(row.optString("body"))
                                     val target = row.optString("reference")
+                                    val actor = row.optJSONObject("actor")?.takeIf {
+                                        row.optString("kind")=="follow" && it.optInt("user_id")>0 &&
+                                            it.optInt("user_id").toString()==target
+                                    }
+                                    Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,
+                                        horizontalArrangement=Arrangement.spacedBy(10.dp)){
+                                        if(actor!=null)ReferenceAvatar(actor.optString("name"),actor.optInt("selected_frame"),46,actor.optString("avatar_url"))
+                                        Column(Modifier.weight(1f)){
+                                            Text(row.optString("title"),style=MaterialTheme.typography.titleMedium,fontWeight=FontWeight.SemiBold)
+                                            Text(actor?.optString("name")?:row.optString("body"))
+                                        }
+                                    }
                                     when (row.optString("kind")) {
-                                        "follow" -> target.toIntOrNull()?.let { id ->
-                                            TextButton(onClick = { showCreator(id) }) { Text("عرض الملف الشخصي") }
+                                        "follow" -> if(actor!=null){
+                                            val id=actor.optInt("user_id")
+                                            Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
+                                                TextButton(onClick={showCreator(id)},enabled=!submitting,modifier=Modifier.weight(1f)){Text("عرض الملف الشخصي")}
+                                                if(actor.has("following")&&id!=profile.optInt("id"))OutlinedButton(
+                                                    onClick={perform {
+                                                        val updated=api.request("/api/creators/$id/follow","POST",JSONObject().put("enabled",!actor.optBoolean("following")))
+                                                        if(page=="الإشعارات")rows=rows.map{current->
+                                                            if(current.optJSONObject("actor")?.optInt("user_id")==id)
+                                                                JSONObject(current.toString()).put("actor",JSONObject(current.getJSONObject("actor").toString())
+                                                                    .put("following",updated.optBoolean("following"))) else current
+                                                        }
+                                                    }},enabled=!submitting){
+                                                    Text(if(actor.optBoolean("following"))"تتابعه"else"متابعة")
+                                                }
+                                            }
                                         }
                                         "live_invite", "live_gift" -> TextButton(onClick = {
                                             selectedHomeRoomId = target
@@ -1748,7 +1815,8 @@ private fun OfferCard(service: JSONObject, click: () -> Unit) {
 internal fun ProfileHero(
     person: JSONObject, own: Boolean,
     settings: () -> Unit, editOrChat: () -> Unit, frameOrFollow: () -> Unit,
-    onBlock: (() -> Unit)? = null, onReport: (() -> Unit)? = null
+    onBlock: (() -> Unit)? = null, onReport: (() -> Unit)? = null,
+    followEnabled:Boolean = true
 ) {
     val context = LocalContext.current
     val colors = MaterialTheme.colorScheme
@@ -1872,6 +1940,7 @@ internal fun ProfileHero(
             }
             OutlinedButton(
                 onClick = frameOrFollow,
+                enabled = own || followEnabled,
                 modifier = Modifier.weight(1f).heightIn(min = 48.dp),
                 shape = RoundedCornerShape(18.dp)
             ) {
@@ -1879,7 +1948,7 @@ internal fun ProfileHero(
                     null, Modifier.size(18.dp))
                 Spacer(Modifier.width(6.dp))
                 Text(if (own) "إطاراتي" else if (person.optBoolean("following"))
-                    "إلغاء المتابعة" else "متابعة", fontSize = 13.sp, maxLines = 1)
+                    "تتابعه" else "متابعة", fontSize = 13.sp, maxLines = 1)
             }
         }
         if (own && person.has("xp_points")) {
@@ -1955,6 +2024,12 @@ internal fun ReferenceLogin(register: Boolean, busy: Boolean, notice: String, us
 }
 
 private const val RELAXIA_OFFICIAL_HOST = "relaxia.space"
+
+// A closed allowlist, exact path, no query, fragment, port, userinfo or Intent extras.
+internal fun externalDepositIntent(raw: String): Intent? {
+    if (raw !in setOf("https://relaxia.space/deposit/", "https://relaxia-mobile-production.up.railway.app/deposit/")) return null
+    return Intent(Intent.ACTION_VIEW, Uri.parse(raw)).addCategory(Intent.CATEGORY_BROWSABLE)
+}
 
 internal fun officialWebsiteIntent(): Intent =
     Intent(Intent.ACTION_VIEW, Uri.Builder().scheme("https").authority(RELAXIA_OFFICIAL_HOST).build())
@@ -2048,8 +2123,11 @@ private fun ReelItemView(
     var positionMs by remember(url) { mutableLongStateOf(0L) }
     var seekPreview by remember(url, active, retryKey) { mutableStateOf<Float?>(null) }
     var following by remember(row.optInt("owner_id")) { mutableStateOf(row.optBoolean("following")) }
-    var followBusy by remember { mutableStateOf(false) }
-    var followError by remember { mutableStateOf("") }
+    var followBusy by remember(row.optInt("owner_id")) { mutableStateOf(false) }
+    var followError by remember(row.optInt("owner_id")) { mutableStateOf("") }
+    LaunchedEffect(row.optInt("owner_id"),row.optBoolean("following")){
+        if(!followBusy&&row.has("following"))following=row.optBoolean("following")
+    }
     var liked by remember(row.optInt("id")) { mutableStateOf(row.optBoolean("liked")) }
     var likeCount by remember(row.optInt("id")) { mutableIntStateOf(row.optInt("like_count")) }
     var likeBusy by remember(row.optInt("id")) { mutableStateOf(false) }
@@ -2351,7 +2429,7 @@ private fun ReelItemView(
                 }
             }
             // Keep the avatar profile action without showing names over the video.
-            if (viewerId > 0 && row.optInt("owner_id") != viewerId && row.optInt("owner_id") > 0) {
+            if (viewerId > 0 && row.has("following") && row.optInt("owner_id") != viewerId && row.optInt("owner_id") > 0) {
                 OutlinedButton(
                     onClick = {
                         if (!followBusy) {
@@ -2373,7 +2451,7 @@ private fun ReelItemView(
                     },
                     enabled = !followBusy,
                     contentPadding = PaddingValues(horizontal = 15.dp, vertical = 3.dp)
-                ) { Text(if (following) "إلغاء المتابعة" else "متابعة", color = Color.White, fontSize = 12.sp) }
+                ) { Text(if (following) "تتابعه" else "متابعة", color = Color.White, fontSize = 12.sp) }
             }
             if (followError.isNotBlank()) Text(followError, color = Color(0xFFFFC5C5), fontSize = 11.sp)
         }

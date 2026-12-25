@@ -74,11 +74,52 @@ class StageTests(TestCase):
         self.assertContains(page,'aria-label="البث المباشر" hidden')
         self.assertContains(page,'جارٍ تجهيز الصوت…')
         self.assertContains(page,'window.relaxiaStageLoaded')
-        self.assertContains(page,'/static/core/live-stage.css?v=architecture-preview-1')
-        self.assertContains(page,'/static/core/live-stage.js?v=architecture-preview-1')
+        self.assertContains(page,'/static/core/live-stage.css?v=architecture-preview-3-end-confirmation')
+        self.assertContains(page,'/static/core/live-stage.js?v=architecture-preview-4-gift-chat')
         self.assertContains(page,'/static/core/royal-room.css?v=architecture-preview-1')
         self.assertContains(page,'id="viewerCount">—</span>')
         self.assertContains(page,'id="liveElapsed" dir="ltr" aria-label="مدة البث">—</time>')
+
+    def test_host_end_dialog_contract_and_authorized_completion(self):
+        import re
+        row=self.stage()
+        def room_page(user):
+            ticket=self.join(row,user).json()['ticket']
+            page=self.client.post(f'/api/live/{row.pk}/room',{'ticket':ticket})
+            self.assertEqual(page.status_code,200)
+            config=json.loads(re.search(r'<script id="config" type="application/json">(.*?)</script>',page.content.decode(),re.S).group(1))
+            return page,{'HTTP_X_LIVE_CONTROL':config['control']}
+        page,host=room_page(self.owner)
+        self.assertContains(page,'id="liveEndDialog"')
+        self.assertContains(page,'id="liveEndCancel"')
+        self.assertContains(page,'id="liveEndConfirm"')
+        _,viewer=room_page(self.viewer)
+        path=f'/api/live/{row.pk}/control'; payload=json.dumps({'action':'end'})
+        self.mock.reset_mock()
+        self.assertEqual(self.client.post(path,payload,content_type='application/json',**viewer).status_code,403)
+        row.refresh_from_db();self.assertIn(row.status,live.LIVE)
+        self.assertEqual(self.client.post(path,payload,content_type='application/json',**host).json(),{'status':'ended'})
+        row.refresh_from_db();self.assertEqual(row.status,'ended')
+        # A read-only bridge acknowledgement and duplicate network retry cannot
+        # repeat provider deletion or create a monetary operation.
+        self.assertEqual(self.request(f'/api/live/{row.pk}').json()['status'],'ended')
+        self.assertEqual(self.client.post(path,payload,content_type='application/json',**host).json(),{'status':'ended'})
+        self.assertEqual(sum(c.args[0]=='DeleteRoom' for c in self.mock.call_args_list),1)
+        self.assertEqual(FinancialOperation.objects.count(),0)
+
+    def test_live_follow_requires_boolean_visible_member_and_server_state(self):
+        row=self.stage()
+        self.assertEqual(self.event(row,{'action':'follow','following':'true'},self.viewer).status_code,400)
+        self.assertEqual(self.event(row,{'action':'follow_member','user_id':self.other.pk,'following':True},self.viewer).status_code,404)
+        self.assertEqual(self.event(row,{'action':'follow','following':True},self.viewer).json()['following'],True)
+        self.assertEqual(self.event(row,{'action':'follow','following':True},self.viewer).json()['following'],True)
+        self.assertEqual(Follow.objects.filter(user=self.viewer,creator=self.owner).count(),1)
+        self.assertEqual(self.event(row,{'action':'comment','text':'hello'},self.other).status_code,200)
+        result=self.event(row,{'action':'follow_member','user_id':self.other.pk,'following':True},self.viewer)
+        self.assertEqual(result.status_code,200,result.content)
+        self.assertIn(self.other.pk,result.json()['followed_ids'])
+        result=self.event(row,{'action':'follow_member','user_id':self.other.pk,'following':False},self.viewer)
+        self.assertNotIn(self.other.pk,result.json()['followed_ids'])
 
     def test_live_telemetry_uses_provider_participants_and_server_start(self):
         row=self.create()

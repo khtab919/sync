@@ -1,0 +1,91 @@
+name: Relaxia 11.7.30 reconstructed review (unsigned only)
+on:
+  push:
+    branches: [review/relaxia-recreated-11-7-30-20261225]
+  workflow_dispatch:
+permissions:
+  contents: read
+env:
+  LAYALI_API_URL: https://relaxia-mobile-production.up.railway.app
+jobs:
+  unsigned-review:
+    if: github.ref == 'refs/heads/review/relaxia-recreated-11-7-30-20261225'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          java-version: '21'
+          distribution: temurin
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '9.3.1'
+      - name: Prepare Android SDK licenses and standard app inputs
+        run: |
+          export ANDROID_SDK_ROOT="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+          mkdir -p "$ANDROID_SDK_ROOT/licenses"
+          if [ -x "$ANDROID_SDK_ROOT/cmdline-tools/latest/bin/sdkmanager" ]; then
+            yes | "$ANDROID_SDK_ROOT/cmdline-tools/latest/bin/sdkmanager" --licenses || true
+          fi
+          test -f .env || cp .env.example .env
+          # Reuse the already-committed public Android Firebase client configuration
+          # (not a key store, not a server credential), without duplicating it.
+          python3 - <<'PY'
+          import json, pathlib, re, textwrap
+          p=pathlib.Path('app/google-services.json')
+          if not p.exists():
+              source=pathlib.Path('.github/workflows/build-apk.yml').read_text()
+              match=re.search(r"cat << 'EOF' > app/google-services\.json\n(.*?)^          EOF$", source, re.M|re.S)
+              assert match, 'standard public Firebase client metadata missing'
+              data=json.loads(textwrap.dedent(match.group(1)))
+              assert any(client['client_info']['android_client_info']['package_name']=='com.aistudio.layalilounge.x9m4kp' for client in data['client'])
+              p.write_text(json.dumps(data))
+          PY
+      - name: Standard native compile and full existing UI regression selection
+        run: |
+          gradle :app:compileDebugKotlin :app:testDebugUnitTest \
+            --tests com.example.ui.auth.AdultWelcomeScreenTest \
+            --tests com.example.ui.screens.ReferenceDesignTest \
+            --tests com.example.ui.screens.WithdrawalFormTest \
+            --tests com.example.ui.screens.PlatformPresentationTest \
+            --tests com.example.ui.screens.PrivateCallRecoveryTest \
+            --tests com.example.ui.screens.LiveRoomEndDialogTest \
+            --tests com.example.ui.screens.NativeStagePrototypeTest \
+            --tests com.example.ui.screens.NativeStagePreviewActivityTest \
+            --tests com.example.data.api.SecureSessionStoreTest \
+            "-PLAYALI_API_URL=$LAYALI_API_URL" -PRELAXIA_UNSIGNED_BUILD=true -PRELAXIA_NATIVE_LIVE_POC=false --no-daemon --stacktrace
+      - name: Unsigned original-package review APK (not installable)
+        run: |
+          gradle :app:assembleRelease "-PLAYALI_API_URL=$LAYALI_API_URL" -PRELAXIA_UNSIGNED_BUILD=true -PRELAXIA_NATIVE_LIVE_POC=false --no-daemon --stacktrace
+          python3 - <<'PY'
+          import json, pathlib, zipfile
+          meta=json.loads(pathlib.Path('app/build/outputs/apk/release/output-metadata.json').read_text())
+          assert meta['applicationId']=='com.aistudio.layalilounge.x9m4kp'
+          assert len(meta['elements'])==1
+          assert meta['elements'][0]['versionCode']==71
+          assert meta['elements'][0]['versionName']=='11.7.30'
+          apk=pathlib.Path('app/build/outputs/apk/release/app-release-unsigned.apk')
+          assert apk.is_file() and apk.stat().st_size>1000000
+          with zipfile.ZipFile(apk) as archive:
+              assert archive.testzip() is None and 'AndroidManifest.xml' in archive.namelist()
+          PY
+          verifier=$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -1)
+          test -n "$verifier"
+          if "$verifier" verify app/build/outputs/apk/release/app-release-unsigned.apk; then
+            echo 'Unexpected signed APK in unsigned-only review' >&2; exit 1
+          fi
+      - name: Store review-only unsigned artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Relaxia-11.7.30-recreated-UNSIGNED-review
+          path: app/build/outputs/apk/release/app-release-unsigned.apk
+          retention-days: 7
+      - name: Store regression test reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: Relaxia-11.7.30-recreated-test-reports
+          path: app/build/test-results/testDebugUnitTest/*.xml
+          if-no-files-found: ignore

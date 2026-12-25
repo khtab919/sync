@@ -9,6 +9,8 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.ui.platform.LocalUriHandler
 import android.net.Uri
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -28,6 +30,13 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.foundation.background
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.platform.LocalContext
@@ -72,35 +81,142 @@ private fun storePackages(info:JSONObject):List<StorePackage>{
 }
 
 
-@Suppress("UNUSED_PARAMETER") // Retained for compatibility; internal ledger conversion is not a sale price.
+/** Original vector artwork inspired by the merchant's approved golden coin illustration. */
+@Composable
+private fun StoreGoldCoins(modifier:Modifier=Modifier,coins:Int=100){
+    Canvas(modifier){
+        val w=size.width;val h=size.height
+        val unit=minOf(w,h)/100f
+        val gold=Brush.linearGradient(listOf(Color(0xFFFFF1AF),Color(0xFFF9C95F),Color(0xFFE79A24),Color(0xFFBA7514)))
+        val rim=Brush.linearGradient(listOf(Color(0xFFFFF9D9),Color(0xFFFFD36F),Color(0xFFE49B27),Color(0xFF9C5911)))
+        fun stack(x:Float,y:Float,diameter:Float,levels:Int){
+            val rx=diameter*unit;val ry=diameter*.37f*unit
+            for(i in 0 until levels){
+                val top=Offset(x*unit-rx/2f,(y-i*diameter*.12f)*unit)
+                drawOval(Color(0xFFB57A28),topLeft=top+Offset(0f,2f*unit),size=Size(rx,ry+3f*unit))
+                drawOval(Brush.linearGradient(listOf(Color(0xFFFFEBA2),Color(0xFFF8C35A),Color(0xFFE69D32)), start=top,end=top+Offset(rx,ry)),topLeft=top,size=Size(rx,ry))
+                drawOval(Color(0xFFFEEBA1),topLeft=top+Offset(2f*unit,1.2f*unit),size=Size(rx-4f*unit,ry-2.4f*unit),style=Stroke(1.4f*unit))
+                drawOval(Color(0xFFB77A22),topLeft=top+Offset(5f*unit,3f*unit),size=Size(rx-10f*unit,ry-6f*unit),style=Stroke(.8f*unit))
+                // Slim edge highlight makes each coin distinct even in the tall stacks.
+                drawArc(Color(0xFFFFD982),0f,180f,false,topLeft=top+Offset(0f,1.5f*unit),size=Size(rx,ry+1.1f*unit),style=Stroke(1f*unit))
+            }
+        }
+        fun face(x:Float,y:Float,diameter:Float){
+            val center=Offset(x*unit,y*unit);val radius=diameter*unit/2f
+            drawCircle(Color(0x220D1525),radius+2f*unit,center+Offset(1f*unit,4f*unit))
+            drawCircle(Color(0xFFAF721E),radius,center+Offset(1.5f*unit,2.6f*unit))
+            drawCircle(rim,radius,center)
+            drawCircle(Color(0xFFFFECA5),radius*.88f,center,style=Stroke(2f*unit))
+            drawCircle(gold,radius*.77f,center)
+            drawCircle(Color(0xFFD5952A),radius*.69f,center,style=Stroke(.8f*unit))
+            val p=Path().apply{
+                moveTo(center.x,center.y-radius*.59f)
+                quadraticBezierTo(center.x-radius*.12f,center.y-radius*.16f,center.x-radius*.59f,center.y)
+                quadraticBezierTo(center.x-radius*.12f,center.y+radius*.16f,center.x,center.y+radius*.59f)
+                quadraticBezierTo(center.x+radius*.12f,center.y+radius*.16f,center.x+radius*.59f,center.y)
+                quadraticBezierTo(center.x+radius*.12f,center.y-radius*.16f,center.x,center.y-radius*.59f);close()
+            }
+            drawPath(p,Color(0xFFAC6F17),style=Stroke(1.2f*unit))
+            drawPath(p,Brush.linearGradient(listOf(Color(0xFFFFFAE0),Color(0xFFFFCA55))))
+            // Tiny specular highlight on the minted rim.
+            drawCircle(Color(0xFFFFF7CB),1.7f*unit,center+Offset(radius*.54f,-radius*.72f))
+        }
+        when {
+            coins<200 -> face(50f,49f,84f)
+            coins<1000 -> {stack(65f,63f,46f,5);face(31f,72f,43f)}
+            coins<3500 -> {stack(50f,54f,43f,5);stack(23f,74f,36f,3);stack(77f,74f,38f,3);face(50f,78f,40f)}
+            else -> {stack(51f,47f,39f,7);stack(21f,68f,37f,4);stack(79f,68f,37f,4);face(17f,83f,28f);face(56f,80f,41f);face(85f,84f,26f)}
+        }
+    }
+}
+
+private fun coinNumber(value:Long)=java.text.NumberFormat.getIntegerInstance(java.util.Locale.US).format(value)
+
+@Suppress("UNUSED_PARAMETER") // dollars is an internal conversion, never a sale price.
 @Composable
 internal fun CoinPackage(coins:Int,bonus:Int,dollars:String,selected:Boolean,badge:String?, enabled:Boolean = true,choose:()->Unit){
-    val colors = MaterialTheme.colorScheme
-    Surface(
-        onClick=choose, enabled=enabled,
-        modifier=Modifier.fillMaxWidth().testTag("pack_$coins")
-            .semantics { this.selected = selected },
-        shape=RoundedCornerShape(24.dp),
-        color=if (selected) colors.primaryContainer else colors.surface,
-        contentColor=if (selected) colors.onPrimaryContainer else colors.onSurface,
-        shadowElevation=if(selected)3.dp else 0.dp,
-        border=BorderStroke(if(selected)1.5.dp else 1.dp,
-            if(selected)colors.primary else colors.outlineVariant)
-    ){
-        Column(
-            modifier=Modifier.fillMaxWidth().heightIn(min=158.dp).padding(horizontal=9.dp,vertical=12.dp),
-            horizontalAlignment=Alignment.CenterHorizontally,
-            verticalArrangement=Arrangement.spacedBy(6.dp)
-        ){
-            RelaxiaCoin(Modifier.size(56.dp))
-            Text(java.text.NumberFormat.getIntegerInstance(java.util.Locale.US).format(coins)+" كوين",
-                style=MaterialTheme.typography.titleMedium,fontWeight=FontWeight.Bold,textAlign=TextAlign.Center)
-            if(bonus>0) Text("+${java.text.NumberFormat.getIntegerInstance(java.util.Locale.US).format(bonus)} نقطة ترويجية",
-                style=MaterialTheme.typography.bodySmall,textAlign=TextAlign.Center)
-            if(badge!=null) Text(badge,style=MaterialTheme.typography.labelMedium,textAlign=TextAlign.Center)
-            Surface(color=colors.primary,contentColor=colors.onPrimary,shape=RoundedCornerShape(18.dp)){
-                Text("اختيار الباقة",Modifier.padding(horizontal=9.dp,vertical=7.dp),
-                    style=MaterialTheme.typography.labelMedium,fontWeight=FontWeight.Bold,textAlign=TextAlign.Center)
+    val colors=MaterialTheme.colorScheme
+    Box(Modifier.fillMaxWidth().padding(top=6.dp)){
+        Surface(onClick=choose,enabled=enabled,
+            modifier=Modifier.fillMaxWidth().testTag("pack_$coins").semantics{this.selected=selected},
+            shape=RoundedCornerShape(13.dp),color=colors.surface,
+            contentColor=colors.onSurface,shadowElevation=3.dp,
+            border=BorderStroke(if(selected)1.5.dp else 1.dp,if(selected)colors.primary else colors.outlineVariant)){
+            Row(Modifier.fillMaxWidth().heightIn(min=56.dp).padding(start=8.dp,end=8.dp,top=8.dp,bottom=7.dp),
+                verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(5.dp)){
+                StoreGoldCoins(Modifier.size(42.dp),coins)
+                Column(Modifier.weight(1f),horizontalAlignment=Alignment.End,verticalArrangement=Arrangement.spacedBy(4.dp)){
+                    Text(coinNumber(coins.toLong())+" كوين",style=MaterialTheme.typography.titleSmall,fontWeight=FontWeight.ExtraBold,
+                        textAlign=TextAlign.End,maxLines=1,overflow=TextOverflow.Ellipsis)
+                    if(bonus>0 && coins>=1000)Text("+"+coinNumber(bonus.toLong())+" نقطة",fontSize=10.sp,color=colors.onSurfaceVariant)
+                    Surface(color=if(enabled)Color(0xFF3064CF) else colors.surfaceVariant,contentColor=if(enabled)Color.White else colors.onSurfaceVariant,
+                        shape=RoundedCornerShape(6.dp),modifier=Modifier.fillMaxWidth()){
+                        Text("اختيار الباقة",Modifier.padding(horizontal=3.dp,vertical=3.dp),
+                            style=MaterialTheme.typography.labelSmall,fontWeight=FontWeight.Bold,textAlign=TextAlign.Center,maxLines=1)
+                    }
+                }
+            }
+        }
+        if(bonus>0 && (coins<1000 || badge!=null)){
+            val special=badge!=null
+            Surface(modifier=Modifier.align(if(special)Alignment.TopStart else Alignment.TopCenter).offset(y=(-6).dp),shape=RoundedCornerShape(if(special)6.dp else 10.dp),
+                color=if(special)Color(0xFFFFDF9B) else colors.surface,
+                contentColor=if(special)Color(0xFF69430C) else colors.onSurfaceVariant,
+                border=BorderStroke(.5.dp,if(special)Color(0xFFC78E32) else colors.outlineVariant)){
+                Text(if(special)badge.orEmpty() else "+"+coinNumber(bonus.toLong())+" نقطة",
+                    Modifier.padding(horizontal=6.dp,vertical=1.dp),fontSize=9.sp,fontWeight=FontWeight.SemiBold,
+                    maxLines=1,overflow=TextOverflow.Ellipsis)
+            }
+        }
+    }
+}
+
+@Composable
+private fun StoreRibbon(hasBonus:Boolean){
+    Box(Modifier.fillMaxWidth().border(1.dp,Color(0xFFC99843),RoundedCornerShape(12.dp)).clip(RoundedCornerShape(12.dp))
+        .background(Brush.horizontalGradient(listOf(Color(0xFFBD8A2C),Color(0xFF796E52),Color(0xFF274A96),Color(0xFF244DB3))))
+        .padding(horizontal=8.dp,vertical=4.dp)){
+        Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(5.dp)){
+            StoreGoldCoins(Modifier.size(25.dp))
+            Text(if(hasBonus)"باقات شحن ومكافآت إضافية"else"باقات شحن Relaxia",Modifier.weight(1f),
+                fontSize=12.sp,fontWeight=FontWeight.Bold,color=Color.White,textAlign=TextAlign.Center)
+            StoreGoldCoins(Modifier.size(25.dp))
+        }
+    }
+}
+
+@Composable
+private fun StoreBalanceCard(balance:Long?, expanded:Boolean){
+    val colors=MaterialTheme.colorScheme
+    Surface(shape=RoundedCornerShape(14.dp),shadowElevation=3.dp,color=colors.surface,
+        border=BorderStroke(1.dp,colors.outlineVariant)){
+        Row(Modifier.fillMaxWidth().padding(horizontal=14.dp,vertical=if(expanded)12.dp else 6.dp),
+            verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(9.dp)){
+            StoreGoldCoins(Modifier.size(if(expanded)56.dp else 32.dp))
+            Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(2.dp)){
+                Text("رصيدك الحالي",style=MaterialTheme.typography.bodyMedium,color=colors.onSurfaceVariant)
+                Text(if(balance==null)"—"else coinNumber(balance)+" كوين",style=MaterialTheme.typography.titleLarge,fontWeight=FontWeight.ExtraBold)
+            }
+        }
+    }
+}
+
+@Composable
+private fun StorePillTabs(showOrders:Boolean,onSelect:(Boolean)->Unit){
+    val colors=MaterialTheme.colorScheme
+    Surface(shape=RoundedCornerShape(30.dp),color=colors.background,border=BorderStroke(1.dp,colors.outlineVariant)){
+        Row(Modifier.fillMaxWidth().padding(3.dp)){
+            listOf(false,true).forEach{orders->
+                val active=showOrders==orders
+                Surface(onClick={onSelect(orders)},modifier=Modifier.weight(1f).semantics{selected=active},
+                    shape=RoundedCornerShape(26.dp),color=if(active)Color(0xFF3064CF)else Color.Transparent,
+                    contentColor=if(active)Color.White else colors.onSurfaceVariant){
+                    Row(Modifier.heightIn(min=36.dp).padding(horizontal=5.dp,vertical=5.dp),
+                        verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.Center){
+                        if(!orders){StoreGoldCoins(Modifier.size(18.dp));Spacer(Modifier.width(3.dp))}
+                        Text(if(orders)"طلباتي"else"شراء كوينز",fontWeight=FontWeight.Bold,fontSize=13.sp)
+                    }
+                }
             }
         }
     }
@@ -117,7 +233,7 @@ internal fun CoinShopScreen(api:LayaliApi, back:()->Unit) {
     var info by remember{mutableStateOf(JSONObject())}
     var balance by remember{mutableStateOf<Long?>(null)}
     var rows by remember{mutableStateOf<List<JSONObject>>(emptyList())}
-    var selected by rememberSaveable{mutableIntStateOf(1000)}
+    var selected by rememberSaveable{mutableIntStateOf(0)}
     var showPaymentSheet by rememberSaveable{mutableStateOf(false)}
     var quoteText by rememberSaveable{mutableStateOf("")}
     var submittedId by rememberSaveable { mutableStateOf("") }
@@ -135,6 +251,7 @@ internal fun CoinShopScreen(api:LayaliApi, back:()->Unit) {
     val quote=remember(quoteText){if(quoteText.isBlank())null else runCatching{JSONObject(quoteText)}.getOrNull()}
     val packages=remember(info){storePackages(info)}
     val methods=remember(info){manualMethods(info)}
+    val chosenPackage=packages.firstOrNull{it.coins==selected}
     var quoteSeconds by remember{mutableLongStateOf(0L)}
     LaunchedEffect(quoteText){
         val quotation=quote ?: return@LaunchedEffect
@@ -188,31 +305,14 @@ internal fun CoinShopScreen(api:LayaliApi, back:()->Unit) {
             Column(Modifier.fillMaxSize().imePadding().verticalScroll(scrollState)
                 .padding(horizontal=18.dp)
                 .padding(top=12.dp,bottom=28.dp),
-                verticalArrangement=Arrangement.spacedBy(14.dp)){
+                verticalArrangement=Arrangement.spacedBy(11.dp)){
         Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
             IconButton(onClick=back,enabled=!busy) { Icon(Icons.Rounded.ArrowForward,"رجوع") }
             Text(if (quote==null) "متجر الكوينز" else "إتمام الشحن", style=MaterialTheme.typography.titleLarge, fontWeight=FontWeight.Bold)
         }
-        Surface(shape=RoundedCornerShape(24.dp),shadowElevation=2.dp,color=MaterialTheme.colorScheme.surface,border=BorderStroke(1.dp,MaterialTheme.colorScheme.outlineVariant)){
-            Row(Modifier.fillMaxWidth().padding(horizontal=16.dp,vertical=10.dp),verticalAlignment=Alignment.CenterVertically){
-                RelaxiaCoin(Modifier.size(if (showSelection) 58.dp else 30.dp))
-                Spacer(Modifier.width(10.dp))
-                Column{
-                    Text("رصيدك الحالي",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
-                    Text(if(balance==null)"—"else java.text.NumberFormat.getIntegerInstance(java.util.Locale.US).format(balance)+" كوين",style=MaterialTheme.typography.titleMedium,fontWeight=FontWeight.Bold,color=MaterialTheme.colorScheme.onSurface)
-                }
-            }
-        }
-        Row(horizontalArrangement=Arrangement.spacedBy(10.dp)) {
-            val chipColors=FilterChipDefaults.filterChipColors(
-                containerColor=MaterialTheme.colorScheme.surface,
-                labelColor=MaterialTheme.colorScheme.onSurfaceVariant,
-                selectedContainerColor=MaterialTheme.colorScheme.primaryContainer,
-                selectedLabelColor=MaterialTheme.colorScheme.onSurface
-            )
-            FilterChip(!showOrders,{showOrders=false},label={Text("شراء كوينز")},colors=chipColors)
-            FilterChip(showOrders,{showOrders=true},label={Text("طلباتي")},colors=chipColors)
-        }
+        if(showSelection)StoreRibbon(packages.any{it.bonusPoints>0})
+        StoreBalanceCard(balance, showSelection)
+        StorePillTabs(showOrders){showOrders=it}
         if(!showOrders && submittedId.isBlank() && quote!=null) Text("أكمل عملية الدفع",style=MaterialTheme.typography.titleMedium,color=MaterialTheme.colorScheme.onSurface)
         if(!showSelection) Text("النقاط الترويجية منفصلة وغير قابلة للسحب.",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
         if(note.isNotBlank() && !(showSelection && catalogError))Text(note,color=MaterialTheme.colorScheme.primary)
@@ -232,13 +332,13 @@ internal fun CoinShopScreen(api:LayaliApi, back:()->Unit) {
                 packages.isEmpty() -> ReferenceEmpty(Icons.Rounded.Toll, "لا توجد باقات متاحة", "ستظهر هنا الباقات عندما تتوفر.")
             }
             if(packages.isNotEmpty() && !catalogError) {
-            Text("باقات الكوينز",style=MaterialTheme.typography.titleLarge,fontWeight=FontWeight.Bold)
-            Text("اختر الباقة أولًا. يظهر المبلغ بعملة طريقة الدفع في عرض السعر.",style=MaterialTheme.typography.bodyMedium,color=MaterialTheme.colorScheme.onSurfaceVariant)
+            Text("باقات الكوينز",style=MaterialTheme.typography.titleLarge,fontWeight=FontWeight.ExtraBold)
+            Text("اختر الباقة أولًا. يظهر المبلغ بعملة طريقة الدفع في عرض السعر.",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
 
             val maxBonus=packages.maxOfOrNull{it.bonusPoints}?:0
             BoxWithConstraints(Modifier.fillMaxWidth()){
                 val fontScale=androidx.compose.ui.platform.LocalDensity.current.fontScale
-                val columns=when { maxWidth >= 540.dp && fontScale < 1.35f -> 3; maxWidth >= 272.dp && fontScale < 1.45f -> 2; else -> 1 }
+                val columns=if(maxWidth>=272.dp && fontScale<1.35f)2 else 1
                 Column(verticalArrangement=Arrangement.spacedBy(9.dp)){
                     packages.chunked(columns).forEach{line->
                         Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(9.dp)){
@@ -307,7 +407,7 @@ internal fun CoinShopScreen(api:LayaliApi, back:()->Unit) {
             } // scrolling content
         } // safeDrawingPadding box
     }
-    if(showPaymentSheet && !showOrders && quote==null && submittedId.isBlank()){
+    if(showPaymentSheet && chosenPackage!=null && !showOrders && quote==null && submittedId.isBlank()){
         ModalBottomSheet(onDismissRequest={showPaymentSheet=false},shape=RoundedCornerShape(topStart=32.dp,topEnd=32.dp),
             containerColor=MaterialTheme.colorScheme.background, contentColor=MaterialTheme.colorScheme.onBackground){
             Column(
@@ -315,7 +415,7 @@ internal fun CoinShopScreen(api:LayaliApi, back:()->Unit) {
                 verticalArrangement=Arrangement.spacedBy(13.dp)
             ){
                 Text("اختر وسيلة الدفع",style=MaterialTheme.typography.headlineSmall,fontWeight=FontWeight.Bold)
-                val chosen=packages.firstOrNull{it.coins==selected}
+                val chosen=chosenPackage
                 Surface(modifier=Modifier.fillMaxWidth(),color=MaterialTheme.colorScheme.primaryContainer,
                     contentColor=MaterialTheme.colorScheme.onPrimaryContainer,shape=RoundedCornerShape(24.dp)){
                     Column(Modifier.fillMaxWidth().padding(16.dp),verticalArrangement=Arrangement.spacedBy(5.dp)){

@@ -1,0 +1,7 @@
+/* Shared portrait asset; no live WebView template is changed. */
+.relaxia-identity-portrait{position:relative;display:inline-grid;place-items:center;aspect-ratio:1;isolation:isolate;overflow:visible}
+.relaxia-identity-portrait>.portrait-face{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);width:90%;aspect-ratio:1;display:grid;place-items:center;border-radius:50%;overflow:hidden;background:#547aa6}
+.relaxia-identity-portrait>.portrait-face::before{content:'';width:56%;height:56%;background:currentColor;opacity:.55;clip-path:polygon(0 100%,5% 75%,15% 65%,30% 57%,40% 55%,34% 44%,32% 34%,39% 20%,50% 16%,61% 20%,68% 34%,66% 44%,60% 55%,70% 57%,85% 65%,95% 75%,100% 100%)}
+.relaxia-identity-portrait>.portrait-face img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;border:0}
+.relaxia-identity-portrait>.portrait-frame{position:absolute;pointer-events:none;background-image:url('/static/core/relaxia-frame-atlas.png');background-size:500% 200%;background-repeat:no-repeat}
+#portrait.relaxia-identity-portrait.has-selected-frame{border:0!important;border-radius:0!important;background:transparent!important;box-shadow:none!important;overflow:visible!important}

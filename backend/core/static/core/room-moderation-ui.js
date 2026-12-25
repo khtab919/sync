@@ -109,10 +109,10 @@
    if(config.gifts&&(user.connected||[...(state.speakers||[]),...(state.participants_visible||[])].some(s=>s.user_id===id)))button(box,'إرسال هدية لهذا المستخدم',()=>giftSheet(id,user));
    let following=user.following===true||(state.followed_ids||[]).includes(id);
    const follow=button(box,following?'إلغاء المتابعة':'متابعة +',async()=>{
-     const updated=await api({action:'follow_member',user_id:id,following:!following});
-     following=!following;
+     const updated=await window.requestRoomFollow(id,!following);
+     if(!updated)return;
+     following=id===config.ownerId?updated.following===true:(updated.followed_ids||[]).includes(id);
      follow.textContent=following?'إلغاء المتابعة':'متابعة +';
-     window.drawState(updated);
    });
    if(window.LayaliLive?.messageMember&&config.mode==='audio'){
      button(box,'مراسلة',()=>{$('sheet').close();window.LayaliLive.messageMember(id,user.name||'')});

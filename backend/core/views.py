@@ -431,19 +431,33 @@ def creator_detail(request, creator_id):
     return JsonResponse(profile_json(creator, request.actor))
 
 
+def follow_target_allowed(actor, creator):
+    from .admin_security import blocked
+    from .models import UserBlock
+    return bool(creator and actor.pk!=creator.pk and actor.is_active and creator.is_active
+        and not blocked(actor,'ban') and not blocked(creator,'ban')
+        and not UserBlock.objects.filter(Q(user=actor,blocked=creator)|Q(user=creator,blocked=actor)).exists())
+
+
 @transaction.atomic
 def record_follow(actor, creator):
+    """Shared API/live creation: one relationship and one private notice/outbox event."""
+    if not follow_target_allowed(actor, creator):
+        raise ApiError('creator_unavailable',404)
     from .wallet_v2 import notice
+    from .public_presence import public_presence
+    from .push import enqueue
     _, created = Follow.objects.get_or_create(user=actor, creator=creator)
     if created:
-        notice(creator, "متابع جديد", actor.profile.display_name or actor.username, "follow", actor.pk)
+        event=notice(creator, "متابع جديد", public_presence(actor)['name'], "follow", actor.pk)
+        # Durable outbox only; the worker rechecks relationship/account privacy.
+        enqueue(creator.pk, f'follow:{event.pk}', 'follow', actor.pk, 'متابع جديد')
+    return created
 
 @endpoint(['POST'])
 def follow(request, creator_id):
     creator = User.objects.filter(pk=creator_id, is_active=True).first()
-    from .admin_security import blocked
-    from .models import UserBlock
-    if creator is None or creator == request.actor or blocked(creator,'ban') or UserBlock.objects.filter(Q(user=request.actor,blocked=creator)|Q(user=creator,blocked=request.actor)).exists():
+    if not follow_target_allowed(request.actor,creator):
         raise ApiError('creator_unavailable', 404)
     enabled = request.payload.get('enabled')
     if type(enabled) is not bool:
@@ -515,7 +529,9 @@ def messages(request, peer_id):
     if request.method == 'GET':
         rows, next_cursor = page_rows(Message.objects.filter(Q(sender=request.actor, recipient=peer) | Q(sender=peer, recipient=request.actor)).select_related('attachment', 'call', 'sender__profile', 'recipient__profile','reply_to'), request)
         peer_profile = Profile.objects.filter(user=peer).first()
-        return JsonResponse({'peer': {'id':peer.pk,'public_id':peer_profile.public_id if peer_profile else '', 'username':peer.username,'display_name':(peer_profile.display_name if peer_profile else '') or peer.username,'avatar_url':peer_profile.avatar_url if peer_profile else '', 'creator':bool(peer_profile and peer_profile.creator), 'chat_price_cents':peer_profile.chat_price_cents if peer_profile else 0, 'online':bool(peer_profile and peer_profile.last_active_at and peer_profile.last_active_at > timezone.now()-timedelta(seconds=25)), 'last_active_at':peer_profile.last_active_at if peer_profile else None}, 'items': [message_json(request, row) for row in rows], 'next_cursor':next_cursor})
+        from .public_presence import public_presence, public_face
+        face = public_face(public_presence(peer))
+        return JsonResponse({'peer': {**face, 'id':peer.pk,'public_id':peer_profile.public_id if peer_profile else '', 'username':peer.username,'display_name':(peer_profile.display_name if peer_profile else '') or peer.username,'avatar_url':peer_profile.avatar_url if peer_profile else '', 'creator':bool(peer_profile and peer_profile.creator), 'chat_price_cents':peer_profile.chat_price_cents if peer_profile else 0, 'online':bool(peer_profile and peer_profile.last_active_at and peer_profile.last_active_at > timezone.now()-timedelta(seconds=25)), 'last_active_at':peer_profile.last_active_at if peer_profile else None}, 'items': [message_json(request, row) for row in rows], 'next_cursor':next_cursor})
     from .platform_features import blocked
     if blocked(request.actor,peer):raise ApiError('recipient_unavailable',403)
     submitted_body=request.payload.get('body','')
@@ -639,7 +655,7 @@ def reels(request):
         identity = identities[reel.owner_id]
         items.append({
             'saved':reel.pk in saved_ids, 'share_url':request.build_absolute_uri('/s/reel/'+str(reel.pk)), 'caption':reel.caption, 'id': reel.pk, 'owner_id': reel.owner_id,
-            **__import__('core.paid_content',fromlist=['reel_json']).reel_json(reel,request),
+            **__import__('core.paid_content',fromlist=['reel_json']).reel_json(reel,request,identity),
             'owner_name': identity['name'],
             'owner_username': reel.owner.username,
             'owner_public_id': identity['public_id'],

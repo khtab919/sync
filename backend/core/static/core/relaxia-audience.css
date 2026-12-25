@@ -51,20 +51,17 @@
 @media(max-height:480px){#stage #sheet.gift-store-open .gift-combo-picker{padding:2px!important}#stage #sheet.gift-store-open .gift-card{min-height:70px!important}}
 
 
-/* Resize the catalogue to the number of occupied rows on compact screens. */
-@media(max-width:480px){
- #stage #sheet.gift-store-open #sheetBody .gift-grid {
-  grid-template-columns:repeat(3,minmax(0,1fr))!important;
- }
- #stage #sheet.gift-store-open #sheetBody .gift-grid:not(:has(> :nth-child(4))) {
-  height:calc(var(--gift-row) + 8px);
- }
-}
-@media(max-width:360px){
- #stage #sheet.gift-store-open #sheetBody .gift-grid {
-  grid-template-columns:repeat(2,minmax(0,1fr))!important;
- }
- #stage #sheet.gift-store-open #sheetBody .gift-grid:has(> :nth-child(3)) {
-  height:calc(var(--gift-row) + var(--gift-row) + 12px);
- }
-}
+/* Accepted four-column illustration layout: no forced 2/3-column collapse. */
+#stage #sheet.gift-store-open #sheetBody .gift-grid{grid-template-columns:repeat(4,minmax(0,1fr))!important;gap:5px!important;--gift-row:6.25rem;grid-auto-rows:minmax(var(--gift-row),auto);height:min(calc(var(--gift-row)*2 + 12px),36dvh);overflow-y:auto!important;min-height:0;align-content:start}
+#stage #sheet.gift-store-open #sheetBody .gift-grid:not(:has(> :nth-child(5))){height:calc(var(--gift-row) + 6px)}
+#stage #sheet.gift-store-open #sheetBody .gift-card{min-height:var(--gift-row)!important;min-width:0!important;padding:4px 2px!important;border-radius:12px!important;background:transparent!important;box-shadow:none!important;border:1px solid transparent!important;gap:3px!important}
+#stage #sheet.gift-store-open #sheetBody .gift-card[aria-pressed=true]{border-color:#E3BF7A!important;background:#E3BF7A16!important;box-shadow:none!important}
+#stage #sheet.gift-store-open #sheetBody .gift-medallion{width:clamp(40px,13vw,60px)!important;height:clamp(40px,13vw,60px)!important;max-width:100%!important;min-width:0!important;background:none!important;border:none!important;box-shadow:none!important;transform:none!important;animation:none!important}
+#stage #sheet.gift-store-open #sheetBody .gift-card strong,#stage #sheet.gift-store-open #sheetBody .gift-price{font-size:10px!important;line-height:1.2!important;min-height:0!important;overflow-wrap:anywhere;white-space:normal!important;text-align:center!important}
+#stage #sheet.gift-store-open #sheetBody .gift-price-coin{width:10px;height:10px;flex-basis:10px}
+#stage #sheet.gift-store-open #sheetBody .gift-price-coin::after{font-size:7px;line-height:9px}
+#stage #sheet.gift-store-open #sheetBody .gift-art-unavailable{font-size:10px!important;line-height:1.25;overflow-wrap:anywhere;text-align:center}
+@media(max-height:480px){#stage #sheet.gift-store-open #sheetBody .gift-grid{--gift-row:5.75rem;height:min(calc(var(--gift-row)*2 + 12px),44dvh)}}
+#stage #messages .confirmed-gift-chat{display:flex;align-items:center;gap:7px;border:1px solid #E3BF7A70!important;background:#10233DD9!important;color:#FFF4DB!important;border-radius:13px!important;padding:6px 8px!important;box-shadow:none!important}
+#stage #messages .confirmed-gift-chat .confirmed-gift-description{color:#F4D38E;line-height:1.4;overflow-wrap:anywhere}
+#stage #messages .confirmed-gift-chat .confirmed-gift-art{width:35px;height:35px;flex:0 0 35px;object-fit:contain}

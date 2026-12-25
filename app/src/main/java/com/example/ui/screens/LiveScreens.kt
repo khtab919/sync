@@ -233,11 +233,11 @@ private fun liveError(e:Exception)=when(e.message){
                     }
                 },
                 finish={
-                    val ending=room.optBoolean("owner")
+                    // Only leave after LiveRoomView verifies authoritative completion.
+                    // Never submit a second end POST after the WebView closes the room.
                     onSessionClosed()
                     active = null
-                    if (ending) act {
-                        api.request("/api/live/$broadcastId", "POST", JSONObject().put("action", "end"))
+                    if (room.optBoolean("owner")) {
                         ownRoomId = ""
                         pendingHostRoom = ""
                         listRefresh++
@@ -442,11 +442,68 @@ private fun liveError(e:Exception)=when(e.message){
     }
 }
 
+@Composable
+internal fun LiveRoomEndDialog(pending:Boolean,error:String,onCancel:()->Unit,onConfirm:()->Unit){
+    AlertDialog(
+        onDismissRequest={if(!pending)onCancel()},
+        title={Text("إنهاء البث")},
+        text={Column(verticalArrangement=Arrangement.spacedBy(12.dp)){
+            Text("هل تريد إنهاء البث لجميع المشاهدين؟ لن يتم حفظ تسجيل للبث.")
+            if(pending)Text("جارٍ طلب إنهاء البث من الخادم…",modifier=Modifier.semantics{liveRegion=LiveRegionMode.Polite})
+            if(error.isNotBlank())Text(error,color=MaterialTheme.colorScheme.error,modifier=Modifier.semantics{liveRegion=LiveRegionMode.Polite})
+        }},
+        dismissButton={TextButton(onClick=onCancel,enabled=!pending){Text("إلغاء")}},
+        confirmButton={Button(onClick=onConfirm,enabled=!pending,colors=ButtonDefaults.buttonColors(containerColor=MaterialTheme.colorScheme.error,contentColor=MaterialTheme.colorScheme.onError)){Text(if(pending)"جارٍ الإنهاء…" else "تأكيد")}}
+    )
+}
+
 @Composable internal fun LiveRoomView(baseUrl:String,bootstrap:JSONObject,api:LayaliApi,profile:((Int)->Unit)?=null,retry:()->Unit,finish:()->Unit,onTopup:()->Unit={},minimized:Boolean=false,onMinimize:(String)->Unit={},onMicStatus:(String)->Unit={},onRoomMessage:(Int,String)->Unit={_,_->}){
     val transportTheme=if(MaterialTheme.colorScheme.background.luminance()<.25f)"dark"else"light"
     val context=LocalContext.current;val lifecycle=LocalLifecycleOwner.current.lifecycle;val owner=bootstrap.optBoolean("owner");val audioOnly=bootstrap.optString("mode")=="audio"
     val roomId=android.net.Uri.parse(bootstrap.optString("url")).pathSegments.dropLast(1).lastOrNull().orEmpty()
-    RelaxiaRoomRealtimeGuard(api=api,roomId=roomId,userId=bootstrap.optInt("user_id"),onEvicted=finish)
+    val endScope=rememberCoroutineScope()
+    val currentFinish by rememberUpdatedState(finish)
+    var endDialog by remember(roomId){mutableStateOf(false)}
+    var endBusy by remember(roomId){mutableStateOf(false)}
+    var endError by remember(roomId){mutableStateOf("")}
+    var bridgeChecking by remember(roomId){mutableStateOf(false)}
+    var exitCompleted by remember(roomId){mutableStateOf(false)}
+    fun finishOnce(){if(!exitCompleted){exitCompleted=true;currentFinish()}}
+    // Server-confirmed eviction is a distinct lifecycle event, never an end POST.
+    RelaxiaRoomRealtimeGuard(api=api,roomId=roomId,userId=bootstrap.optInt("user_id"),onEvicted={finishOnce()})
+    fun showNativeEnd(){if(owner&&!exitCompleted&&!endBusy&&!bridgeChecking){endError="";endDialog=true}}
+    fun confirmNativeEnd(){
+        if(!owner||!endDialog||endBusy||bridgeChecking||exitCompleted||roomId.isBlank())return
+        endBusy=true;endError=""
+        endScope.launch{
+            try{
+                val result=api.request("/api/live/$roomId","POST",JSONObject().put("action","end"))
+                if(result.optString("status")!="ended")throw IllegalStateException("end_not_confirmed")
+                endDialog=false;finishOnce()
+            }catch(e:CancellationException){throw e}
+            catch(_:Exception){endError="لم نتلقّ تأكيد إنهاء البث. تحقق من الاتصال ثم أعد المحاولة أو ألغِ الطلب."}
+            finally{endBusy=false}
+        }
+    }
+    fun closeFromTrustedPage(){
+        if(exitCompleted||endBusy||bridgeChecking)return
+        if(!owner){finishOnce();return}
+        // Older server pages may call closeRoom without ending. Verify via the
+        // existing authenticated detail endpoint; never duplicate their end POST.
+        if(roomId.isBlank()){showNativeEnd();return}
+        bridgeChecking=true
+        endScope.launch{
+            var ended=false
+            try{
+                val result=api.request("/api/live/$roomId")
+                ended=result.optString("status") in setOf("ended","failed")
+                if(ended)finishOnce()
+            }catch(e:CancellationException){throw e}
+            catch(_:Exception){}
+            finally{bridgeChecking=false}
+            if(!ended&&!exitCompleted){showNativeEnd();endError="تعذر التحقق من انتهاء البث. يمكنك تأكيد الإنهاء أو الإلغاء."}
+        }
+    }
     var granted by remember{mutableStateOf(!owner)};var error by remember{mutableStateOf("")};var view by remember{mutableStateOf<WebView?>(null)}
     var requestingGuest by remember{mutableStateOf(false)}
     var requestedMode by remember{mutableStateOf(if(audioOnly)"audio"else"video")}
@@ -553,6 +610,16 @@ private fun liveError(e:Exception)=when(e.message){
             }
         }
     }
+    fun requestExit(){
+        if(!owner){finishOnce();return}
+        if(endBusy||bridgeChecking||exitCompleted)return
+        val current=view
+        if(pageReady&&error.isBlank()&&current!=null){
+            current.evaluateJavascript("(function(){return window.relaxiaRequestEnd?.()===true})()") { opened ->
+                if(opened!="true")showNativeEnd()
+            }
+        }else showNativeEnd()
+    }
     val keyboardVisible = WindowInsets.ime.getBottom(LocalDensity.current) > 0
     BackHandler(enabled=!minimized) {
         if (keyboardVisible) {
@@ -564,12 +631,20 @@ private fun liveError(e:Exception)=when(e.message){
             val keyboard = context.getSystemService(android.content.Context.INPUT_METHOD_SERVICE)
                 as? android.view.inputmethod.InputMethodManager
             view?.windowToken?.let { keyboard?.hideSoftInputFromWindow(it, 0) }
-        } else if (audioOnly && pageReady) {
-            view?.evaluateJavascript("document.getElementById('sheet')?.open ? (document.getElementById('sheet').close(), true) : false") { closed ->
-                if (closed != "true") onMinimize(bootstrap.optString("title").ifBlank { "الغرفة الصوتية" })
+        } else if(endBusy||bridgeChecking) {
+            // A confirmed request is in flight; back must not unmount media.
+        } else if(endDialog) {
+            endDialog=false
+        } else if (pageReady && view!=null) {
+            view?.evaluateJavascript("(function(){if(window.relaxiaHandleEndBack?.())return true;var s=document.getElementById('sheet');if(s&&s.open){s.close();return true}return false})()") { handled ->
+                if(handled!="true"){
+                    if(audioOnly)onMinimize(bootstrap.optString("title").ifBlank { "الغرفة الصوتية" })
+                    else requestExit()
+                }
             }
-        } else finish()
+        } else requestExit()
     }
+    if(endDialog)LiveRoomEndDialog(pending=endBusy,error=endError,onCancel={if(!endBusy)endDialog=false},onConfirm={confirmNativeEnd()})
     // Screenshots are allowed in Relaxia live rooms. Do not set FLAG_SECURE.
     DisposableEffect(Unit){onDispose{view?.loadUrl("about:blank");view?.destroy()}}
     DisposableEffect(granted){
@@ -587,7 +662,7 @@ private fun liveError(e:Exception)=when(e.message){
                 Text(error,color=Color.White,style=MaterialTheme.typography.bodyLarge)
                 if(owner&&!granted)TextButton({requestedMode=if(audioOnly)"audio"else"video";permission.launch(if(audioOnly)arrayOf(Manifest.permission.RECORD_AUDIO)else arrayOf(Manifest.permission.RECORD_AUDIO,Manifest.permission.CAMERA))}){Text("إعادة طلب الأذونات")}
                 Button(onClick=retry){Text("إعادة الدخول بتذكرة جديدة")}
-                OutlinedButton(onClick=finish){Text("إنهاء والعودة إلى الغرف",color=Color.White)}
+                OutlinedButton(onClick={requestExit()}){Text("إنهاء والعودة إلى الغرف",color=Color.White)}
             }
         }
         if(granted&&error.isBlank())Box(Modifier.fillMaxSize()){
@@ -618,7 +693,8 @@ private fun liveError(e:Exception)=when(e.message){
                 }
             }}
             @JavascriptInterface fun shareLive(text:String){android.os.Handler(android.os.Looper.getMainLooper()).post{if(trustedCallOrigin(url.orEmpty(),baseUrl)&&Uri.parse(url).path==allowedPath&&text.length<=1000){(context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager).setPrimaryClip(android.content.ClipData.newPlainText("دعوة Relaxia",text))}}}
-            @JavascriptInterface fun closeRoom(){android.os.Handler(android.os.Looper.getMainLooper()).post{if(trustedCallOrigin(url.orEmpty(),baseUrl)&&Uri.parse(url).path==allowedPath)finish()}}
+            @JavascriptInterface fun requestEndConfirmation(){post{if(owner&&trustedCallOrigin(url.orEmpty(),baseUrl)&&Uri.parse(url).path==allowedPath)showNativeEnd()}}
+            @JavascriptInterface fun closeRoom(){post{if(trustedCallOrigin(url.orEmpty(),baseUrl)&&Uri.parse(url).path==allowedPath)closeFromTrustedPage()}}
             @JavascriptInterface fun openTopup(){android.os.Handler(android.os.Looper.getMainLooper()).post{if(trustedCallOrigin(url.orEmpty(),baseUrl)&&Uri.parse(url).path==allowedPath)onTopup()}}},"LayaliLive")
             webViewClient=object:WebViewClient(){
                 private fun missingCriticalMedia(r:WebResourceRequest?):Boolean{
@@ -643,6 +719,20 @@ private fun liveError(e:Exception)=when(e.message){
                     // Server may still deliver an older one-row live layout: repair the
                     // trusted room DOM on device without touching media/tickets.
                     v?.evaluateJavascript(relaxiaLiveFooterRepairScript(), null)
+                    // Intercept the old deployed owner X before its browser confirm/
+                    // unconditional close fallback. New server modal remains native to the page.
+                    if(owner)v?.evaluateJavascript("""
+                        (function(){
+                          if(window.relaxiaOwnerExitGuardInstalled)return;
+                          window.relaxiaOwnerExitGuardInstalled=true;
+                          document.addEventListener('click',function(event){
+                            var target=event.target;
+                            if(!target||!target.closest||!target.closest('#exit')||typeof window.relaxiaRequestEnd==='function')return;
+                            event.preventDefault();event.stopImmediatePropagation();
+                            window.LayaliLive?.requestEndConfirmation?.();
+                          },true);
+                        })();
+                    """.trimIndent(),null)
                 }
                 override fun onRenderProcessGone(v:WebView?,detail:RenderProcessGoneDetail?):Boolean{
                     view=null
@@ -722,7 +812,7 @@ private fun liveError(e:Exception)=when(e.message){
                     }
                     // Only leave/cancel is available during initialization.
                     // Retry appears if a real media or connection error occurs.
-                    IconButton(onClick=finish,
+                    IconButton(onClick={requestExit()},
                         modifier=Modifier.align(Alignment.TopEnd).padding(12.dp)
                             .size(46.dp).background(Color(0x55344D76),CircleShape)){
                         Icon(Icons.Rounded.Close,"العودة من البث",tint=Color.White)
@@ -749,7 +839,7 @@ private fun liveError(e:Exception)=when(e.message){
                         maxLines=1
                     )
                     IconButton(onClick=retry){Icon(Icons.Rounded.Refresh,"إعادة الدخول",tint=Color.White)}
-                    IconButton(onClick=finish){Icon(Icons.Rounded.Close,"إنهاء والعودة",tint=Color.White)}
+                    IconButton(onClick={requestExit()}){Icon(Icons.Rounded.Close,"إنهاء والعودة",tint=Color.White)}
                 }
             }
         }else if(error.isBlank())Text("جارٍ تجهيز البث…",Modifier.padding(24.dp))

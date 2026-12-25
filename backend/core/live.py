@@ -10,7 +10,7 @@ from django.http import JsonResponse,HttpResponse
 from django.shortcuts import render
 from django.utils import timezone
 from django.views.decorators.csrf import csrf_exempt
-from .views import endpoint,ApiError,text,amount,User,record_follow
+from .views import endpoint,ApiError,text,amount,User,record_follow,follow_target_allowed
 from .models import Profile,SessionToken,LiveBroadcast,LiveAdmission,LiveComment,LiveLike,LiveReport,LiveRoomTicket,FinancialOperation,UserBlock
 from . import finance
 from .mobile_admin import require_admin,audit
@@ -23,7 +23,10 @@ def require_moderator(request):
     from .admin_security import require
     require(request,'live.moderate',request.method!='GET')
 
+def room_audio_enabled():return os.environ.get('LAYALI_ROOM_AUDIO_ENABLED')=='1'
+
 def enabled():return os.environ.get('LAYALI_LIVE_ENABLED')=='1' and bool(os.environ.get('LIVEKIT_API_KEY') and os.environ.get('LIVEKIT_API_SECRET'))
+def native_live_poc_enabled():return os.environ.get('LAYALI_NATIVE_LIVE_POC')=='1'
 def room_name(row):return 'live-'+str(row.pk)
 def jwt_token(grants,identity=None,metadata=None,ttl=30):
     now=int(time.time());p={'iss':os.environ['LIVEKIT_API_KEY'],'iat':now,'nbf':now-5,'exp':now+ttl,'video':grants}
@@ -72,9 +75,12 @@ def authorized(row,user):
     if row.invite_only and not moderator(user) and user.pk!=row.owner_id and not row.invited.filter(pk=user.pk).exists():raise ApiError('invitation_required',403)
     if LiveAdmission.objects.filter(broadcast=row,user=user,banned=True).exists():raise ApiError('broadcast_forbidden',403)
 
-def describe(row,user):
+def describe(row,user,identity=None):
+    if identity is None:
+        from .public_presence import public_presence
+        identity=public_presence(row.owner)
     admission=LiveAdmission.objects.select_related('operation').filter(broadcast=row,user=user).first()
-    return {'id':row.pk,'owner_id':row.owner_id,'owner_name':row.owner.profile.display_name or row.owner.username,'avatar_url':row.owner.profile.avatar_url,'title':row.title,'mode':row.mode,'speaker_count':1+__import__('core.models',fromlist=['LiveSeat']).LiveSeat.objects.filter(admission__broadcast=row,status='approved',admission__banned=False).count(),'max_speakers':row.max_speakers,'private':row.private,'password_protected':bool(row.password_hash),'invite_only':row.invite_only,'price_cents':row.price_cents,'max_viewers':row.max_viewers,'viewers':row.viewers,'minimum_seconds':row.minimum_seconds,'status':row.status,'gifts_enabled':row.gifts_enabled,'likes':LiveLike.objects.filter(broadcast=row).count(),'liked':LiveLike.objects.filter(broadcast=row,user=user).exists(),'following':__import__('core.models',fromlist=['Follow']).Follow.objects.filter(user=user,creator=row.owner).exists(),'owner':row.owner_id==user.pk,'admitted':bool(admission and not admission.banned),'payment_status':admission.operation.status if admission and admission.operation_id else 'free','refund_policy':f'يُحجز السعر عند التأكيد. تستحق الخدمة بعد {row.minimum_seconds} ثانية من إتاحة الوسائط أثناء اتصالك. يُعاد الحجز إذا انتهى البث قبل ذلك. لا يتكرر الدفع لإعادة الدخول في البث نفسه.'}
+    return {'id':row.pk,'owner_id':row.owner_id,'owner_name':identity['name'],'avatar_url':identity['avatar_url'],'selected_frame':identity['selected_frame'],'owner_frame':identity['selected_frame'],'owner_level':identity['level'],'owner_verified':identity['identity_verified'],'title':row.title,'mode':row.mode,'speaker_count':1+__import__('core.models',fromlist=['LiveSeat']).LiveSeat.objects.filter(admission__broadcast=row,status='approved',admission__banned=False).count(),'max_speakers':row.max_speakers,'private':row.private,'password_protected':bool(row.password_hash),'invite_only':row.invite_only,'price_cents':row.price_cents,'max_viewers':row.max_viewers,'viewers':row.viewers,'minimum_seconds':row.minimum_seconds,'status':row.status,'gifts_enabled':row.gifts_enabled,'likes':LiveLike.objects.filter(broadcast=row).count(),'liked':LiveLike.objects.filter(broadcast=row,user=user).exists(),'following':__import__('core.models',fromlist=['Follow']).Follow.objects.filter(user=user,creator=row.owner).exists(),'owner':row.owner_id==user.pk,'admitted':bool(admission and not admission.banned),'payment_status':admission.operation.status if admission and admission.operation_id else 'free','refund_policy':f'يُحجز السعر عند التأكيد. تستحق الخدمة بعد {row.minimum_seconds} ثانية من إتاحة الوسائط أثناء اتصالك. يُعاد الحجز إذا انتهى البث قبل ذلك. لا يتكرر الدفع لإعادة الدخول في البث نفسه.'}
 
 def financial_locks(row):
     ids=list(LiveAdmission.objects.filter(broadcast=row).values_list('user_id',flat=True))+[row.owner_id]
@@ -86,13 +92,14 @@ def close(row,reason='ended',failed=False):
         financial_locks(row)
         locked=LiveBroadcast.objects.select_for_update().get(pk=row.pk)
         if locked.status not in LIVE:return
-        locked.status='failed' if failed else 'ended';locked.ended_at=timezone.now();locked.viewers=0;locked.end_reason=reason[:200];locked.cleanup_pending=True;locked.save()
+        locked.status='failed' if failed else 'ended';locked.ended_at=timezone.now();locked.viewers=0;locked.end_reason=reason[:200];locked.cleanup_pending=True;locked.watch_media_ready=False;locked.save()
         for a in LiveAdmission.objects.filter(broadcast=locked).select_related('operation__buyer','operation__creator'):
             if a.operation_id and a.operation.status=='held':finance.refund(a.operation,'انتهى البث قبل اكتمال مدة الخدمة')
-        from .models import LiveSeat,LiveRoomModerator,LivePK
+        from .models import LiveSeat,LiveRoomModerator,LivePK,LivePKInvitation
         LiveSeat.objects.filter(admission__broadcast=locked).delete()
         LiveRoomModerator.objects.filter(broadcast=locked).delete()
         LivePK.objects.filter(broadcast=locked,cancelled_at__isnull=True,ends_at__gt=timezone.now()).update(cancelled_at=timezone.now())
+        LivePKInvitation.objects.filter(broadcast=locked,status='pending').update(status='cancelled',updated_at=timezone.now())
         LiveAdmission.objects.filter(broadcast=locked).update(connected=False,token_until=None)
         LiveComment.objects.filter(broadcast=locked).delete()
         LiveRoomTicket.objects.filter(admission__broadcast=locked).delete()
@@ -111,6 +118,14 @@ def synchronize(row,force=False):
     host_admission=LiveAdmission.objects.filter(broadcast=row,user_id=row.owner_id).select_related('session').first()
     if host and (not host_admission or not host_admission.session_id or host_admission.session.expires_at<=now):
         provider('RemoveParticipant',{'room':room_name(row),'identity':'host-'+str(row.owner_id)},room_name(row));host=None
+    # Enforce revoked separate playback grants even on an already connected
+    # participant. Reconnection can obtain only the current source grants.
+    def has_room_audio(peer):
+        return any(str(track.get('source','')).upper() in ('SCREEN_SHARE_AUDIO','4')
+                   for track in peer.get('tracks',[]))
+    invalid_host=bool(host and has_room_audio(host) and not (
+        room_audio_enabled() and row.mode=='audio' and host_admission and not host_admission.forced_mic_mute))
+    if invalid_host:host=None
     required_types=('AUDIO','0') if row.mode=='audio' else ('VIDEO','1')
     # A host muting their microphone must not make a voice room disappear
     # from discovery or force-close it after 45 seconds. Keep settlement time
@@ -119,19 +134,35 @@ def synchronize(row,force=False):
         str(t.get('type','AUDIO')).upper() in required_types and
         (row.mode=='audio' or not t.get('muted',False))
         for t in host.get('tracks',[])))
-    transmitting=bool(host and any(
-        str(t.get('type','AUDIO')).upper() in required_types and
-        not t.get('muted',False)
-        for t in host.get('tracks',[])))
+    # Paid watch time must reflect the host's live camera/microphone, not a
+    # separately published local music file or an unknown source.  Old provider
+    # snapshots that omit source remain compatible while music support is OFF.
+    def billable_track(track):
+        if str(track.get('type','')).upper() not in required_types or track.get('muted',False):
+            return False
+        source=str(track.get('source','')).upper()
+        expected=('MICROPHONE','2') if row.mode=='audio' else ('CAMERA','1')
+        if not source:
+            return not (row.mode=='audio' and room_audio_enabled())
+        return source in expected
+    transmitting=bool(host and any(billable_track(t) for t in host.get('tracks',[])))
     ids={str(p.get('identity')) for p in participants}
-    invalid=[]
+    invalid=['host-'+str(row.owner_id)] if invalid_host else []
     with transaction.atomic():
         financial_locks(row)
         locked=LiveBroadcast.objects.select_for_update().get(pk=row.pk)
         if locked.status not in LIVE:return
         previous=locked.last_checked_at
+        # A slow/concurrent provider response must never move the billing clock
+        # backwards or overwrite a newer authoritative observation.
+        if previous and now<=previous:
+            row.__dict__.update(locked.__dict__)
+            return
         previously_active=locked.status=='active'
+        previously_transmitting=locked.watch_media_ready
+        elapsed=(now-previous).total_seconds() if previous else 0
         locked.last_checked_at=now
+        locked.watch_media_ready=transmitting
         if host_media_ready:
             locked.status='active';locked.started_at=locked.started_at or now;locked.host_missing_at=None
         else:
@@ -148,13 +179,16 @@ def synchronize(row,force=False):
                 except ApiError:
                     seat.status='rejected';seat.save();invalid.append(str(a.pk));present=False
             media_peer=next((p for p in participants if str(p.get('identity'))==str(a.pk)),{})
-            if present and not seat and media_peer.get('tracks'):
+            if present and (has_room_audio(media_peer) or (not seat and media_peer.get('tracks'))):
                 invalid.append(str(a.pk));present=False
             from .models import LiveHostBan
             if present and (a.banned or LiveHostBan.objects.filter(host=locked.owner,user=a.user).exists() or not a.user.is_active or not a.session_id or not SessionToken.objects.filter(pk=a.session_id,expires_at__gt=now).exists() or (not moderator(a.user) and UserBlock.objects.filter(Q(user=locked.owner,blocked=a.user)|Q(user=a.user,blocked=locked.owner)).exists())):invalid.append(str(a.pk));present=False
             if present:viewers+=1
-            if present and a.connected and transmitting and previous and previously_active:
-                a.watched_seconds+=min(10,max(0,int((now-previous).total_seconds())))
+            if (present and a.connected and transmitting and previously_transmitting and
+                    previously_active and 0<elapsed<=12):
+                # Both adjacent authoritative observations confirm actual live
+                # media; long blind intervals or mute/resume do not accrue.
+                a.watched_seconds+=min(10,int(elapsed))
             a.connected=present
             if present:a.last_seen_at=now
             a.save(update_fields=['connected','last_seen_at','watched_seconds'])
@@ -209,7 +243,9 @@ def broadcasts(request):
         try:provider('ListRooms',{})
         except ApiError:reason='live_server_unavailable'
     if reason is None:
-        rows=LiveBroadcast.objects.filter(status__in=LIVE,owner__is_active=True).select_related('owner__profile').order_by('-viewers','-created_at')[:50]
+        rows=list(LiveBroadcast.objects.filter(status__in=LIVE,owner__is_active=True).select_related('owner__profile').order_by('-viewers','-created_at')[:50])
+        from .public_presence import public_presence_bulk
+        owner_identities=public_presence_bulk([row.owner for row in rows])
         for row in rows:
             try:synchronize(row)
             except ApiError:continue
@@ -218,7 +254,7 @@ def broadcasts(request):
             try:authorized(row,request.actor)
             except ApiError:continue
             if request.GET.get('q','').strip().lower() not in (row.title+' '+row.owner.profile.display_name+' '+row.owner.username).lower():continue
-            items.append(describe(row,request.actor))
+            items.append(describe(row,request.actor,owner_identities.get(row.owner_id)))
 
     # Only the owner can recover a room that was created before the Android
     # client managed to fetch its first admission ticket.
@@ -273,7 +309,7 @@ def admission(request,broadcast_id):
         raw=secrets.token_urlsafe(48)
         LiveRoomTicket.objects.filter(expires_at__lt=timezone.now()).delete()
         LiveRoomTicket.objects.create(digest=hashlib.sha256(raw.encode()).hexdigest(),admission=a,session=request.api_token,expires_at=timezone.now()+timedelta(seconds=30))
-    return JsonResponse({'url':request.build_absolute_uri(f'/api/live/{row.pk}/room'),'ticket':raw,'owner':request.actor.pk==row.owner_id,'mode':row.mode,'user_id':request.actor.pk})
+    return JsonResponse({'url':request.build_absolute_uri(f'/api/live/{row.pk}/room'),'ticket':raw,'owner':request.actor.pk==row.owner_id,'mode':row.mode,'user_id':request.actor.pk,'room_audio_enabled':room_audio_enabled() and request.actor.pk==row.owner_id and row.mode=='audio'})
 
 def join_token(a,session):
     if a.session_id!=session.pk:raise ApiError('live_authorization_required',403)
@@ -291,17 +327,48 @@ def join_token(a,session):
 @csrf_exempt
 def room(request,broadcast_id):
     if request.method!='POST':return HttpResponse(status=405)
+    native=request.POST.get('transport')=='native'
+    if native and not native_live_poc_enabled():
+        # Reject before ticket consumption; keep the established WebView path.
+        response=JsonResponse({'error':'native_live_poc_disabled'},status=409)
+        response['Cache-Control']='no-store'
+        return response
     try:
         with transaction.atomic():
-            ticket=LiveRoomTicket.objects.select_for_update(of=('self',)).select_related('admission__broadcast__owner','admission__user','admission__operation','session__user').filter(digest=hashlib.sha256(request.POST.get('ticket','').encode()).hexdigest(),admission__broadcast_id=broadcast_id,used_at__isnull=True,expires_at__gt=timezone.now(),session__expires_at__gt=timezone.now(),session__user__is_active=True).first()
+            tickets=LiveRoomTicket.objects.select_for_update(of=('self',)).select_related('admission__broadcast__owner','admission__user','admission__operation','session__user').filter(digest=hashlib.sha256(request.POST.get('ticket','').encode()).hexdigest(),admission__broadcast_id=broadcast_id,used_at__isnull=True,expires_at__gt=timezone.now(),session__expires_at__gt=timezone.now(),session__user__is_active=True)
+            if native:
+                header=request.headers.get('Authorization','')
+                if not header.startswith('Bearer ') or len(header)>256:
+                    raise ApiError('authentication_required',401)
+                tickets=tickets.filter(session__digest=hashlib.sha256(header[7:].encode()).hexdigest())
+            ticket=tickets.first()
             if not ticket:return HttpResponse(status=403)
-            a=ticket.admission;join=join_token(a,ticket.session);ticket.used_at=timezone.now();ticket.save(update_fields=['used_at'])
+            a=ticket.admission;join=join_token(a,ticket.session)
+            if native:
+                from .live_stage import publishing
+                can_publish,sources=publishing(a)
+                # Validate configuration before consuming the one-use ticket.
+                origin=os.environ.get('LIVEKIT_PUBLIC_URL',request.build_absolute_uri('/livekit').replace('https://','wss://'))
+                public=urlsplit(origin)
+                if public.scheme not in ('wss','ws') or not public.netloc or public.username or public.password or (public.scheme=='ws' and os.environ.get('LAYALI_TESTING')!='1'):
+                    raise ApiError('invalid_live_origin',503)
+            ticket.used_at=timezone.now();ticket.save(update_fields=['used_at'])
         nonce=secrets.token_urlsafe(24)
         control=signing.dumps({'session':ticket.session_id,'admission':a.pk},salt='live-control')
-        config={'id':str(broadcast_id),'token':join,'control':control,'url':os.environ.get('LIVEKIT_PUBLIC_URL',request.build_absolute_uri('/livekit').replace('https://','wss://')),'owner':a.user_id==a.broadcast.owner_id,'ownerId':a.broadcast.owner_id,'ownerPublicId':a.broadcast.owner.profile.public_id or '', 'ownerAvatar':a.broadcast.owner.profile.avatar_url,'ownerName':a.broadcast.owner.profile.display_name or a.broadcast.owner.username,'title':a.broadcast.title,'gifts':a.broadcast.gifts_enabled,'mode':a.broadcast.mode,'maxSpeakers':a.broadcast.max_speakers,'userId':a.user_id,'userName':a.user.profile.display_name or a.user.username,'userAvatar':a.user.profile.avatar_url,'private':a.broadcast.private,'inviteOnly':a.broadcast.invite_only}
+        from .public_presence import public_presence_bulk
+        identities=public_presence_bulk([a.broadcast.owner,a.user])
+        config={'ownerFrame':identities[a.broadcast.owner_id]['selected_frame'],'userFrame':identities[a.user_id]['selected_frame'],'id':str(broadcast_id),'token':join,'control':control,'url':os.environ.get('LIVEKIT_PUBLIC_URL',request.build_absolute_uri('/livekit').replace('https://','wss://')),'owner':a.user_id==a.broadcast.owner_id,'ownerId':a.broadcast.owner_id,'ownerPublicId':a.broadcast.owner.profile.public_id or '', 'ownerAvatar':a.broadcast.owner.profile.avatar_url,'ownerName':a.broadcast.owner.profile.display_name or a.broadcast.owner.username,'title':a.broadcast.title,'gifts':a.broadcast.gifts_enabled,'mode':a.broadcast.mode,'maxSpeakers':a.broadcast.max_speakers,'userId':a.user_id,'userName':a.user.profile.display_name or a.user.username,'userAvatar':a.user.profile.avatar_url,'private':a.broadcast.private,'inviteOnly':a.broadcast.invite_only,'roomAudioEnabled':room_audio_enabled() and a.user_id==a.broadcast.owner_id and a.broadcast.mode=='audio'}
         public=urlsplit(config['url'])
         if public.scheme not in ('wss','ws') or public.username or public.password or (public.scheme=='ws' and os.environ.get('LAYALI_TESTING')!='1'):raise ApiError('invalid_live_origin',503)
         ws_origin=public.scheme+'://'+public.netloc
+        if native:
+            # Exact existing short-lived JWT grants; no separate token service,
+            # room creation, charge, or role assignment.
+            response=JsonResponse({'transport':'native','id':str(broadcast_id),'url':config['url'],
+                'token':join,'owner':config['owner'],'mode':config['mode'],'user_id':config['userId'],
+                'can_publish':can_publish,'publish_sources':sources})
+            response['Cache-Control']='no-store';response['Referrer-Policy']='no-referrer'
+            return response
         response=render(request,'core/live_room.html',{'config':config,'nonce':nonce,'theme':'light' if request.POST.get('theme')=='light' else 'dark'})
         response['Cache-Control']='no-store';response['Referrer-Policy']='no-referrer'
         response['Content-Security-Policy']=f"default-src 'none'; script-src 'self' 'nonce-{nonce}'; style-src 'self' 'unsafe-inline'; connect-src 'self' {ws_origin}; media-src 'self' blob:; img-src 'self' data: https:; frame-ancestors 'none'; base-uri 'none'"
@@ -340,6 +407,7 @@ def room_events(request,broadcast_id):
     from .live_moderation import check_room_password,ensure_chat_allowed
     check_room_password(row,request.actor,a)
     if not a or (row.private and request.actor.pk!=row.owner_id and not moderator(request.actor) and not a.operation_id):raise ApiError('admission_required',403)
+    if a.operation_id and a.operation.status=='refunded':raise ApiError('admission_refunded',403)
     if request.method=='POST':
         action=request.payload.get('action')
         if action=='media_diagnostic':
@@ -356,12 +424,24 @@ def room_events(request,broadcast_id):
             return JsonResponse({'accepted':True})
         elif action=='comment':
             body=text(request.payload,'text',1,300)
-            ensure_chat_allowed(row,request.actor,body)
-            last=LiveComment.objects.filter(broadcast=row,user=request.actor).order_by('-created_at').first()
-            if last and (timezone.now()-last.created_at).total_seconds()<row.chat_slow_seconds and request.actor.pk!=row.owner_id:
-                raise ApiError('room_slow_mode',429)
-            if LiveComment.objects.filter(user=request.actor,created_at__gt=timezone.now()-timedelta(seconds=10)).count()>=5:raise ApiError('slow_down',429)
-            LiveComment.objects.create(broadcast=row,user=request.actor,text=body)
+            # Serialize concurrent submissions by account before checking flood
+            # counts. Existing moderation and length rules remain authoritative.
+            with transaction.atomic():
+                User.objects.select_for_update().get(pk=request.actor.pk)
+                current=LiveBroadcast.objects.select_for_update().get(pk=row.pk)
+                authorized(current,request.actor)
+                admission=LiveAdmission.objects.select_related('operation').filter(
+                    broadcast=current,user=request.actor,banned=False).first()
+                if not admission:raise ApiError('admission_required',403)
+                check_room_password(current,request.actor,admission)
+                if admission.operation_id and admission.operation.status=='refunded':raise ApiError('admission_refunded',403)
+                ensure_chat_allowed(current,request.actor,body)
+                now=timezone.now()
+                last=LiveComment.objects.filter(broadcast=current,user=request.actor).order_by('-created_at').first()
+                if last and (now-last.created_at).total_seconds()<current.chat_slow_seconds and request.actor.pk!=current.owner_id:
+                    raise ApiError('room_slow_mode',429)
+                if LiveComment.objects.filter(user=request.actor,created_at__gt=now-timedelta(seconds=10)).count()>=5:raise ApiError('slow_down',429)
+                LiveComment.objects.create(broadcast=current,user=request.actor,text=body)
         elif action=='like':LiveLike.objects.get_or_create(broadcast=row,user=request.actor)
         elif action=='audience_page':
             after=request.payload.get('after',0)
@@ -379,16 +459,22 @@ def room_events(request,broadcast_id):
             return JsonResponse({'names':[p['user__profile__display_name'] or p['user__username'] for p in people[:30]],
                                  'next':people[29]['pk'] if len(people)>30 else None})
         elif action=='follow_member':
-            from .models import Follow
-            from .admin_security import blocked
+            from .models import Follow,LiveSeat
             target_id=request.payload.get('user_id')
+            if type(request.payload.get('following')) is not bool:raise ApiError('invalid_follow')
             if type(target_id) is not int or target_id==request.actor.pk:
                 raise ApiError('invalid_user_id')
             target=User.objects.filter(pk=target_id,is_active=True).first()
             if not target or not LiveAdmission.objects.filter(broadcast=row,user=target,banned=False).exists():
                 raise ApiError('participant_unavailable',404)
-            if blocked(target,'ban') or UserBlock.objects.filter(Q(user=request.actor,blocked=target)|Q(user=target,blocked=request.actor)).exists():
-                raise ApiError('participant_unavailable',404)
+            if not follow_target_allowed(request.actor,target):raise ApiError('participant_unavailable',404)
+            # A member must actually be present in the active audience, approved stage,
+            # or the current bounded comment feed (not an arbitrary historical admission).
+            recent_comments=LiveComment.objects.filter(broadcast=row).order_by('-id').values_list('user_id',flat=True)[:50]
+            visible=(target_id==row.owner_id or LiveAdmission.objects.filter(broadcast=row,user=target,connected=True,banned=False).exists()
+                or LiveSeat.objects.filter(admission__broadcast=row,admission__user=target,admission__banned=False,status='approved').exists()
+                or target_id in recent_comments)
+            if not visible:raise ApiError('participant_unavailable',404)
             if request.payload.get('following') is False:
                 Follow.objects.filter(user=request.actor,creator=target).delete()
             else:
@@ -396,6 +482,8 @@ def room_events(request,broadcast_id):
         elif action=='follow':
             from .models import Follow
             if request.actor.pk==row.owner_id:raise ApiError('invalid_action')
+            if type(request.payload.get('following')) is not bool:raise ApiError('invalid_follow')
+            if not follow_target_allowed(request.actor,row.owner):raise ApiError('participant_unavailable',404)
             if request.payload.get('following') is False:
                 Follow.objects.filter(user=request.actor,creator=row.owner).delete()
             else:
@@ -409,7 +497,7 @@ def room_events(request,broadcast_id):
                 if not target or not LiveAdmission.objects.filter(broadcast=row,user=target).exists():raise ApiError('participant_unavailable',404)
             LiveReport.objects.create(broadcast=row,user=request.actor,target_user=target,
                                      reason=text(request.payload,'reason',3,500))
-        elif action in ('gift','seat_request','seat_decision','seat_leave','pin_comment','delete_comment','set_moderator','pk_start','pk_cancel'):
+        elif action in ('gift','seat_request','seat_decision','seat_leave','pin_comment','delete_comment','set_moderator','pk_start','pk_cancel','pk_invite','pk_accept','pk_decline','pk_cancel_invite','pk_end'):
             from .live_stage import action as stage_action
             stage_action(request,row,a)
         elif action in ('kick_user','mute_chat','unmute_chat','force_mute_mic','release_mic_mute',
@@ -432,7 +520,8 @@ def room_events(request,broadcast_id):
     row.refresh_from_db()
     comments=LiveComment.objects.filter(broadcast=row).select_related('user__profile').order_by('-id')[:50]
     result=describe(row,request.actor);result['comments']=[{'id':c.pk,'user_id':c.user_id,
-        'name':c.user.profile.display_name or c.user.username,'text':c.text} for c in reversed(comments)]
+        'name':c.user.profile.display_name or c.user.username,'text':c.text,
+        'created_at_ms':int(c.created_at.timestamp()*1000)} for c in reversed(comments)]
     from .live_stage import snapshot,room_moderator
     result.update(snapshot(row,request.actor));result['server_time']=timezone.now()
     result['started_at']=row.started_at
@@ -442,7 +531,8 @@ def room_events(request,broadcast_id):
             broadcast=row,connected=True).exclude(user=row.owner).select_related('user__profile')]
     result.update(audience_page(row,request.actor,0))
     from .models import Follow
-    visible_ids={x['user_id'] for field in ('comments','speakers','participants_visible') for x in result.get(field,[])}
+    visible_ids={x['user_id'] for field in ('comments','speakers','participants_visible','participants') for x in result.get(field,[])}
+    if request.method=='POST' and request.payload.get('action')=='follow_member':visible_ids.add(request.payload['user_id'])
     result['followed_ids']=list(Follow.objects.filter(user=request.actor,creator_id__in=visible_ids).values_list('creator_id',flat=True))
     apply_room_identity(result)
     return JsonResponse(result)
@@ -458,19 +548,28 @@ def audience_page(row,viewer,after):
 
 def apply_room_identity(result):
     from .public_presence import public_presence_bulk
-    groups = [result.get(key, []) for key in (
-        'speakers', 'comments', 'participants_visible', 'participants', 'seat_requests',
-    )]
-    user_ids = {item['user_id'] for group in groups for item in group}
-    identities = public_presence_bulk(User.objects.filter(pk__in=user_ids))
+    groups=[result.get(key,[]) for key in (
+        'speakers','comments','participants_visible','participants','seat_requests','top_supporters')]
+    pinned=result.get('pinned_comment')
+    if pinned:groups.append([pinned])
+    gifts=list(result.get('gift_events',[]))+list(result.get('confirmed_gift_chat',[]))
+    ids={item.get('user_id') for group in groups for item in group}
+    ids.update(g.get(k) for g in gifts for k in ('sender_id','recipient_id'))
+    ids={uid for uid in ids if type(uid) is int and uid>0}
+    identities=public_presence_bulk(User.objects.filter(pk__in=ids))
+    face_fields=('user_id','name','avatar_url','selected_frame','level','vip_tier','identity_verified')
     for group in groups:
         for item in group:
-            identity = identities[item['user_id']]
-            item.update({key: identity[key] for key in (
-                'name', 'avatar_url', 'public_id', 'selected_frame', 'level',
-                'level_color', 'vip_tier', 'identity_verified',
-            )})
-            item['vip'] = bool(identity['vip_tier'])
+            identity=identities.get(item.get('user_id'))
+            if not identity:continue
+            item.update({key:identity[key] for key in (
+                'name','avatar_url','public_id','selected_frame','level','level_color','vip_tier','identity_verified')})
+            item['vip']=bool(identity['vip_tier'])
+    for gift in gifts:
+        for name in ('sender','recipient'):
+            identity=identities.get(gift.get(name+'_id'))
+            if identity:
+                gift[name+'_identity']={key:identity[key] for key in face_fields}
 
 @csrf_exempt
 def control(request,broadcast_id):

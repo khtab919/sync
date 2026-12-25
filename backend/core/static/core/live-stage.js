@@ -54,7 +54,7 @@ function mediaMessage(e){
 }
 function message(e){if(e.name==='MediaFailure'){mediaMessage(e);return}$('connection').classList.remove('is-ready');$('status').textContent=({'insufficient_balance':'رصيدك لا يكفي. اشحن من المحفظة قبل إرسال الهدية.','broadcast_ended':'انتهى البث','stage_full':'اكتملت مقاعد الضيوف','pending_gift_retry':'أعد محاولة الهدية السابقة أولًا لتجنب خصم غير واضح.','invalid_gift_combo':'عدد الهدايا أو الإجمالي غير مسموح.','payment_request_conflict':'طلب الهدية تغيّر. تحقق من العملية السابقة قبل إعادة الإرسال.','media_permission_required':'لم تمنح إذن الميكروفون أو الكاميرا. يمكنك الاستمرار بالمشاهدة.','stage_unavailable':'طلبات الانضمام غير متاحة في هذا البث','price_confirmation_required':'تغير السعر؛ افتح الهدايا مجددًا','invalid_pk_teams':'اختر متحدثين متصلين في فريقين مختلفين','slow_down':'انتظر قليلًا قبل إعادة الطلب','pk_already_active':'هناك منافسة جارية بالفعل'})[e.message]||'تعذّر تنفيذ الطلب. تحقق من الاتصال.'}
 function releasePrepared(){for(const track of preparedTracks){track.detach().forEach(el=>el.closest('.tile')?.remove());track.stop()}preparedTracks=[]}
-function stop(label){window.RelaxiaGiftCinema?.stop();releasePrepared();if(closed)return;closed=true;room?.removeAllListeners();room?.disconnect();document.querySelectorAll('audio[data-live-remote]').forEach(el=>el.remove());$('ended').hidden=false;$('endedTitle').textContent=label;document.querySelectorAll('footer button,footer input').forEach(el=>el.disabled=true);$('video').replaceChildren();if($('sheet').open)$('sheet').close()}
+function stop(label){window.RelaxiaGiftCinema?.stop();releasePrepared();if(closed)return;closed=true;room?.removeAllListeners();room?.disconnect();document.querySelectorAll('audio[data-live-remote]').forEach(el=>el.remove());$('ended').hidden=false;$('endedTitle').textContent=label;document.querySelectorAll('footer button,footer input').forEach(el=>el.disabled=true);$('video').replaceChildren();if($('sheet').open)$('sheet').close();if($('liveEndDialog').open)$('liveEndDialog').close()}
 function leave(){window.RelaxiaGiftCinema?.stop();releasePrepared();document.querySelectorAll('audio[data-live-remote]').forEach(el=>el.remove());if(window.LayaliLive){leaving=true;closed=true;room?.disconnect();window.LayaliLive.closeRoom()}else stop('غادرت البث')}
 $('closeEnded').onclick=()=>window.LayaliLive?window.LayaliLive.closeRoom():history.back();
 // Fixed vector paths keep microphone/speaker states legible on Android WebView.
@@ -185,7 +185,9 @@ function positionRoomSheet(){
 window.addEventListener('resize',positionRoomSheet,{passive:true});
 window.visualViewport?.addEventListener('resize',positionRoomSheet,{passive:true});
 window.visualViewport?.addEventListener('scroll',positionRoomSheet,{passive:true});
+let currentGiftPreviewCleanup=null;
 function sheet(title){
+ currentGiftPreviewCleanup?.();currentGiftPreviewCleanup=null;
  if(title!=='متجر الهدايا'){
   activeGiftRecipientSync=null;
  }
@@ -203,6 +205,35 @@ function sheet(title){
 function button(box,label,fn,cls=''){const b=document.createElement('button');b.textContent=label;b.className=cls;b.onclick=async()=>{if(b.disabled)return;b.disabled=true;try{await fn()}catch(e){message(e)}finally{b.disabled=false}};box.appendChild(b);return b}
 function note(box,text){const p=document.createElement('p');p.textContent=text;box.appendChild(p)}
 function sectionHeading(box,title){const h=document.createElement('h3');h.className='room-setting-heading';h.textContent=title;box.append(h)}
+// The owner-end modal is independent of the menus and media lifecycle. A cancel
+// never invokes the control API; only an explicit confirm can submit one request.
+function createRoomEndFlow({owner,dialog,confirmButton,cancelButton,status,mayOpen,beforeOpen,send,onEnded}){
+ let pending=false,completed=false;
+ function setPending(value){pending=value;confirmButton.disabled=value;cancelButton.disabled=value;dialog.setAttribute('aria-busy',String(value));confirmButton.textContent=value?'جارٍ الإنهاء…':'تأكيد';}
+ function cancel(){if(pending||completed)return false;if(dialog.open)dialog.close();return true;}
+ function open(){if(!owner||completed||!mayOpen())return false;if(dialog.open)return true;beforeOpen();status.textContent='';setPending(false);dialog.showModal();cancelButton.focus();return true;}
+ async function confirm(){
+  if(!owner||!dialog.open||pending||completed||!mayOpen())return;
+  setPending(true);status.textContent='جارٍ طلب إنهاء البث من الخادم…';
+  try{
+   const result=await send();
+   if(result?.status!=='ended')throw Error('end_not_confirmed');
+   completed=true;status.textContent='تم إنهاء البث';
+   if(dialog.open)dialog.close();onEnded();
+  }catch(error){
+   // Keep the room and controls intact on timeout or failure. A retry is an
+   // explicit new confirmation, never an automatic duplicate request.
+   status.textContent='لم نتلقّ تأكيد إنهاء البث. تحقق من الاتصال ثم أعد المحاولة أو ألغِ الطلب.';
+  }finally{if(!completed)setPending(false);}
+ }
+ confirmButton.addEventListener('click',confirm);
+ cancelButton.addEventListener('click',cancel);
+ dialog.addEventListener('cancel',event=>{event.preventDefault();cancel();});
+ return {open,cancel,confirm,isPending:()=>pending};
+}
+const roomEndFlow=createRoomEndFlow({owner:config.owner,dialog:$('liveEndDialog'),confirmButton:$('liveEndConfirm'),cancelButton:$('liveEndCancel'),status:$('liveEndStatus'),mayOpen:()=>!closed&&!leaving,beforeOpen:()=>{if($('sheet').open)$('sheet').close();if(document.activeElement?.id==='text')document.activeElement.blur()},send:()=>api({action:'end'}),onEnded:()=>{if(closed||leaving)return;if(window.LayaliLive)leave();else stop('انتهى البث')}});
+window.relaxiaRequestEnd=()=>roomEndFlow.open();
+window.relaxiaHandleEndBack=()=>{if(!$('liveEndDialog').open)return false;roomEndFlow.cancel();return true;};
 function confirmActionSheet(title,explanation,action){
  const box=sheet(title);
  note(box,explanation);
@@ -299,14 +330,14 @@ function giftSheet(preferredRecipientId=chosenRoomMember,selectedPerson=null){
  const previewArt=document.createElement('div');previewArt.className='gift-preview-art';preview.append(previewArt);
  const previewText=document.createElement('div');previewText.className='gift-preview-text';preview.append(previewText);
  const previewName=document.createElement('strong');previewText.append(previewName);
- const previewHint=document.createElement('small');previewHint.textContent='مجسّم حيّ متحرك · صوت مخصص لكل هدية';previewText.append(previewHint);
- const previewButton=button(previewText,'معاينة الصوت',()=>{
-  if(selected&&window.RelaxiaGiftCinema){
-   window.RelaxiaGiftCinema.setSound(true);
-   window.RelaxiaGiftCinema.previewSound(selected.code);
-  }
+ const previewHint=document.createElement('small');previewHint.textContent='معاينة الهدية · الصوت اختياري';previewText.append(previewHint);
+ const previewButton=button(previewText,'معاينة الصوت مرة واحدة',()=>{
+  if(selected&&window.RelaxiaGiftCinema)window.RelaxiaGiftCinema.previewSound(selected.code);
  },'gift-preview-sound');
- let lastPreview;
+ let lastPreview,disposePreview=null;
+ const cleanupGiftPreview=()=>{$('sheet').removeEventListener('close',cleanupGiftPreview);disposePreview?.();disposePreview=null;window.RelaxiaGiftCinema?.stopPreviewSound?.();if(currentGiftPreviewCleanup===cleanupGiftPreview)currentGiftPreviewCleanup=null};
+ currentGiftPreviewCleanup=cleanupGiftPreview;
+ $('sheet').addEventListener('close',cleanupGiftPreview,{once:true});
  const tabs=document.createElement('div');tabs.className='gift-tabs';box.append(tabs);
  const grid=document.createElement('div');grid.className='gift-grid';box.append(grid);
  // Show purchasable choices before any optional cinema preview: the 3D preview
@@ -371,8 +402,14 @@ function giftSheet(preferredRecipientId=chosenRoomMember,selectedPerson=null){
    previewName.textContent=selected?.name||'اختر هدية';
    previewButton.disabled=!selected;
    preview.hidden=!selected;
+   disposePreview?.();disposePreview=null;window.RelaxiaGiftCinema?.stopPreviewSound?.();
    previewArt.replaceChildren();
-   if(selected){
+   if(selected&&window.RelaxiaGiftCinema?.posterUrl?.(selected.code)){
+    previewHint.textContent='حركة مرخّصة · صوت مستقل اختياري';disposePreview=window.RelaxiaGiftCinema.preview(previewArt,selected);
+   }else if(selected&&window.RelaxiaGiftCinema?.reviewCodes?.().length&&['gift_lion','gift_blue_whale','gift_supercar'].includes(selected.code)){
+    previewHint.textContent='الهدية السينمائية قيد المراجعة';disposePreview=window.RelaxiaGiftCinema.preview(previewArt,selected);
+   }else if(selected){
+    previewHint.textContent='معاينة الهدية · الصوت اختياري';
     const icon=document.createElement('img');
     icon.alt=selected.name;
     icon.onerror=()=>previewArt.replaceChildren(document.createTextNode(selected.symbol));
@@ -402,8 +439,11 @@ function giftSheet(preferredRecipientId=chosenRoomMember,selectedPerson=null){
    const medallion=document.createElement('span');medallion.className='gift-medallion';
    const icon=document.createElement('img');
    icon.className='gift-webp';icon.alt='';icon.loading='lazy';icon.decoding='async';
-   icon.onerror=()=>medallion.replaceChildren(document.createTextNode(g.symbol||g.name));
-   icon.src=g.icon_url;medallion.append(icon);
+   icon.onerror=()=>{medallion.classList.add('gift-art-unavailable');medallion.replaceChildren(document.createTextNode('الصورة غير متاحة'))};
+   const reviewPoster=window.RelaxiaGiftCinema?.posterUrl?.(g.code);
+   if(window.RelaxiaGiftCinema?.reviewCodes?.().length&&['gift_lion','gift_blue_whale','gift_supercar'].includes(g.code)){
+    medallion.textContent='قيد المراجعة';medallion.classList.add('gift-open-neutral-medallion');
+   }else{icon.src=reviewPoster||g.icon_url;medallion.append(icon)}
    b.classList.add('gift-'+String(g.code).replace(/[^a-z0-9_-]/g,''));
    const name=document.createElement('strong');name.textContent=g.name;
    const price=document.createElement('small');price.className='gift-price';price.textContent=g.price_cents.toLocaleString('ar')+' كوين';
@@ -535,7 +575,7 @@ function moreSheet(){
  });
  if(window.innerWidth<=380)button(box,'الرموز التعبيرية',()=>{$('sheet').close();$('emojiBtn').click()});
  button(box,state.liked?'أعجبك هذا البث':'إعجاب بالبث',()=>api({action:'like'}).then(refresh));
- if(!config.owner)button(box,state.following?'إلغاء متابعة المضيف':'متابعة المضيف',()=>api({action:'follow',following:!state.following}).then(refresh));
+ if(!config.owner)button(box,state.following?'إلغاء متابعة المضيف':'متابعة المضيف',()=>requestRoomFollow(config.ownerId,!state.following));
  button(box,'مشاركة الغرفة',()=>{$('sheet').close();$('share').click()});
  sectionHeading(box,'الإدارة والمعلومات');
  if(state.manage_room)button(box,'المشاهدون والمشرفون',peopleSheet);
@@ -559,11 +599,16 @@ function moreSheet(){
  });
  sectionHeading(box,'السلامة');
  button(box,'الإبلاغ عن البث',reportSheet);
- if(config.owner)button(box,'إنهاء البث للجميع',()=>confirmActionSheet(
-  'إنهاء البث','سيُغلق البث لجميع المشاهدين. لن يتم تسجيل البث أو حفظه.',
-  async()=>{await api({action:'end'});stop('انتهى البث')}
- ),'danger');
+ if(config.owner)button(box,'إنهاء البث للجميع',()=>roomEndFlow.open(),'danger');
 }
+const followPending=new Set();
+async function requestRoomFollow(userId,following){
+ if(!Number.isInteger(userId)||userId===config.userId||typeof following!=='boolean'||followPending.has(userId))return null;
+ followPending.add(userId);
+ try{const result=await api(userId===config.ownerId?{action:'follow',following}:{action:'follow_member',user_id:userId,following});drawState(result);return result}
+ finally{followPending.delete(userId)}
+}
+window.requestRoomFollow=requestRoomFollow;
 function qualitySheet(){const box=sheet('جودة الفيديو');note(box,'تتكيّف جودة النقل تلقائيًا. 1080p تعتمد على الكاميرا والجهاز والشبكة.');for(const q of [360,720,1080])button(box,q+'p',async()=>{const track=room.localParticipant.getTrackPublication(Track.Source.Camera)?.track;if(!track)throw Error('camera_unavailable');await track.restartTrack({resolution:{width:Math.round(q*16/9),height:q,frameRate:q===360?20:30},facingMode:facing});quality=q;$('sheet').close()})}
 function playEffects(){
  if(effectBusy||!giftQueue.length||closed||leaving)return;
@@ -595,7 +640,7 @@ function playEffects(){
   box.append(fallback);
  }
  const reduced=window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
- const duration=reduced?850:effect==='simple'?1700:effect==='depth'?3400:2600;
+ const duration=reduced?850:Math.max(effect==='simple'?1700:effect==='depth'?3400:2600,window.RelaxiaGiftCinema?.durationMs?.(g.code)||0);
  setTimeout(()=>{
   dispose?.();box.replaceChildren();box.hidden=true;
   if(targetSeat)targetSeat.classList.remove('gift-seat-glow');
@@ -660,29 +705,44 @@ function updateTelemetry(){
  $('liveElapsed').textContent=Number.isFinite(elapsed)&&!stale?formatElapsed(elapsed):'—';
 }
 setInterval(updateTelemetry,1000);
+function chatRows(result){
+ const comments=(Array.isArray(result.comments)?result.comments:[]).filter(c=>Number.isInteger(c.id)).map(c=>({...c,kind:'comment',chatKey:'comment:'+c.id}));
+ const gifts=(Array.isArray(result.confirmed_gift_chat)?result.confirmed_gift_chat:[]).filter(g=>g.settled===true&&Number.isInteger(g.id)&&Number.isInteger(g.sender_id)&&Number.isInteger(g.recipient_id)&&Number.isSafeInteger(g.created_at_ms)&&typeof g.name==='string'&&g.sender_identity?.user_id===g.sender_id&&g.recipient_identity?.user_id===g.recipient_id).map(g=>({...g,kind:'gift',chatKey:'gift:'+g.id}));
+ // Independent ID namespaces, server timestamps, bounded read-only aggregation.
+ const unique=new Map([...comments,...gifts].map(row=>[row.chatKey,row]));
+ return Array.from(unique.values()).sort((a,b)=>(Number(a.created_at_ms)||0)-(Number(b.created_at_ms)||0)||a.chatKey.localeCompare(b.chatKey)).slice(-75);
+}
 function reconcileComments(result){
- const box=$('messages'), comments=result.comments||[], signature=JSON.stringify([!!result.manage_room,comments]);
+ const box=$('messages'), comments=chatRows(result), signature=JSON.stringify([!!result.manage_room,comments]);
  if(lastComments===signature)return;lastComments=signature;
  const bottom=box.scrollHeight-box.clientHeight-box.scrollTop<38;
- const bounds=box.getBoundingClientRect(),oldRows=Array.from(box.querySelectorAll('[data-comment-id]'));
- const anchor=oldRows.find(el=>el.getBoundingClientRect().bottom>bounds.top),anchorId=anchor?.dataset.commentId,anchorTop=anchor?.getBoundingClientRect().top;
- const oldById=new Map(oldRows.map(el=>[el.dataset.commentId,el]));
- const ids=new Set(comments.map(c=>String(c.id)));
- oldRows.forEach(el=>{if(!ids.has(el.dataset.commentId))el.remove()});
+ const bounds=box.getBoundingClientRect(),oldRows=Array.from(box.querySelectorAll('[data-chat-key]'));
+ const anchor=oldRows.find(el=>el.getBoundingClientRect().bottom>bounds.top),anchorId=anchor?.dataset.chatKey,anchorTop=anchor?.getBoundingClientRect().top;
+ const oldById=new Map(oldRows.map(el=>[el.dataset.chatKey,el]));
+ const ids=new Set(comments.map(c=>c.chatKey));
+ oldRows.forEach(el=>{if(!ids.has(el.dataset.chatKey))el.remove()});
  box.querySelector('.comment-empty')?.remove();
  let cursor=box.firstChild;
  for(const c of comments){
-  const key=String(c.id),version=JSON.stringify([!!result.manage_room,c]);
+  const key=c.chatKey,version=JSON.stringify([!!result.manage_room,c]);
   let node=oldById.get(key);
   if(!node||node.dataset.version!==version){
-   const p=document.createElement('div');p.className='comment-bubble';const av=document.createElement('div');av.className='comment-avatar';renderPortrait(av,c);const body=document.createElement('div');body.className='comment-body';const name=document.createElement('span');name.className='comment-author';name.textContent=c.name;
- if(Number.isInteger(c.level)&&c.level>0){
-  const badge=document.createElement('small');badge.className='public-level';
-  badge.textContent='Lv '+c.level;name.append(badge);
- }
- if(c.vip_tier>0)name.append(' VIP '+c.vip_tier);
- if(c.identity_verified)name.append(' ✓');
- name.append(' · ');body.append(name,document.createTextNode(c.text));p.dataset.userId=String(c.user_id);p.dataset.commentId=String(c.id);p.append(av,body);if(result.manage_room){const manage=document.createElement('button');manage.type='button';manage.className='comment-actions';manage.textContent='⋯';manage.setAttribute('aria-label','إدارة تعليق '+(c.name||''));manage.onclick=()=>commentActionsSheet(c);p.append(manage)}
+   const p=document.createElement('div');p.className='comment-bubble';const av=document.createElement('div');av.className='comment-avatar';
+   const person=c.kind==='gift'?c.sender_identity:c;renderPortrait(av,person);
+   const body=document.createElement('div');body.className='comment-body';const name=document.createElement('span');name.className='comment-author';name.textContent=person.name;
+   if(Number.isInteger(person.level)&&person.level>0){const badge=document.createElement('small');badge.className='public-level';badge.textContent='Lv '+person.level;name.append(badge)}
+   if(person.vip_tier>0)name.append(' VIP '+person.vip_tier);
+   if(person.identity_verified)name.append(' ✓');
+   name.append(' · ');body.append(name);p.dataset.userId=String(person.user_id);p.dataset.chatKey=key;p.append(av,body);
+   if(c.kind==='gift'){
+    p.classList.add('confirmed-gift-chat');p.dataset.giftEventId=String(c.id);
+    const announcement=document.createElement('span');announcement.className='confirmed-gift-description';announcement.textContent='أرسل '+c.name+' ×'+Math.max(1,Number(c.combo_count)||1)+' إلى '+c.recipient_identity.name;body.append(announcement);
+    const poster=window.RelaxiaGiftCinema?.posterUrl?.(c.code);
+    if(poster){const art=document.createElement('img');art.className='confirmed-gift-art';art.src=poster;art.alt='';art.loading='lazy';art.onerror=()=>art.remove();p.append(art)}
+   }else{
+    body.append(document.createTextNode(c.text));p.dataset.commentId=String(c.id);
+    if(result.manage_room){const manage=document.createElement('button');manage.type='button';manage.className='comment-actions';manage.textContent='⋯';manage.setAttribute('aria-label','إدارة تعليق '+(c.name||''));manage.onclick=()=>commentActionsSheet(c);p.append(manage)}
+   }
    p.dataset.version=version;
    if(node){if(cursor===node)cursor=p;node.replaceWith(p)}node=p;
   }
@@ -691,7 +751,7 @@ function reconcileComments(result){
  }
  if(!comments.length){const blank=document.createElement('p');blank.className='comment-empty';blank.textContent='لا توجد تعليقات بعد · ابدأ الحوار';box.append(blank)}
  if(bottom)box.scrollTop=box.scrollHeight;
- else if(anchorId){const target=Array.from(box.children).find(el=>el.dataset.commentId===anchorId);if(target)box.scrollTop+=target.getBoundingClientRect().top-anchorTop}
+ else if(anchorId){const target=Array.from(box.children).find(el=>el.dataset.chatKey===anchorId);if(target)box.scrollTop+=target.getBoundingClientRect().top-anchorTop}
 }
 function drawState(result){state=result;telemetryReceivedAt=Date.now();
  if(config.mode==='audio')$('stage').dataset.theme=result.room_settings?.room_theme||'royal';
@@ -832,7 +892,7 @@ $('mute').onclick=async()=>{
 };
 $('camera').onclick=async()=>{try{await room.localParticipant.setCameraEnabled(cameraOff);cameraOff=!cameraOff;$('camera').textContent=cameraOff?'تشغيل الفيديو':'إيقاف الفيديو';if(!cameraOff){const track=room.localParticipant.getTrackPublication(Track.Source.Camera)?.track;if(track)renderTrack(track,room.localParticipant,true)}else document.querySelectorAll('.tile').forEach(t=>{if(t.dataset.identity===room.localParticipant.identity)t.remove()});layout()}catch(e){message(e)}};
 $('switch').onclick=async()=>{try{const next=facing==='user'?'environment':'user';await room.localParticipant.getTrackPublication(Track.Source.Camera)?.track?.restartTrack({facingMode:next});facing=next;document.querySelectorAll('.tile').forEach(t=>{if(t.dataset.identity===room.localParticipant.identity)t.querySelector('video').style.transform=facing==='user'?'scaleX(-1)':''})}catch(e){$('status').textContent='الكاميرا الأخرى غير متاحة'}};
-$('exit').onclick=()=>{if(config.owner){if(confirm('مغادرتك تنهي البث. هل تريد الإنهاء؟'))api({action:'end'}).then(leave).catch(message)}else leave()};
+$('exit').onclick=()=>{if(config.owner)roomEndFlow.open();else leave()};
 $('speaker').onclick=async()=>{
  speakerMuted=!speakerMuted;updateSpeakerControl();
  for(const el of document.querySelectorAll('audio[data-live-remote]')){
@@ -840,7 +900,7 @@ $('speaker').onclick=async()=>{
   if(!speakerMuted)try{await el.play()}catch(e){speakerMuted=true;el.muted=true;updateSpeakerControl();$('status').textContent='تعذر تشغيل الصوت. تحقق من صوت الجهاز وأذونات الوسائط.';break}
  }
 };
-$('follow').onclick=()=>api({action:'follow',following:!state.following}).then(refresh).catch(message);
+$('follow').onclick=()=>requestRoomFollow(config.ownerId,!state.following).catch(message);
 $('gift').onclick=giftSheet;$('guests').onclick=guestSheet;
 $('micQuick').onclick=()=>{if(speaking)$('mute').click();else guestSheet()};
 if($('requestMic'))$('requestMic').onclick=()=>guestSheet();
@@ -950,8 +1010,7 @@ if(config.mode==='audio'){
        }
        await loadPage(0);
      }else{
-       const updated=await api({action:'follow',following:!state.following});
-       drawState(updated);
+       await requestRoomFollow(config.ownerId,!state.following);
      }
    }catch(e){message(e)}finally{follow.disabled=false;syncHeader()}
  };
