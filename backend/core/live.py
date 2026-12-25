@@ -435,6 +435,8 @@ def room_events(request,broadcast_id):
         'name':c.user.profile.display_name or c.user.username,'text':c.text} for c in reversed(comments)]
     from .live_stage import snapshot,room_moderator
     result.update(snapshot(row,request.actor));result['server_time']=timezone.now()
+    result['started_at']=row.started_at
+    result['viewers_checked_at']=row.last_checked_at
     if room_moderator(row,request.actor):result['participants']=[{'user_id':x.user_id,
         'name':x.user.profile.display_name or x.user.username} for x in LiveAdmission.objects.filter(
             broadcast=row,connected=True).exclude(user=row.owner).select_related('user__profile')]
