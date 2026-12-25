@@ -41,19 +41,43 @@ function tone(){
   await host.getByRole('button',{name:'تشغيل',exact:true}).click();
   await host.waitForFunction(()=>!!room.localParticipant.getTrackPublication(Track.Source.ScreenShareAudio),null,{timeout:20000});
  }
- async function remote(guest){
-  await guest.waitForFunction(async()=>{for(const p of room.remoteParticipants.values()){
-   const t=p.getTrackPublication(Track.Source.ScreenShareAudio)?.track;
-   if(t&&[...(await t.getRTCStatsReport()).values()].some(s=>s.type==='inbound-rtp'&&s.bytesReceived>0))return true;
-  }return false},null,{timeout:30000});
-  await guest.evaluate(async()=>{
-    if(window.syntheticAnalyserContext)await window.syntheticAnalyserContext.close().catch(()=>{});
-    const pub=[...room.remoteParticipants.values()].map(p=>p.getTrackPublication(Track.Source.ScreenShareAudio)).find(p=>p?.track);
-    const ctx=new AudioContext(),a=ctx.createAnalyser(),silent=ctx.createGain();silent.gain.value=0;
-    ctx.createMediaStreamSource(new MediaStream([pub.track.mediaStreamTrack])).connect(a);a.connect(silent);silent.connect(ctx.destination);
-    window.syntheticAnalyserContext=ctx;await ctx.resume();
-    window.syntheticRms=()=>{const x=new Float32Array(a.fftSize);a.getFloatTimeDomainData(x);return Math.sqrt(x.reduce((s,v)=>s+v*v,0)/x.length)};
-  });await guest.waitForFunction(()=>window.syntheticRms()>.01,null,{timeout:15000});
+ async function remote(host,guest){
+  // Inbound stats are asynchronous; a subscription may be replaced between
+  // an RTP probe and the next JS evaluation. Require the *current* live track
+  // and decoded signal in the same bounded poll, never accept stale RTP.
+  try{
+   await guest.evaluate(async()=>{if(window.syntheticAnalyserContext)await window.syntheticAnalyserContext.close().catch(()=>{});window.syntheticAnalyserContext=null;window.syntheticAnalyserTrack=null;window.syntheticRms=()=>0});
+   await guest.waitForFunction(async()=>{
+    for(const p of room.remoteParticipants.values()){
+     const pub=p.getTrackPublication(Track.Source.ScreenShareAudio),t=pub?.track;
+     if(!t||t.mediaStreamTrack?.readyState!=='live')continue;
+     const stats=await t.getRTCStatsReport();
+     if(!stats||![...stats.values()].some(v=>v.type==='inbound-rtp'&&v.bytesReceived>0))continue;
+     const current=p.getTrackPublication(Track.Source.ScreenShareAudio);
+     if(current?.track!==t||t.mediaStreamTrack.readyState!=='live')continue;
+     if(window.syntheticAnalyserTrack!==t.mediaStreamTrack){
+      if(window.syntheticAnalyserContext)await window.syntheticAnalyserContext.close().catch(()=>{});
+      if(p.getTrackPublication(Track.Source.ScreenShareAudio)?.track!==t||t.mediaStreamTrack.readyState!=='live')continue;
+      const ctx=new AudioContext(),a=ctx.createAnalyser(),silent=ctx.createGain();silent.gain.value=0;
+      ctx.createMediaStreamSource(new MediaStream([t.mediaStreamTrack])).connect(a);a.connect(silent);silent.connect(ctx.destination);
+      window.syntheticAnalyserContext=ctx;window.syntheticAnalyserTrack=t.mediaStreamTrack;await ctx.resume();
+      window.syntheticRms=()=>{if(t.mediaStreamTrack.readyState!=='live')return -1;const x=new Float32Array(a.fftSize);a.getFloatTimeDomainData(x);return Math.sqrt(x.reduce((sum,v)=>sum+v*v,0)/x.length)};
+     }
+     if(p.getTrackPublication(Track.Source.ScreenShareAudio)?.track===t&&t.mediaStreamTrack.readyState==='live'&&window.syntheticRms()>.01)return true;
+    }
+    return false;
+   },null,{timeout:45000,polling:200});
+   assert.equal(await host.evaluate(()=>room.localParticipant.getTrackPublication(Track.Source.ScreenShareAudio)?.track?.mediaStreamTrack?.readyState),'live','host music source still live after decoded inbound signal');
+  }catch(error){
+   for(const [kind,page] of [['host',host],['guest',guest]]){
+    const diagnostic=await page.evaluate(()=>({connection:room?.state,status:state?.status,canPublish:state?.can_publish,sources:state?.publish_sources,
+      local:[...(room?.localParticipant?.trackPublications?.values()||[])].map(p=>({source:p.source,muted:!!p.isMuted,ready:p.track?.mediaStreamTrack?.readyState||null})),
+      remote:[...(room?.remoteParticipants?.values()||[])].flatMap(p=>[...p.trackPublications.values()].map(t=>({source:t.source,muted:!!t.isMuted,ready:t.track?.mediaStreamTrack?.readyState||null}))),
+      audioStatus:document.querySelector('#sheetBody [role=status]')?.textContent||''})).catch(()=>({unavailable:true}));
+    console.error('room audio synthetic diagnostic',kind,JSON.stringify(diagnostic));
+   }
+   throw error;
+  }
  }
  try{
   const created=await api(0,'/api/live',{title:'Synthetic paid room audio source QA',mode:'audio',private:true,price_cents:100,max_viewers:2,minimum_seconds:30,max_speakers:5});
@@ -72,7 +96,7 @@ function tone(){
   assert.equal(await guest.locator('#roomMusic').count(),0);
   assert.equal(await guest.evaluate(()=>state.publish_sources?.includes('screen_share_audio')||false),false);
   assert.equal((await api(1,'/api/live/'+row.id)).value.payment_status,'held');
-  await play(host);await remote(guest);assert.deepEqual(await mic(host),originalMic);
+  await play(host);await remote(host,guest);assert.deepEqual(await mic(host),originalMic);
   console.log('PASS distinct actual LiveKit inbound RTP + decoded tone; host-only');
   await guest.locator('#more').click();
   await guest.getByRole('button',{name:'كتم الموسيقى فقط',exact:true}).click();
@@ -80,11 +104,11 @@ function tone(){
   assert.equal(await guest.evaluate(()=>speakerMuted),false);
   await guest.getByRole('button',{name:'تشغيل الموسيقى',exact:true}).click();await guest.evaluate(()=>$('sheet').close());
   await host.locator('#sheetBody input[type=range]').evaluate(el=>{el.value='0';el.dispatchEvent(new Event('input'))});
-  await guest.waitForFunction(()=>window.syntheticRms()<.004,null,{timeout:10000});
+  await guest.waitForFunction(()=>window.syntheticRms()>=0&&window.syntheticRms()<.004,null,{timeout:10000});
   await host.locator('#sheetBody input[type=range]').evaluate(el=>{el.value='80';el.dispatchEvent(new Event('input'))});
   await guest.waitForFunction(()=>window.syntheticRms()>.01,null,{timeout:10000});
   await host.getByRole('button',{name:'إيقاف مؤقت',exact:true}).click();
-  await guest.waitForFunction(()=>window.syntheticRms()<.004,null,{timeout:10000});
+  await guest.waitForFunction(()=>window.syntheticRms()>=0&&window.syntheticRms()<.004,null,{timeout:10000});
   await host.getByRole('button',{name:'استئناف',exact:true}).click();
   await guest.waitForFunction(()=>window.syntheticRms()>.01,null,{timeout:10000});
   await sleep(33000);assert.equal((await api(1,'/api/live/'+row.id)).value.payment_status,'held');
@@ -95,7 +119,7 @@ function tone(){
   await host.evaluate(()=>$('sheet').close());await host.locator('#micQuick').click();
   await host.waitForFunction(()=>!room.localParticipant.getTrackPublication(Track.Source.Microphone)?.isMuted,null,{timeout:10000});
   const liveMic=await mic(host);assert.equal(liveMic.sid,originalMic.sid);
-  await play(host);await remote(guest);
+  await play(host);await remote(host,guest);
   // Simulated native capability revocation; authoritative backend source
   // revocation is independently verified by AudioGrantWatchTests.
   await host.evaluate(()=>{window.syntheticCapability=false;updateRoomMusic()});
