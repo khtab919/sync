@@ -14,7 +14,7 @@ on:
 
 
 env:
-  LAYALI_API_URL: ${{ inputs.api_url || vars.LAYALI_API_URL || 'https://165-227-128-113.sslip.io' }}
+  LAYALI_API_URL: ${{ inputs.api_url || (github.ref == 'refs/heads/review/relaxia-unified-ux-20261225' && 'https://relaxia-mobile-production.up.railway.app') || vars.LAYALI_API_URL || 'https://relaxia-mobile-production.up.railway.app' }}
 
 permissions:
   contents: write
