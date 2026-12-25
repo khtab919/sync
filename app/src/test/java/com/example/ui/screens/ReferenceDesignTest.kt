@@ -42,6 +42,19 @@ class ReferenceDesignTest {
         }
     }
 
+    @Test fun officialWebsiteOpensFixedHttpsAddressExternally() {
+        var launched: android.content.Intent? = null
+        compose.setContent { MyApplicationTheme { OfficialWebsiteRow { launched = it } } }
+        compose.onNodeWithText("الموقع الرسمي").assertIsDisplayed().performClick()
+        compose.runOnIdle {
+            val intent = requireNotNull(launched)
+            org.junit.Assert.assertEquals(android.content.Intent.ACTION_VIEW, intent.action)
+            org.junit.Assert.assertTrue(intent.hasCategory(android.content.Intent.CATEGORY_BROWSABLE))
+            org.junit.Assert.assertEquals("https://relaxia.space", intent.dataString)
+            org.junit.Assert.assertNull(intent.extras)
+        }
+    }
+
     @Test fun loginSwitchesToRealRegistrationFields() {
         compose.setContent {
             var register by remember { mutableStateOf(false) }

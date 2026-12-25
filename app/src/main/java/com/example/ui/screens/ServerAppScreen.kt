@@ -1387,6 +1387,7 @@ fun ServerAppScreen(baseUrl: String) {
                             ReferenceRow(Icons.Rounded.SupportAgent,"الدعم وخدمة العملاء"){message="";open("الدعم وخدمة العملاء")}
                             ReferenceRow(Icons.Rounded.Block,"الحسابات المحظورة"){open("الحسابات المحظورة")}
                             ReferenceRow(Icons.Rounded.Info,"من نحن"){open("من نحن")}
+                            OfficialWebsiteRow()
                             ReferenceRow(Icons.Rounded.PersonOutline, "تعديل الملف الشخصي") { editProfile() }
                             ReferenceRow(Icons.Rounded.Shield, "الخصوصية وضوابط المحتوى") { open("سياسة الخصوصية") }
                             ReferenceRow(Icons.Rounded.Flag, "إرسال بلاغ") { open("إرسال بلاغ") }
@@ -1395,6 +1396,7 @@ fun ServerAppScreen(baseUrl: String) {
                         "من نحن", "سياسة الخصوصية" -> item { FormColumn {
                             Text(if (screen == "من نحن") "Relaxia" else "خصوصيتك وحدودك أولًا", style = MaterialTheme.typography.headlineLarge)
                             Text(if (screen == "من نحن") "مساحة عربية للبالغين لاكتشاف صنّاع المحتوى وخدماتهم والتواصل معهم، بمحتوى غير صريح وواجهات هادئة وواضحة." else "تُحفظ بيانات حسابك ورسائلك وحجوزاتك على خادم Relaxia. يُمنع المحتوى الجنسي الصريح والعري والتحرش ومشاركة بيانات الآخرين دون إذن. الريلز متاحة للحسابات المسجلة، والخدمات تُراجع قبل ظهورها. لا تضع معلومات دفع حساسة داخل المحادثات.", style = MaterialTheme.typography.bodyLarge)
+                            if (screen == "من نحن") OfficialWebsiteRow()
                         } }
                         "الحجوزات" -> {
                             if (rows.isEmpty() && !loading && contentError.isBlank()) item { ReferenceEmpty(Icons.Rounded.ShoppingBag, "لا توجد حجوزات بعد", "اكتشف الخدمات واختر ما يناسبك."); Box(Modifier.padding(horizontal = 24.dp)) { ReferencePrimary("استكشاف الخدمات") { tab = 2; back() } } }
@@ -1940,6 +1942,27 @@ internal fun ReferenceLogin(register: Boolean, busy: Boolean, notice: String, us
                 ReferencePrimary(if(register)"إنشاء حساب"else"دخول",ready){submit()}
                 TextButton(toggle,enabled=!busy,modifier=Modifier.align(Alignment.CenterHorizontally)){Text(if(register)"لديك حساب؟ تسجيل الدخول"else"جديد هنا؟ أنشئ حسابًا")}
             }}
+        }
+    }
+}
+
+private const val RELAXIA_OFFICIAL_HOST = "relaxia.space"
+
+internal fun officialWebsiteIntent(): Intent =
+    Intent(Intent.ACTION_VIEW, Uri.Builder().scheme("https").authority(RELAXIA_OFFICIAL_HOST).build())
+        .addCategory(Intent.CATEGORY_BROWSABLE)
+
+@Composable
+internal fun OfficialWebsiteRow(onOpen: ((Intent) -> Unit)? = null) {
+    val context = LocalContext.current
+    ReferenceRow(Icons.Rounded.Language, "الموقع الرسمي", RELAXIA_OFFICIAL_HOST) {
+        try {
+            val intent = officialWebsiteIntent()
+            if (onOpen == null) context.startActivity(intent) else onOpen(intent)
+        } catch (_: android.content.ActivityNotFoundException) {
+            android.widget.Toast.makeText(context, "لا يوجد متصفح متاح لفتح الموقع.", android.widget.Toast.LENGTH_SHORT).show()
+        } catch (_: SecurityException) {
+            android.widget.Toast.makeText(context, "تعذّر فتح الموقع في المتصفح.", android.widget.Toast.LENGTH_SHORT).show()
         }
     }
 }
