@@ -85,11 +85,18 @@ function updateSpeakerControl(){
  button.setAttribute('aria-pressed',String(speakerMuted));
  button.title=speakerMuted?'تشغيل صوت الغرفة':'كتم صوت الغرفة';
 }
-function renderTrack(track,participant,local=false){
+const remoteAudioElements=new WeakMap();
+function hasRemoteRoomMusic(){return [...(room?.remoteParticipants?.values()||[])].some(peer=>peer.getTrackPublication(Track.Source.ScreenShareAudio)!=null)}
+function classifyRemoteAudio(el,track,publication){
+ if((publication?.source??track.source)===Track.Source.ScreenShareAudio)el.dataset.roomMusic='1';else delete el.dataset.roomMusic;
+ el.muted=speakerMuted||(roomMusicMuted&&el.dataset.roomMusic==='1');
+}
+function renderTrack(track,participant,local=false,publication=null){
+ if(!local&&track.kind===Track.Kind.Audio){const existing=remoteAudioElements.get(track);if(existing?.isConnected){classifyRemoteAudio(existing,track,publication);return existing}}
  const el=track.attach();el.controls=false;el.autoplay=true;el.playsInline=true;el.setAttribute('playsinline','');el.setAttribute('webkit-playsinline','');el.addEventListener('contextmenu',e=>e.preventDefault());
  if(track.kind===Track.Kind.Audio){
   if(local){track.detach(el);return}
-  el.dataset.liveRemote='1';if(track.source===Track.Source.ScreenShareAudio)el.dataset.roomMusic='1';el.muted=speakerMuted||(roomMusicMuted&&el.dataset.roomMusic==='1');document.body.appendChild(el);
+  el.dataset.liveRemote='1';classifyRemoteAudio(el,track,publication);document.body.appendChild(el);remoteAudioElements.set(track,el);
   el.play().catch(()=>{
     if(!closed&&!speakerMuted&&!(roomMusicMuted&&el.dataset.roomMusic==='1')){
       speakerMuted=true;el.muted=true;updateSpeakerControl();
@@ -157,13 +164,13 @@ async function connect(token){
   clearTimeout(identityRefresh);
   identityRefresh=setTimeout(()=>refresh().catch(message),80);
  });
- room.on(RoomEvent.TrackSubscribed,(track,pub,participant)=>renderTrack(track,participant));
- room.on(RoomEvent.TrackUnsubscribed,track=>{track.detach().forEach(el=>{const tile=el.closest('.tile');el.remove();tile?.remove()});layout()});
+ room.on(RoomEvent.TrackSubscribed,(track,pub,participant)=>renderTrack(track,participant,false,pub));
+ room.on(RoomEvent.TrackUnsubscribed,track=>{remoteAudioElements.delete(track);track.detach().forEach(el=>{const tile=el.closest('.tile');el.remove();tile?.remove()});layout()});
  room.on(RoomEvent.ConnectionStateChanged,s=>{if(s!==ConnectionState.Connected)roomMusic?.stop();updateRoomMusic();if(mediaFault)return;$('connection').classList.remove('is-ready');$('status').textContent=s===ConnectionState.Connected?((config.owner||speaking)&&!mediaReady?'جارٍ نشر الصوت والصورة…':'متصل'):s===ConnectionState.Reconnecting?'إعادة الاتصال…':'جارٍ الاتصال…'});
  room.on(RoomEvent.ConnectionQualityChanged,(q,p)=>{if(p===room.localParticipant&&['poor','lost'].includes(String(q).toLowerCase())){$('connection').classList.remove('is-ready');$('status').textContent='الشبكة ضعيفة · يجري تكييف الجودة'}});
  room.on(RoomEvent.ActiveSpeakersChanged,participants=>{activeSpeakerIds=new Set(participants.map(p=>p.identity));document.querySelectorAll('.audio-person').forEach(el=>el.classList.toggle('speaking',activeSpeakerIds.has(el.dataset.identity)))});
  room.on(RoomEvent.Disconnected,()=>{roomMusic?.stop();if(room===sessionRoom&&!closed&&!leaving)reconnect()});
- await connectWithTimeout(room,config.url,token);updateRoomMusic();mediaRetryExhausted=false;$('reconnectAction').hidden=true;for(const participant of room.remoteParticipants.values()){for(const publication of participant.trackPublications.values()){if(publication.isSubscribed&&publication.track)renderTrack(publication.track,participant);}}if(closed||leaving){room.removeAllListeners();await room.disconnect();releasePrepared();return}if(config.owner||speaking)await enableTracks();$('status').textContent='مباشر';
+ await connectWithTimeout(room,config.url,token);updateRoomMusic();mediaRetryExhausted=false;$('reconnectAction').hidden=true;for(const participant of room.remoteParticipants.values()){for(const publication of participant.trackPublications.values()){if(publication.isSubscribed&&publication.track)renderTrack(publication.track,participant,false,publication);}}if(closed||leaving){room.removeAllListeners();await room.disconnect();releasePrepared();return}if(config.owner||speaking)await enableTracks();$('status').textContent='مباشر';
  $('follow').hidden=config.mode!=='audio'&&config.owner;$('gift').hidden=true;$('speaker').hidden=config.mode!=='audio';updateSpeakerControl();updateQuickMic();
  layout();if(!polling){polling=true;poll()}
  }catch(e){room?.removeAllListeners();try{await room?.disconnect()}finally{releasePrepared();mediaReady=false}throw e}
@@ -527,7 +534,7 @@ function moreSheet(){
  sectionHeading(box,'الصوت والفيديو');
  note(box,config.mode==='audio'?'إدارة الصوت والمشاركين في الغرفة':'إدارة الميكروفون والكاميرا وجودة الإرسال');
  if(roomMusic?.allowed())button(box,'إضافة موسيقى من الهاتف',roomMusicSheet);
- if(config.mode==='audio'&&!config.owner&&document.querySelector('audio[data-room-music]'))button(box,roomMusicMuted?'تشغيل الموسيقى':'كتم الموسيقى فقط',()=>{roomMusicMuted=!roomMusicMuted;for(const el of document.querySelectorAll('audio[data-room-music]'))el.muted=speakerMuted||roomMusicMuted;moreSheet()});
+ if(config.mode==='audio'&&!config.owner&&hasRemoteRoomMusic())button(box,roomMusicMuted?'تشغيل الموسيقى':'كتم الموسيقى فقط',()=>{roomMusicMuted=!roomMusicMuted;for(const el of document.querySelectorAll('audio[data-room-music]'))el.muted=speakerMuted||roomMusicMuted;moreSheet()});
  if(config.mode==='audio')button(box,speakerMuted?'تشغيل صوت الغرفة':'كتم صوت الغرفة',()=>{$('sheet').close();$('speaker').click()});
  if(speaking){
   button(box,muted?'تشغيل ميكروفوني':'كتم ميكروفوني',()=>{$('sheet').close();$('mute').click()});

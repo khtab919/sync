@@ -104,7 +104,9 @@ function tone(){
   await play(host);const musicSid=await remote(host,guest);assert.deepEqual(await mic(host),originalMic);
   console.log('PASS distinct actual LiveKit inbound RTP + decoded tone; host-only');
   await guest.locator('#more').click();
-  await guest.getByRole('button',{name:'كتم الموسيقى فقط',exact:true}).click();
+  try{await guest.getByRole('button',{name:'كتم الموسيقى فقط',exact:true}).click({timeout:10000})}catch(e){
+   console.error('music-only menu diagnostics',JSON.stringify({guest:await guest.evaluate(()=>({room:room.state,music:[...room.remoteParticipants.values()].map(p=>{const pub=p.getTrackPublication(Track.Source.ScreenShareAudio);return pub?{source:pub.source,sid:pub.trackSid,subscribed:pub.isSubscribed,ready:pub.track?.mediaStreamTrack?.readyState}:null}),audio:[...document.querySelectorAll('audio[data-live-remote]')].map(a=>({music:a.dataset.roomMusic||null,muted:a.muted}))})),host:await host.evaluate(()=>{const p=room.localParticipant.getTrackPublication(Track.Source.ScreenShareAudio);return {room:room.state,source:p?.source,sid:p?.trackSid,ready:p?.track?.mediaStreamTrack?.readyState,grant:state.publish_sources?.includes('screen_share_audio'),allowed:roomMusic?.allowed()}})}));throw e;
+  }
   assert.equal(await guest.evaluate(()=>document.querySelectorAll('audio[data-room-music]').length>0&&[...document.querySelectorAll('audio[data-room-music]')].every(x=>x.muted)),true);
   assert.equal(await guest.evaluate(()=>speakerMuted),false);
   await guest.getByRole('button',{name:'تشغيل الموسيقى',exact:true}).click();await guest.evaluate(()=>$('sheet').close());
