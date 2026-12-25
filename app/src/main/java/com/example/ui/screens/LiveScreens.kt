@@ -115,7 +115,6 @@ private fun liveError(e:Exception)=when(e.message){
     var listError by remember { mutableStateOf("") }
     var appliedQuery by remember { mutableStateOf("") }
     var refreshingList by remember { mutableStateOf(true) }
-    var chooseBroadcastMode by remember { mutableStateOf(false) }
     var checkedLive by remember { mutableStateOf(false) }
     var listRefresh by remember { mutableIntStateOf(0) }
     var ownRoomId by remember { mutableStateOf("") }
@@ -293,7 +292,7 @@ private fun liveError(e:Exception)=when(e.message){
                 Button(
                     onClick = {
                         if (resumableHostRoom.isNotBlank()) act { resumeHostRoom(resumableHostRoom) }
-                        else chooseBroadcastMode = true
+                        else create = true
                     },
                     enabled = !busy,
                     modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
@@ -358,33 +357,6 @@ private fun liveError(e:Exception)=when(e.message){
             }
         }
     }
-    if (chooseBroadcastMode && available && allowed) {
-        AlertDialog(
-            onDismissRequest = { chooseBroadcastMode = false },
-            title = { Text("اختر نوع البث") },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf(true to "غرفة صوتية", false to "بث فيديو").forEach { (audio, label) ->
-                        OutlinedButton(
-                            onClick = {
-                                audioOnly = audio
-                                speakers = if (audio) "9" else "1"
-                                chooseBroadcastMode = false
-                                create = true
-                            },
-                            shape = MaterialTheme.shapes.small,
-                            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
-                        ) {
-                            Icon(if (audio) Icons.Rounded.MicNone else Icons.Rounded.Videocam, null, Modifier.size(20.dp))
-                            Spacer(Modifier.width(8.dp))
-                            Text(label)
-                        }
-                    }
-                }
-            },
-            confirmButton = { TextButton(onClick = { chooseBroadcastMode = false }) { Text("إلغاء") } }
-        )
-    }
     selected?.let{row->
         AlertDialog(
             onDismissRequest={selected=null;roomPassword="";error=""},
@@ -423,7 +395,7 @@ private fun liveError(e:Exception)=when(e.message){
         )
     }
     }
-    if(create){LiveHostSetupScreen(onClose={if(initialCreate)back() else { create=false; error="" }},audioOnly=audioOnly,onAudioOnlyChange={audioOnly=it;speakers=if(it)"9"else"1"},title=title,onTitleChange={title=it},privateLive=privateLive,onPrivateLiveChange={privateLive=it},price=price,onPriceChange={price=it},inviteOnly=inviteOnly,onInviteOnlyChange={inviteOnly=it},invites=invites,onInvitesChange={invites=it},speakers=speakers,onSpeakersChange={speakers=it},limit=limit,onLimitChange={limit=it},minimum=minimum,onMinimumChange={minimum=it},gifts=gifts,onGiftsChange={gifts=it},giftGoal=giftGoal,onGiftGoalChange={giftGoal=it},maximumLimit=maximumLimit,busy=busy||!allowed||!available,
+    if(create){LiveHostSetupScreen(onClose={if(initialCreate)back() else { create=false; error="" }},audioOnly=audioOnly,onAudioOnlyChange={if(audioOnly!=it){audioOnly=it;speakers=if(it)"9"else"1"}},title=title,onTitleChange={title=it},privateLive=privateLive,onPrivateLiveChange={privateLive=it},price=price,onPriceChange={price=it},inviteOnly=inviteOnly,onInviteOnlyChange={inviteOnly=it},invites=invites,onInvitesChange={invites=it},speakers=speakers,onSpeakersChange={speakers=it},limit=limit,onLimitChange={limit=it},minimum=minimum,onMinimumChange={minimum=it},gifts=gifts,onGiftsChange={gifts=it},giftGoal=giftGoal,onGiftGoalChange={giftGoal=it},maximumLimit=maximumLimit,busy=busy||!allowed||!available,
         error=error.ifBlank {
             when {
                 !checkedLive -> ""

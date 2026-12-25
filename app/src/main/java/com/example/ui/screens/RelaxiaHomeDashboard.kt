@@ -1,17 +1,14 @@
 package com.example.ui.screens
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -39,15 +36,14 @@ internal fun RelaxiaHomeGreeting(profile: JSONObject, onProfile: () -> Unit) {
     }
 }
 
-internal enum class HomeBroadcastMode { Audio, Video }
+internal const val HomeBroadcastSetupRoute = "إعداد البث"
 
-/** Enter setup only after a mode is chosen; this control never starts a room. */
-@OptIn(ExperimentalMaterial3Api::class)
+/** Open the actual setup screen; do not start capture or create a room. */
 @Composable
-internal fun HomeStartBroadcastButton(onModeSelected: (HomeBroadcastMode) -> Unit) {
-    var showChoices by rememberSaveable { mutableStateOf(false) }
+internal fun HomeStartBroadcastButton(onOpenSetup: () -> Unit) {
     ExtendedFloatingActionButton(
-        onClick = { showChoices = true },
+        onClick = onOpenSetup,
+        modifier = Modifier.semantics { contentDescription = "ابدأ بث" },
         icon = { Icon(Icons.Rounded.Sensors, null, Modifier.size(21.dp)) },
         text = { Text("ابدأ بث", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold) },
         shape = MaterialTheme.shapes.large,
@@ -55,52 +51,6 @@ internal fun HomeStartBroadcastButton(onModeSelected: (HomeBroadcastMode) -> Uni
         contentColor = MaterialTheme.colorScheme.onPrimary,
         elevation = FloatingActionButtonDefaults.elevation(defaultElevation = 4.dp)
     )
-    if (showChoices) {
-        ModalBottomSheet(
-            onDismissRequest = { showChoices = false },
-            containerColor = MaterialTheme.colorScheme.surface,
-            shape = RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp)
-        ) {
-            Column(
-                Modifier.fillMaxWidth().verticalScroll(rememberScrollState())
-                    .padding(start = 16.dp, end = 16.dp, bottom = 18.dp),
-                verticalArrangement = Arrangement.spacedBy(9.dp)
-            ) {
-                Text("اختر نوع البث", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-                BroadcastModeOption("غرفة صوتية", "بالميكروفون فقط", Icons.Rounded.Mic) {
-                    showChoices = false
-                    onModeSelected(HomeBroadcastMode.Audio)
-                }
-                BroadcastModeOption("بث فيديو", "بالكاميرا والميكروفون", Icons.Rounded.Videocam) {
-                    showChoices = false
-                    onModeSelected(HomeBroadcastMode.Video)
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun BroadcastModeOption(title: String, detail: String, icon: ImageVector, onClick: () -> Unit) {
-    val colors = MaterialTheme.colorScheme
-    Surface(
-        onClick = onClick, modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp),
-        shape = MaterialTheme.shapes.medium, color = colors.surfaceContainerLow,
-        border = BorderStroke(1.dp, colors.outlineVariant)
-    ) {
-        Row(Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
-            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Surface(shape = MaterialTheme.shapes.extraSmall, color = colors.primaryContainer,
-                contentColor = colors.onPrimaryContainer) {
-                Box(Modifier.size(38.dp), contentAlignment = Alignment.Center) { Icon(icon, null, Modifier.size(21.dp)) }
-            }
-            Column(Modifier.weight(1f)) {
-                Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
-                Text(detail, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
-            }
-            Icon(Icons.Rounded.ChevronLeft, null, Modifier.size(19.dp), tint = colors.onSurfaceVariant)
-        }
-    }
 }
 
 @Composable

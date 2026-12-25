@@ -3,7 +3,7 @@ if(typeof LivekitClient==='undefined'||typeof RelaxiaMedia==='undefined')throw E
 const config=JSON.parse(document.getElementById('config').textContent),$=id=>document.getElementById(id);
 const {Room,RoomEvent,Track,ConnectionState}=LivekitClient;
 let room,closed=false,muted=false,speakerMuted=false,cameraOff=false,facing='user',commentsVisible=true,lastComments='',leaving=false,retrying=false,polling=false;
-let mediaRetryExhausted=false,telemetryReceivedAt=0;
+let mediaRetryExhausted=false,telemetryReceivedAt=0,audiencePortraitKey='';
 let activeSpeakerIds=new Set(),audioSeatSignature='',reconnectSince=0,controlFailures=0,connecting=false;
 let stableViewportHeight=Math.max(window.innerHeight||0,document.documentElement.clientHeight||0);
 function updateRoomViewport(){
@@ -573,7 +573,7 @@ function playEffects(){
  const effect=['simple','animated','depth'].includes(g.effect)?g.effect:'simple';
  box.className='gift-show gift-cinematic '+effect;
  if(effect==='depth')box.classList.add('gift-fullscreen');
- const activeSeat=(state.speakers||[]).find(s=>s.name===g.recipient);
+ const activeSeat=(state.speakers||[]).find(s=>Number.isInteger(g.recipient_id)?s.user_id===g.recipient_id:s.name===g.recipient);
  const targetSeat=activeSeat&&Array.from(document.querySelectorAll('#audioStage .audio-seat[data-identity]'))
   .find(el=>el.dataset.identity===activeSeat.identity);
  if(targetSeat)targetSeat.classList.add('gift-seat-glow');
@@ -595,7 +595,7 @@ function playEffects(){
   box.append(fallback);
  }
  const reduced=window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
- const duration=reduced?1100:effect==='simple'?2300:effect==='depth'?4400:3400;
+ const duration=reduced?850:effect==='simple'?1700:effect==='depth'?3400:2600;
  setTimeout(()=>{
   dispose?.();box.replaceChildren();box.hidden=true;
   if(targetSeat)targetSeat.classList.remove('gift-seat-glow');
@@ -647,16 +647,52 @@ function formatElapsed(ms){const n=Math.max(0,Math.floor(ms/1000)),parts=[Math.f
 function updateTelemetry(){
  const now=Date.now(),connected=room?.state===ConnectionState.Connected,stale=!telemetryReceivedAt||now-telemetryReceivedAt>10000||(Number.isFinite(Date.parse(state.viewers_checked_at))&&now+serverOffset-Date.parse(state.viewers_checked_at)>12000),count=state.viewers;
  const known=Number.isInteger(count)&&count>=0;
+ const strip=$('viewerPortraits'),people=(Array.isArray(state.participants_visible)?state.participants_visible:[]).filter(p=>p.connected===true&&p.user_id!==config.ownerId).slice(0,2),key=JSON.stringify(people.map(p=>[p.user_id,p.avatar_url]));
+ if(strip&&key!==audiencePortraitKey){audiencePortraitKey=key;strip.replaceChildren(...people.map(p=>{const el=document.createElement('span');el.className='viewer-portrait';if(/^https:\/\//.test(p.avatar_url||'')){const img=document.createElement('img');img.alt='';img.src=p.avatar_url;img.onerror=()=>img.remove();el.append(img)}return el}));}
+ if(strip)strip.hidden=stale||!connected||!people.length;
  $('viewerCount').textContent=known?String(count):'—';
  $('viewers').classList.toggle('telemetry-stale',stale||!connected);
  $('viewers').title=known?(stale||!connected?'آخر عدد معروف: ':'المتصلون دون المضيف: ')+count:'لم يصل العدد بعد';
  $('viewers').setAttribute('aria-label',$('viewers').title);
- const phase=stale||!connected||state.status==='reconnecting'?'غير مستقر':state.status==='active'?'مباشر':'جارٍ البدء';
+ const phase=!telemetryReceivedAt?'جارٍ البدء':stale||!connected||state.status==='reconnecting'?'غير مستقر':state.status==='active'?'مباشر':'جارٍ البدء';
  $('livePhase').textContent=phase; $('livePhase').parentElement.classList.toggle('telemetry-stale',phase!=='مباشر');
  const start=Date.parse(state.started_at),elapsed=Number.isFinite(start)&&Number.isFinite(serverOffset)?now+serverOffset-start:NaN;
  $('liveElapsed').textContent=Number.isFinite(elapsed)&&!stale?formatElapsed(elapsed):'—';
 }
 setInterval(updateTelemetry,1000);
+function reconcileComments(result){
+ const box=$('messages'), comments=result.comments||[], signature=JSON.stringify([!!result.manage_room,comments]);
+ if(lastComments===signature)return;lastComments=signature;
+ const bottom=box.scrollHeight-box.clientHeight-box.scrollTop<38;
+ const bounds=box.getBoundingClientRect(),oldRows=Array.from(box.querySelectorAll('[data-comment-id]'));
+ const anchor=oldRows.find(el=>el.getBoundingClientRect().bottom>bounds.top),anchorId=anchor?.dataset.commentId,anchorTop=anchor?.getBoundingClientRect().top;
+ const oldById=new Map(oldRows.map(el=>[el.dataset.commentId,el]));
+ const ids=new Set(comments.map(c=>String(c.id)));
+ oldRows.forEach(el=>{if(!ids.has(el.dataset.commentId))el.remove()});
+ box.querySelector('.comment-empty')?.remove();
+ let cursor=box.firstChild;
+ for(const c of comments){
+  const key=String(c.id),version=JSON.stringify([!!result.manage_room,c]);
+  let node=oldById.get(key);
+  if(!node||node.dataset.version!==version){
+   const p=document.createElement('div');p.className='comment-bubble';const av=document.createElement('div');av.className='comment-avatar';renderPortrait(av,c);const body=document.createElement('div');body.className='comment-body';const name=document.createElement('span');name.className='comment-author';name.textContent=c.name;
+ if(Number.isInteger(c.level)&&c.level>0){
+  const badge=document.createElement('small');badge.className='public-level';
+  badge.textContent='Lv '+c.level;name.append(badge);
+ }
+ if(c.vip_tier>0)name.append(' VIP '+c.vip_tier);
+ if(c.identity_verified)name.append(' ✓');
+ name.append(' · ');body.append(name,document.createTextNode(c.text));p.dataset.userId=String(c.user_id);p.dataset.commentId=String(c.id);p.append(av,body);if(result.manage_room){const manage=document.createElement('button');manage.type='button';manage.className='comment-actions';manage.textContent='⋯';manage.setAttribute('aria-label','إدارة تعليق '+(c.name||''));manage.onclick=()=>commentActionsSheet(c);p.append(manage)}
+   p.dataset.version=version;
+   if(node){if(cursor===node)cursor=p;node.replaceWith(p)}node=p;
+  }
+  if(node!==cursor)box.insertBefore(node,cursor);
+  cursor=node.nextSibling;
+ }
+ if(!comments.length){const blank=document.createElement('p');blank.className='comment-empty';blank.textContent='لا توجد تعليقات بعد · ابدأ الحوار';box.append(blank)}
+ if(bottom)box.scrollTop=box.scrollHeight;
+ else if(anchorId){const target=Array.from(box.children).find(el=>el.dataset.commentId===anchorId);if(target)box.scrollTop+=target.getBoundingClientRect().top-anchorTop}
+}
 function drawState(result){state=result;telemetryReceivedAt=Date.now();
  if(config.mode==='audio')$('stage').dataset.theme=result.room_settings?.room_theme||'royal';
  if($('sheet')?.open&&$('sheetTitle')?.textContent==='متجر الهدايا'&&activeGiftRecipientSync)activeGiftRecipientSync(result);
@@ -676,19 +712,12 @@ function drawState(result){state=result;telemetryReceivedAt=Date.now();
   requestMic.hidden=!!speaking;
   requestMic.textContent=result.seat_status==='pending'?'طلب الانضمام قيد المراجعة':'طلب الانضمام';
  }
- const signature=JSON.stringify([!!result.manage_room,result.comments||[]]);if(lastComments!==signature){lastComments=signature;const box=$('messages');const nearBottom=box.scrollHeight-box.clientHeight-box.scrollTop<38,previousScroll=box.scrollTop;box.replaceChildren();for(const c of result.comments||[]){const p=document.createElement('div');p.className='comment-bubble';const av=document.createElement('div');av.className='comment-avatar';renderPortrait(av,c);const body=document.createElement('div');body.className='comment-body';const name=document.createElement('span');name.className='comment-author';name.textContent=c.name;
- if(Number.isInteger(c.level)&&c.level>0){
-  const badge=document.createElement('small');badge.className='public-level';
-  badge.textContent='Lv '+c.level;name.append(badge);
- }
- if(c.vip_tier>0)name.append(' VIP '+c.vip_tier);
- if(c.identity_verified)name.append(' ✓');
- name.append(' · ');body.append(name,document.createTextNode(c.text));p.dataset.userId=String(c.user_id);p.dataset.commentId=String(c.id);p.append(av,body);if(result.manage_room){const manage=document.createElement('button');manage.type='button';manage.className='comment-actions';manage.textContent='⋯';manage.setAttribute('aria-label','إدارة تعليق '+(c.name||''));manage.onclick=()=>commentActionsSheet(c);p.append(manage)}box.append(p)}if(!(result.comments||[]).length){const blank=document.createElement('p');blank.className='comment-empty';blank.textContent='لا توجد تعليقات بعد · ابدأ الحوار';box.append(blank)}box.scrollTop=nearBottom?box.scrollHeight:Math.min(previousScroll,Math.max(0,box.scrollHeight-box.clientHeight))}
+ reconcileComments(result);
  $('pinned').hidden=!result.pinned_comment||!commentsVisible;if(result.pinned_comment)$('pinned').textContent='مثبّت · '+result.pinned_comment.name+': '+result.pinned_comment.text;
  $('goal').hidden=!result.gift_goal_cents;if(result.gift_goal_cents){if($('goalText'))$('goalText').textContent=(result.gift_total_cents||0)+' / '+result.gift_goal_cents;if($('goalProgress'))$('goalProgress').style.width=Math.min(100,Math.round(((result.gift_total_cents||0)/result.gift_goal_cents)*100))+'%';else $('goal').textContent='هدف الهدايا '+(result.gift_total_cents||0)+' / '+result.gift_goal_cents;}
  $('pk').hidden=!result.pk;document.body.classList.toggle('has-pk',!!result.pk);if(result.pk){const pk=result.pk;const teams=pk.teams.map(team=>team.map(id=>result.speakers?.find(s=>s.user_id===id)?.name||'مشارك').join(' + '));$('pkTeams').replaceChildren();for(let i=0;i<2;i++){const span=document.createElement('span');span.title=teams[i];span.textContent=(i===0?'الفريق الأول':'الفريق الثاني')+' · '+pk.scores[i];$('pkTeams').append(span)}const total=pk.scores[0]+pk.scores[1];$('pkProgress').value=total?pk.scores[0]/total*100:50;pkClock()}
  if(config.mode==='audio')drawAudioSeats(result);
- for(const g of result.gift_events||[]){if(haveGiftBaseline&&g.id>latestGift)giftQueue.push(g);latestGift=Math.max(latestGift,g.id)}haveGiftBaseline=true;giftQueue=giftQueue.slice(-4);playEffects();configurePublishing().catch(message);
+ for(const g of result.gift_events||[]){if(haveGiftBaseline&&g.id>latestGift){const previous=giftQueue.at(-1);if(previous&&Number.isInteger(g.sender_id)&&Number.isInteger(g.recipient_id)&&previous.sender_id===g.sender_id&&previous.recipient_id===g.recipient_id&&previous.code===g.code&&previous.effect===g.effect&&(Number(previous.combo_count)||1)+(Number(g.combo_count)||1)<=99){giftQueue[giftQueue.length-1]={...previous,combo_count:Math.max(1,Number(previous.combo_count)||1)+Math.max(1,Number(g.combo_count)||1),id:g.id};}else giftQueue.push(g);}latestGift=Math.max(latestGift,g.id)}haveGiftBaseline=true;giftQueue=giftQueue.slice(-12);playEffects();configurePublishing().catch(message);
 }
 function pkClock(){if(!state.pk)return;const pk=state.pk;const seconds=Math.max(0,Math.ceil((Date.parse(pk.ends_at)-Date.now()-serverOffset)/1000));$('pkTimer').textContent=pk.cancelled?'أُلغيت المنافسة':seconds>0?Math.floor(seconds/60)+':'+String(seconds%60).padStart(2,'0'):'انتهت المنافسة · '+(pk.scores[0]===pk.scores[1]?'تعادل':pk.scores[0]>pk.scores[1]?'الفريق الأول يتقدم':'الفريق الثاني يتقدم')}
 setInterval(pkClock,1000);

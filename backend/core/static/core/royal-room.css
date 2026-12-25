@@ -293,3 +293,12 @@ html[data-theme="light"] body.audio-mode #stage.royal-room #audioStage.seat-grid
 html[data-theme="light"] body.audio-mode #stage.royal-room #messages[role=log] :is(.comment-body,.comment-author){color:#19345b!important;}
 html[data-theme] body.audio-mode #stage.royal-room header .live-pill{display:inline-flex!important;min-width:0;white-space:normal!important;}
 html[data-theme] body.audio-mode.comments-hidden #stage.royal-room #audioStage.seat-grid{align-content:start!important;}
+
+/* Layered day surface (actual computed linear + radial gradient). */
+html[data-theme="light"] body.audio-mode #stage.royal-room{
+ background:radial-gradient(ellipse at 55% 8%,#fff9,transparent 48%),linear-gradient(155deg,#e3edff,#b7d0f1 72%)!important;
+}
+html[data-theme] body.audio-mode #stage.royal-room #messages[role=log]{overflow-anchor:none;overscroll-behavior:contain}
+html[data-theme="light"] body.audio-mode #stage.royal-room #audioStage .audio-seat :is(.audio-name,small){color:#19345b!important;}
+html[data-theme="light"] body.audio-mode #stage.royal-room #audioStage .empty-seat .seat-plus{background:#315580!important;border-color:#19345b!important;color:#f7fbff!important;}
+html[data-theme="light"] body.audio-mode #stage.royal-room #audioStage .empty-seat .seat-plus svg{color:#f7fbff!important;stroke:#f7fbff!important;}

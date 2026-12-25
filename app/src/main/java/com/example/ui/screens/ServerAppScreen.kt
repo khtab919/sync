@@ -1,5 +1,7 @@
 package com.example.ui.screens
 
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.animateFloatAsState
@@ -74,7 +76,6 @@ import com.example.ui.theme.*
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import org.json.JSONObject
-import java.math.BigDecimal
 import java.util.UUID
 
 private val destinations = listOf("تصفح", "ريلز", "العرض", "دردشة", "حسابي")
@@ -187,11 +188,16 @@ fun ServerAppScreen(baseUrl: String) {
     var emailPassword by remember { mutableStateOf("") }
     var profileEmail by rememberSaveable { mutableStateOf("") }
     var chatPrice by rememberSaveable { mutableStateOf("") }
-    var destination by rememberSaveable { mutableStateOf("") }
-    var withdrawalNetwork by rememberSaveable { mutableStateOf("usdttrc20") }
-    var recentTransactions by remember { mutableStateOf<List<JSONObject>>(emptyList()) }
+    val withdrawalAccountId = profile.optInt("id")
+    var withdrawalAmount by rememberSaveable(withdrawalAccountId) { mutableStateOf("") }
+    var destination by rememberSaveable(withdrawalAccountId) { mutableStateOf("") }
+    var withdrawalNetwork by rememberSaveable(withdrawalAccountId) { mutableStateOf("usdttrc20") }
+    var withdrawalHistory by remember(withdrawalAccountId) { mutableStateOf<List<JSONObject>>(emptyList()) }
+    var withdrawalHistoryLoaded by remember(withdrawalAccountId) { mutableStateOf(false) }
+    var recentTransactions by remember(withdrawalAccountId) { mutableStateOf<List<JSONObject>>(emptyList()) }
+    var recentTransactionsError by remember(withdrawalAccountId) { mutableStateOf(false) }
     var unreadNotifications by remember { mutableIntStateOf(0) }
-    var requestKey by rememberSaveable { mutableStateOf(UUID.randomUUID().toString()) }
+    var requestKey by rememberSaveable(withdrawalAccountId) { mutableStateOf(UUID.randomUUID().toString()) }
     var reportKind by rememberSaveable { mutableStateOf("service") }
     var reportId by rememberSaveable { mutableStateOf("") }
     var reason by rememberSaveable { mutableStateOf("") }
@@ -552,9 +558,12 @@ fun ServerAppScreen(baseUrl: String) {
                 "المحفوظات" -> rows = api.request("/api/saved").rows()
                 "الحجوزات" -> rows = api.request("/api/bookings").rows()
                 "المحفظة" -> {
-                    rows = api.request("/api/withdrawals").rows()
+                    withdrawalHistory = api.request("/api/withdrawals").rows()
+                    withdrawalHistoryLoaded = true
+                    recentTransactionsError = false
                     recentTransactions = try { api.request("/api/financial-history").rows().take(6) }
-                        catch (_: Exception) { emptyList() }
+                        catch (e: CancellationException) { throw e }
+                        catch (_: Exception) { recentTransactionsError = true; emptyList() }
                 }
                 "الإشعارات" -> {
                     val result = api.request("/api/notifications")
@@ -772,7 +781,7 @@ fun ServerAppScreen(baseUrl: String) {
         var heldRoom by remember { mutableStateOf("") }
         var miniTitle by remember { mutableStateOf("") }
         var miniMic by remember { mutableStateOf("مستمع") }
-        val liveRoute = screen in listOf("البث المباشر","الغرف الصوتية","بدء غرفة صوتية","بدء بث فيديو")
+        val liveRoute = screen in listOf("البث المباشر","الغرف الصوتية", HomeBroadcastSetupRoute,"بدء غرفة صوتية","بدء بث فيديو")
         if ((liveRoute || heldRoom.isNotBlank()) && activeCall.isBlank()) {
             val route = heldRoom.ifBlank { screen }
             val mini = !liveRoute
@@ -786,11 +795,11 @@ fun ServerAppScreen(baseUrl: String) {
             Box(if(mini) Modifier.size(1.dp) else Modifier.fillMaxSize()) {
                 LiveLobby(api,baseUrl,{showCreator(it)},{buyCredits()},
                     initialFilter = when (route) {
-                        "بدء بث فيديو" -> "video"
+                        HomeBroadcastSetupRoute, "بدء بث فيديو" -> "video"
                         "الغرف الصوتية", "بدء غرفة صوتية" -> "audio"
                         else -> "all"
                     },
-                    initialCreate = route == "بدء غرفة صوتية" || route == "بدء بث فيديو",
+                    initialCreate = route in listOf(HomeBroadcastSetupRoute, "بدء غرفة صوتية", "بدء بث فيديو"),
                     initialRoomId = selectedHomeRoomId,
                     minimized=mini,onMinimize={minimize(it)},onMicStatus={miniMic=it},
                     onRoomMessage={id,name->minimize(miniTitle.ifBlank{"الغرفة الصوتية"});startChat(id,name)},
@@ -848,9 +857,9 @@ fun ServerAppScreen(baseUrl: String) {
             floatingActionButtonPosition = if (showHomeBroadcast) FabPosition.Center else FabPosition.Start,
             floatingActionButton = {
                 when {
-                    showHomeBroadcast -> HomeStartBroadcastButton { mode ->
+                    showHomeBroadcast -> HomeStartBroadcastButton {
                         selectedHomeRoomId = ""
-                        open(if (mode == HomeBroadcastMode.Audio) "بدء غرفة صوتية" else "بدء بث فيديو")
+                        open(HomeBroadcastSetupRoute)
                     }
                     page.isBlank() && screen == "العرض" -> {
                         SmallFloatingActionButton(
@@ -872,7 +881,7 @@ fun ServerAppScreen(baseUrl: String) {
                     navigationIcon = { if (page.isNotBlank()) IconButton(onClick = { back() }) { Icon(Icons.Rounded.ArrowForward, "رجوع") } },
                     colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background),
                     actions = {
-                        if (screen in listOf("العرض", "دردشة")) IconButton(onClick={buyCredits()}){Icon(Icons.Rounded.AccountBalanceWallet,"الرصيد",Modifier.size(22.dp))}
+                        if (screen in listOf("العرض", "دردشة")) IconButton(onClick={buyCredits()}){RelaxiaCoin(Modifier.size(25.dp).semantics { contentDescription = "الرصيد" })}
                         if (screen in listOf("تصفح", "المحفظة")) {
                             BadgedBox(badge = {
                                 if (unreadNotifications > 0) Badge {
@@ -1040,7 +1049,7 @@ fun ServerAppScreen(baseUrl: String) {
                         ) { Icon(Icons.Rounded.ArrowForward, "رجوع", tint=Color.White) }
                     }
                 } else PullToRefreshBox(isRefreshing = loading, onRefresh = { if (!loading) revision++ }, modifier = Modifier.weight(1f)) {
-                LazyColumn(Modifier.fillMaxSize(), state=mainListState, contentPadding = PaddingValues(top = 6.dp, bottom = if(screen in listOf("تصفح", "العرض")) 68.dp else 24.dp), verticalArrangement = Arrangement.spacedBy(if (screen == "تصفح") 8.dp else 12.dp)) {
+                LazyColumn(Modifier.fillMaxSize().then(if (screen == "المحفظة") Modifier.imePadding() else Modifier), state=mainListState, contentPadding = PaddingValues(top = 6.dp, bottom = if(screen in listOf("تصفح", "العرض")) 68.dp else 24.dp), verticalArrangement = Arrangement.spacedBy(if (screen == "تصفح") 8.dp else 12.dp)) {
                     if ((loading && rows.isEmpty() && screen in listOf("دردشة", "الحجوزات", "المحفوظات", "ريلز")) || (loading && services.isEmpty() && screen == "العرض")) item { LuxurySkeletonCards() }
                     when (screen) {
                         "تصفح" -> {
@@ -1387,6 +1396,7 @@ fun ServerAppScreen(baseUrl: String) {
                             ReferenceRow(Icons.Rounded.SupportAgent,"الدعم وخدمة العملاء"){message="";open("الدعم وخدمة العملاء")}
                             ReferenceRow(Icons.Rounded.Block,"الحسابات المحظورة"){open("الحسابات المحظورة")}
                             ReferenceRow(Icons.Rounded.Info,"من نحن"){open("من نحن")}
+                            OfficialWebsiteRow()
                             ReferenceRow(Icons.Rounded.PersonOutline, "تعديل الملف الشخصي") { editProfile() }
                             ReferenceRow(Icons.Rounded.Shield, "الخصوصية وضوابط المحتوى") { open("سياسة الخصوصية") }
                             ReferenceRow(Icons.Rounded.Flag, "إرسال بلاغ") { open("إرسال بلاغ") }
@@ -1395,6 +1405,7 @@ fun ServerAppScreen(baseUrl: String) {
                         "من نحن", "سياسة الخصوصية" -> item { FormColumn {
                             Text(if (screen == "من نحن") "Relaxia" else "خصوصيتك وحدودك أولًا", style = MaterialTheme.typography.headlineLarge)
                             Text(if (screen == "من نحن") "مساحة عربية للبالغين لاكتشاف صنّاع المحتوى وخدماتهم والتواصل معهم، بمحتوى غير صريح وواجهات هادئة وواضحة." else "تُحفظ بيانات حسابك ورسائلك وحجوزاتك على خادم Relaxia. يُمنع المحتوى الجنسي الصريح والعري والتحرش ومشاركة بيانات الآخرين دون إذن. الريلز متاحة للحسابات المسجلة، والخدمات تُراجع قبل ظهورها. لا تضع معلومات دفع حساسة داخل المحادثات.", style = MaterialTheme.typography.bodyLarge)
+                            if (screen == "من نحن") OfficialWebsiteRow()
                         } }
                         "الحجوزات" -> {
                             if (rows.isEmpty() && !loading && contentError.isBlank()) item { ReferenceEmpty(Icons.Rounded.ShoppingBag, "لا توجد حجوزات بعد", "اكتشف الخدمات واختر ما يناسبك."); Box(Modifier.padding(horizontal = 24.dp)) { ReferencePrimary("استكشاف الخدمات") { tab = 2; back() } } }
@@ -1407,85 +1418,90 @@ fun ServerAppScreen(baseUrl: String) {
 
                         "المحفظة" -> {
                             item { FormColumn {
-                                ReferenceCard { Column(Modifier.padding(22.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                                val ownWallet = walletAccountId == withdrawalAccountId && withdrawalAccountId > 0
+                                val balanceReady = ownWallet && !walletLoading && walletError.isBlank() &&
+                                    wallet.has("withdrawable_coins") && !wallet.isNull("withdrawable_coins")
+                                ReferenceCard { Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                     Text("الرصيد المتاح", color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                    Text(usd(wallet.optLong("available_cents")), fontSize = 32.sp, fontWeight = FontWeight.Bold)
-                                    Text("المبلغ المحجوز: ${usd(wallet.optLong("reserved_cents"))}", color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                    Text("نقاط ترويجية: ${wallet.optLong("promotional_points")} · غير قابلة للسحب",
-                                        style = MaterialTheme.typography.bodySmall)
+                                    Text(if (ownWallet && wallet.has("available_cents") && !wallet.isNull("available_cents")) usd(wallet.optLong("available_cents")) else "غير متاح",
+                                        style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+                                    if (ownWallet && wallet.has("reserved_cents") && !wallet.isNull("reserved_cents"))
+                                        Text("المبلغ المحجوز: ${usd(wallet.optLong("reserved_cents"))}", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    if (ownWallet && wallet.has("promotional_points") && !wallet.isNull("promotional_points"))
+                                        Text("نقاط ترويجية: ${wallet.optLong("promotional_points")} · غير قابلة للسحب",
+                                            style = MaterialTheme.typography.bodySmall)
                                 } }
+                                WithdrawalForm(
+                                    withdrawable = if (balanceReady) wallet.optLong("withdrawable_coins") else null,
+                                    balanceReady = balanceReady,
+                                    eligible = profile.optBoolean("publishing_allowed"),
+                                    amount = withdrawalAmount,
+                                    onAmountChange = { withdrawalAmount = it; requestKey = UUID.randomUUID().toString() },
+                                    network = withdrawalNetwork,
+                                    onNetworkChange = { next ->
+                                        if (next != withdrawalNetwork) {
+                                            withdrawalNetwork = next; destination = ""; requestKey = UUID.randomUUID().toString()
+                                        }
+                                    },
+                                    address = destination,
+                                    onAddressChange = { destination = it.trim(); requestKey = UUID.randomUUID().toString() },
+                                    busy = submitting || walletLoading,
+                                    retryBalance = { revision++ }
+                                ) { draft -> perform {
+                                    val result = api.request("/api/withdrawals", "POST",
+                                        JSONObject().put("amount_cents", draft.cents)
+                                            .put("destination", draft.address)
+                                            .put("network", draft.network)
+                                            .put("request_key", requestKey))
+                                    withdrawalAmount = ""; destination = ""; requestKey = UUID.randomUUID().toString()
+                                    revision++
+                                    notice = if (result.optString("status") == "pending")
+                                        "سُجّل الطلب للمراجعة. لم تُرسل الأموال بعد."
+                                    else withdrawalStatusLabel(result.optString("status"))
+                                } }
+                            } }
+                            item { Text("طلبات السحب", Modifier.padding(horizontal = 20.dp, vertical = 10.dp),
+                                style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold) }
+                            if (withdrawalHistory.isEmpty()) item {
+                                Box(Modifier.padding(horizontal = 20.dp)) {
+                                    Text(when {
+                                        contentError.isNotBlank() -> "تعذّر تحديث طلبات السحب."
+                                        !withdrawalHistoryLoaded || loading -> "جارٍ تحميل الطلبات…"
+                                        else -> "لا توجد طلبات سحب."
+                                    }, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
+                            }
+                            items(withdrawalHistory, key = { "withdrawal-" + it.optString("id") }) { row ->
+                                Box(Modifier.padding(horizontal = 18.dp)) { WithdrawalHistoryCard(row) }
+                            }
+                            item { FormColumn {
                                 ReferencePrimary("إضافة رصيد", !submitting) { buyCredits() }
                                 RewardedPromoSection(api, profile.optInt("id"))
                                 ReferenceRow(Icons.Rounded.ReceiptLong, "سجل العمليات والإيصالات") { open("سجل العمليات") }
-                                Text("القابل للسحب من الدعم والحجوزات: ${wallet.optLong("withdrawable_coins")} كوين")
-                                Text("سحب USDT", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-                                Text("اختر الشبكة المطابقة لعنوانك. تعتمد الإدارة طلب السحب قبل تنفيذ التحويل عبر بوابة الدفع.",
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    FilterChip(withdrawalNetwork == "usdttrc20", {
-                                        withdrawalNetwork = "usdttrc20"; destination = ""; requestKey = UUID.randomUUID().toString()
-                                    }, label = { Text("Tron · TRC20") })
-                                    FilterChip(withdrawalNetwork == "usdtbsc", {
-                                        withdrawalNetwork = "usdtbsc"; destination = ""; requestKey = UUID.randomUUID().toString()
-                                    }, label = { Text("BNB · BEP20") })
-                                }
-                                Field(price, { price = it; requestKey = UUID.randomUUID().toString() }, "مبلغ السحب بالدولار", numeric = true)
-                                Field(destination, { destination = it.trim(); requestKey = UUID.randomUUID().toString() },
-                                    if (withdrawalNetwork == "usdttrc20") "عنوان TRC20 يبدأ T" else "عنوان BEP20 يبدأ 0x")
-                                val validDestination = if (withdrawalNetwork == "usdttrc20")
-                                    destination.matches(Regex("T[1-9A-HJ-NP-Za-km-z]{33}"))
-                                else destination.matches(Regex("0x[a-fA-F0-9]{40}"))
-                                if (destination.isNotBlank() && !validDestination)
-                                    Text("عنوان المحفظة لا يطابق الشبكة", color = MaterialTheme.colorScheme.error)
-                                ReferencePrimary("طلب سحب", !submitting && validDestination && runCatching { cents(price).toLong() in 1L..wallet.optLong("withdrawable_coins") }.getOrDefault(false)) { perform {
-                                    api.request("/api/withdrawals", "POST",
-                                        JSONObject().put("amount_cents", cents(price))
-                                            .put("destination", destination)
-                                            .put("network", withdrawalNetwork)
-                                            .put("request_key", requestKey))
-                                    price = ""; destination = ""; requestKey = UUID.randomUUID().toString()
-                                    revision++; notice = "سُجّل الطلب للمراجعة. لم تُرسل الأموال بعد."
-                                } }
                                 Text("المعاملات الأخيرة", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-                                if (recentTransactions.isEmpty() && !loading)
+                                if (recentTransactionsError)
+                                    Text("تعذّر تحميل المعاملات الأخيرة.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                else if (recentTransactions.isEmpty() && !loading)
                                     Text("لا توجد معاملات حديثة.", color = MaterialTheme.colorScheme.onSurfaceVariant)
                             } }
                             items(recentTransactions) { row ->
                                 Box(Modifier.padding(horizontal = 18.dp)) { ReferenceCard {
                                     Row(Modifier.fillMaxWidth().padding(16.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-                                        Column {
+                                        Column(Modifier.weight(1f)) {
                                             Text(when(row.optString("kind")) {
                                                 "withdrawal" -> "سحب USDT"
                                                 "topup" -> "إيداع رصيد"
                                                 else -> "حركة مالية"
                                             }, fontWeight = FontWeight.SemiBold)
-                                            Text(row.optString("status"), style = MaterialTheme.typography.bodySmall)
+                                            val status = row.optString("status")
+                                            Text(if (row.optString("kind") == "withdrawal") withdrawalStatusLabel(status) else operationLabel(status),
+                                                style = MaterialTheme.typography.bodySmall)
                                         }
-                                        Text(usd(row.optLong("amount_cents")), fontWeight = FontWeight.Bold)
+                                        if (row.has("amount_cents") && !row.isNull("amount_cents"))
+                                            Text(usd(row.optLong("amount_cents")), fontWeight = FontWeight.Bold)
                                     }
                                 } }
                             }
-                            item { Text("طلبات السحب", Modifier.padding(horizontal = 20.dp, vertical = 10.dp),
-                                style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold) }
-                            items(rows) { row -> Box(Modifier.padding(horizontal = 18.dp)) {
-                                ReferenceCard { Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    Text(usd(row.optLong("amount_cents")), fontWeight = FontWeight.Bold)
-                                    Text(when(row.optString("status")) {
-                                        "pending" -> "قيد مراجعة الإدارة"
-                                        "approved" -> "موافقة الإدارة · بانتظار إرسال التحويل"
-                                        "dispatching", "dispatch_review", "verification_required" -> "بانتظار تحقق بوابة الدفع"
-                                        "processing" -> "التحويل قيد التنفيذ"
-                                        "paid" -> "اكتمل السحب"
-                                        "rejected" -> "مرفوض · أعيد الرصيد"
-                                        else -> "قيد المراجعة"
-                                    })
-                                    Text(if(row.optString("network") == "usdtbsc") "USDT · BEP20" else "USDT · TRC20",
-                                        style = MaterialTheme.typography.bodySmall)
-                                    if(row.optString("payout_reference").isNotBlank())
-                                        Text("معرّف التحويل: " + row.optString("payout_reference"),
-                                            style = MaterialTheme.typography.bodySmall)
-                                } }
-                            } }
                         }
                         "الإشعارات" -> {
                             if(rows.isEmpty() && !loading && contentError.isBlank()) item {
@@ -1533,7 +1549,7 @@ fun ServerAppScreen(baseUrl: String) {
                             }
                         }
                         "إرسال بلاغ" -> item { FormColumn {
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { listOf("service" to "عرض", "reel" to "ريل", "user" to "حساب", "message" to "رسالة").forEach { (kind, label) -> FilterChip(reportKind == kind, { reportKind = kind }, label = { Text(label) }) } }
+                            ReportKindSelector(reportKind) { reportKind = it }
                             Field(reportId, { reportId = it.filter(Char::isDigit) }, "رقم العنصر", numeric = true)
                             Field(reason, { reason = it }, "سبب البلاغ", lines = 4)
                             ReferencePrimary("إرسال البلاغ", !submitting && reportId.toIntOrNull() != null) { perform {
@@ -1675,12 +1691,6 @@ fun ServerAppScreen(baseUrl: String) {
             }
         }
     }
-}
-
-private fun cents(value: String): Int {
-    val decimal = value.trim().toBigDecimalOrNull() ?: error("invalid_input")
-    return try { decimal.multiply(BigDecimal(100)).intValueExact().also { require(it >= 0) } }
-    catch (_: Exception) { error("invalid_input") }
 }
 
 @Composable
@@ -1940,6 +1950,27 @@ internal fun ReferenceLogin(register: Boolean, busy: Boolean, notice: String, us
                 ReferencePrimary(if(register)"إنشاء حساب"else"دخول",ready){submit()}
                 TextButton(toggle,enabled=!busy,modifier=Modifier.align(Alignment.CenterHorizontally)){Text(if(register)"لديك حساب؟ تسجيل الدخول"else"جديد هنا؟ أنشئ حسابًا")}
             }}
+        }
+    }
+}
+
+private const val RELAXIA_OFFICIAL_HOST = "relaxia.space"
+
+internal fun officialWebsiteIntent(): Intent =
+    Intent(Intent.ACTION_VIEW, Uri.Builder().scheme("https").authority(RELAXIA_OFFICIAL_HOST).build())
+        .addCategory(Intent.CATEGORY_BROWSABLE)
+
+@Composable
+internal fun OfficialWebsiteRow(onOpen: ((Intent) -> Unit)? = null) {
+    val context = LocalContext.current
+    ReferenceRow(Icons.Rounded.Language, "الموقع الرسمي", RELAXIA_OFFICIAL_HOST) {
+        try {
+            val intent = officialWebsiteIntent()
+            if (onOpen == null) context.startActivity(intent) else onOpen(intent)
+        } catch (_: android.content.ActivityNotFoundException) {
+            android.widget.Toast.makeText(context, "لا يوجد متصفح متاح لفتح الموقع.", android.widget.Toast.LENGTH_SHORT).show()
+        } catch (_: SecurityException) {
+            android.widget.Toast.makeText(context, "تعذّر فتح الموقع في المتصفح.", android.widget.Toast.LENGTH_SHORT).show()
         }
     }
 }
@@ -2439,6 +2470,9 @@ private fun friendlyError(code: String?): String = when (code) {
     "verified_creator_required", "creator_account_required" -> "صلاحية النشر موقوفة لهذا الحساب. تواصل مع الدعم."
     "identity_verification_required" -> "خادم التطبيق ما زال بالنسخة القديمة. حدّثه لتفعيل عرض الريلز للجميع."
     "paid_chat_requires_verified_payment" -> "المحادثة مدفوعة. الدفع غير مفعّل بعد، ولم تُرسل الرسالة."
+    "invalid_withdrawal_network_or_address" -> "عنوان المحفظة لا يطابق شبكة السحب المختارة."
+    "invalid_amount_cents" -> "المبلغ خارج الحد المدعوم. راجع قيمة السحب."
+    "idempotency_conflict" -> "لم يُؤكّد هذا الطلب. راجع الطلبات السابقة قبل إرسال طلب آخر."
     "insufficient_withdrawable_earnings" -> "المبلغ يتجاوز أرباح الدعم والحجوزات المتاحة للسحب."
     "bank_exchange_rate_unavailable" -> "تعذّر جلب سعر الليرة التركية. أعد المحاولة بعد قليل."
     "insufficient_funds" -> "رصيدك المتاح لا يكفي لطلب السحب."

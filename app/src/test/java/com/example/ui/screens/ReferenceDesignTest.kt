@@ -42,6 +42,19 @@ class ReferenceDesignTest {
         }
     }
 
+    @Test fun officialWebsiteOpensFixedHttpsAddressExternally() {
+        var launched: android.content.Intent? = null
+        compose.setContent { MyApplicationTheme { OfficialWebsiteRow { launched = it } } }
+        compose.onNodeWithText("الموقع الرسمي").assertIsDisplayed().performClick()
+        compose.runOnIdle {
+            val intent = requireNotNull(launched)
+            org.junit.Assert.assertEquals(android.content.Intent.ACTION_VIEW, intent.action)
+            org.junit.Assert.assertTrue(intent.hasCategory(android.content.Intent.CATEGORY_BROWSABLE))
+            org.junit.Assert.assertEquals("https://relaxia.space", intent.dataString)
+            org.junit.Assert.assertNull(intent.extras)
+        }
+    }
+
     @Test fun loginSwitchesToRealRegistrationFields() {
         compose.setContent {
             var register by remember { mutableStateOf(false) }
@@ -100,34 +113,62 @@ class ReferenceDesignTest {
     }
 
     @Test @Config(qualifiers = "ar-rSA-w320dp-h760dp-port-mdpi")
-    fun homeBroadcastChoiceRequiresExplicitModeAndFitsLargeText() {
-        val selected = mutableListOf<HomeBroadcastMode>()
+    fun homeBroadcastOpensRealSetupDirectlyAndFitsLargeRtlText() {
+        var opens = 0
+        var starts = 0
+        var openedRoute by mutableStateOf("")
+        var audio by mutableStateOf(false)
+        var paid by mutableStateOf(false)
         compose.setContent {
             MyApplicationTheme(darkTheme = true) {
                 CompositionLocalProvider(
-                    androidx.compose.ui.platform.LocalDensity provides androidx.compose.ui.unit.Density(1f, 1.6f)
+                    androidx.compose.ui.platform.LocalDensity provides androidx.compose.ui.unit.Density(1f, 1.6f),
+                    androidx.compose.ui.platform.LocalLayoutDirection provides androidx.compose.ui.unit.LayoutDirection.Rtl
                 ) {
-                    androidx.compose.material3.Scaffold(
-                        modifier = Modifier.fillMaxSize(),
-                        floatingActionButtonPosition = androidx.compose.material3.FabPosition.Center,
-                        floatingActionButton = { HomeStartBroadcastButton(onModeSelected = { selected.add(it) }) },
-                        bottomBar = { Spacer(Modifier.fillMaxWidth().height(68.dp)) }
-                    ) { padding -> Box(Modifier.fillMaxSize().padding(padding)) }
+                    if (openedRoute == HomeBroadcastSetupRoute) {
+                        renderHostSetup(
+                            audio = audio, offline = false, start = { starts++ },
+                            onAudioChange = { audio = it }, paid = paid, onPaidChange = { paid = it }
+                        )
+                    } else {
+                        androidx.compose.material3.Scaffold(
+                            modifier = Modifier.fillMaxSize(),
+                            floatingActionButtonPosition = androidx.compose.material3.FabPosition.Center,
+                            floatingActionButton = {
+                                HomeStartBroadcastButton {
+                                    opens++
+                                    openedRoute = HomeBroadcastSetupRoute
+                                }
+                            },
+                            bottomBar = { Spacer(Modifier.fillMaxWidth().height(68.dp)) }
+                        ) { padding -> Box(Modifier.fillMaxSize().padding(padding)) }
+                    }
                 }
             }
         }
-        val start = compose.onNode(hasText("ابدأ بث") and hasClickAction())
-        compose.onNodeWithText("غرفة صوتية").assertDoesNotExist()
-        start.assertExists().performClick()
-        compose.runOnIdle { org.junit.Assert.assertTrue(selected.isEmpty()) }
-        compose.onNodeWithText("غرفة صوتية").assertIsDisplayed()
-        compose.onNodeWithText("بث فيديو").assertIsDisplayed()
-        compose.onNodeWithText("غرفة صوتية").performClick()
+        compose.onNodeWithText("ابدأ بث", useUnmergedTree = true).assertIsDisplayed()
+        compose.onNodeWithText("إعداد البث").assertDoesNotExist()
+        compose.onNodeWithContentDescription("ابدأ بث").assertIsDisplayed().assertHasClickAction().performClick()
+        compose.onNodeWithText("إعداد البث").assertIsDisplayed()
         compose.onNodeWithText("اختر نوع البث").assertDoesNotExist()
-        start.performClick()
+        compose.onNodeWithText("بث فيديو").assertIsDisplayed().assertIsSelected()
+        compose.onNodeWithText("غرفة صوتية").assertIsDisplayed().performClick()
+        compose.onNodeWithText("غرفة صوتية").assertIsSelected()
+        compose.onNodeWithText("الميكروفون فقط").assertIsDisplayed()
         compose.onNodeWithText("بث فيديو").performClick()
+        compose.onNodeWithText("بث فيديو").assertIsSelected()
+        compose.onNodeWithText("معاينة الكاميرا").assertIsDisplayed()
+        compose.onNodeWithText("إيقاف المعاينة").assertDoesNotExist()
+        compose.onNodeWithText("دخول مدفوع").performScrollTo().assertIsDisplayed().performClick()
+        compose.onNodeWithText("الدخول المدفوع").assertIsDisplayed()
+        compose.onNode(isToggleable()).performClick()
+        compose.onNodeWithText("سعر الدخول من الرصيد").assertExists()
+        compose.onNodeWithText("حفظ").performClick()
+        compose.onNodeWithText("دخول مدفوع: 100 رصيد").performScrollTo().assertIsDisplayed().assertIsSelected()
         compose.runOnIdle {
-            org.junit.Assert.assertEquals(listOf(HomeBroadcastMode.Audio, HomeBroadcastMode.Video), selected)
+            org.junit.Assert.assertEquals(1, opens)
+            org.junit.Assert.assertEquals(0, starts)
+            org.junit.Assert.assertTrue(paid)
         }
         screenshot("23-home-broadcast-320-xl")
     }
@@ -575,10 +616,13 @@ class ReferenceDesignTest {
     }
 
     @androidx.compose.runtime.Composable
-    private fun renderHostSetup(audio: Boolean, offline: Boolean, retry: (() -> Unit)? = null, start: () -> Unit) {
+    private fun renderHostSetup(
+        audio: Boolean, offline: Boolean, retry: (() -> Unit)? = null, start: () -> Unit,
+        onAudioChange: (Boolean) -> Unit = {}, paid: Boolean = false, onPaidChange: (Boolean) -> Unit = {}
+    ) {
         LiveHostSetupScreen(
-            onClose = {}, audioOnly = audio, onAudioOnlyChange = {}, title = "", onTitleChange = {},
-            privateLive = false, onPrivateLiveChange = {}, price = "100", onPriceChange = {},
+            onClose = {}, audioOnly = audio, onAudioOnlyChange = onAudioChange, title = "", onTitleChange = {},
+            privateLive = paid, onPrivateLiveChange = onPaidChange, price = "100", onPriceChange = {},
             inviteOnly = false, onInviteOnlyChange = {}, invites = "", onInvitesChange = {},
             speakers = if (audio) "9" else "1", onSpeakersChange = {}, limit = "25",
             onLimitChange = {}, minimum = "30", onMinimumChange = {}, gifts = true, onGiftsChange = {},

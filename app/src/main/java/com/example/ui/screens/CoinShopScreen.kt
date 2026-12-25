@@ -22,22 +22,22 @@ import androidx.compose.material.icons.rounded.Payments
 import androidx.compose.material.icons.rounded.Smartphone
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.material.icons.rounded.Toll
+import androidx.compose.material.icons.rounded.CloudOff
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.foundation.background
-import androidx.compose.foundation.Canvas
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.text.style.TextAlign
 import com.example.data.api.LayaliApi
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
@@ -72,65 +72,35 @@ private fun storePackages(info:JSONObject):List<StorePackage>{
 }
 
 
+@Suppress("UNUSED_PARAMETER") // Retained for compatibility; internal ledger conversion is not a sale price.
 @Composable
-private fun Coin3DArtwork(coins:Int) {
-    val context=LocalContext.current
-    val bitmap=remember(context,coins){
-        runCatching {
-            context.assets.open("coins/ic_coin_${coins}.webp").use { android.graphics.BitmapFactory.decodeStream(it) }
-        }.getOrNull()
-    }
-    if(bitmap!=null) {
-        androidx.compose.foundation.Image(
-            bitmap=bitmap.asImageBitmap(),
-            contentDescription="مجسم كوينز بقيمة ${coins}",
-            modifier=Modifier.size(69.dp),
-            contentScale=androidx.compose.ui.layout.ContentScale.Fit
-        )
-    } else {
-        // Standalone signed APK still renders a functional card before art is packaged.
-        Icon(androidx.compose.material.icons.Icons.Rounded.Toll,
-            contentDescription="كوينز ${coins}",
-            modifier=Modifier.size(53.dp),tint=MaterialTheme.colorScheme.primary)
-    }
-}
-
-@Composable
-internal fun CoinPackage(coins:Int,bonus:Int,dollars:String,selected:Boolean,badge:String?,choose:()->Unit){
+internal fun CoinPackage(coins:Int,bonus:Int,dollars:String,selected:Boolean,badge:String?, enabled:Boolean = true,choose:()->Unit){
+    val colors = MaterialTheme.colorScheme
     Surface(
-        onClick=choose,
-        modifier=Modifier.testTag("pack_$coins"),
-        shape=RoundedCornerShape(22.dp),
-        color=MaterialTheme.colorScheme.surface,
-        contentColor=MaterialTheme.colorScheme.onSurface,
-        shadowElevation=if(selected)9.dp else 2.dp,
+        onClick=choose, enabled=enabled,
+        modifier=Modifier.fillMaxWidth().testTag("pack_$coins")
+            .semantics { this.selected = selected },
+        shape=RoundedCornerShape(24.dp),
+        color=if (selected) colors.primaryContainer else colors.surface,
+        contentColor=if (selected) colors.onPrimaryContainer else colors.onSurface,
+        shadowElevation=if(selected)3.dp else 0.dp,
         border=BorderStroke(if(selected)1.5.dp else 1.dp,
-            if(selected)MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant)
+            if(selected)colors.primary else colors.outlineVariant)
     ){
         Column(
-            modifier=Modifier.fillMaxWidth().heightIn(min=110.dp)
-                .padding(horizontal=4.dp,vertical=8.dp),
+            modifier=Modifier.fillMaxWidth().heightIn(min=158.dp).padding(horizontal=9.dp,vertical=12.dp),
             horizontalAlignment=Alignment.CenterHorizontally,
-            verticalArrangement=Arrangement.spacedBy(4.dp)
+            verticalArrangement=Arrangement.spacedBy(6.dp)
         ){
-            if(badge!=null) {
-                Surface(shape=RoundedCornerShape(10.dp),color=MaterialTheme.colorScheme.secondaryContainer){
-                    Text(badge,Modifier.padding(horizontal=7.dp,vertical=2.dp),
-                        color=MaterialTheme.colorScheme.onSurface,fontSize=9.sp,fontWeight=FontWeight.Bold,maxLines=1)
-                }
-            } else Spacer(Modifier.height(16.dp))
+            RelaxiaCoin(Modifier.size(56.dp))
             Text(java.text.NumberFormat.getIntegerInstance(java.util.Locale.US).format(coins)+" كوين",
-                fontSize=if(coins>=10000)13.sp else 14.sp,fontWeight=FontWeight.ExtraBold,
-                color=MaterialTheme.colorScheme.onSurface,maxLines=1)
-            Coin3DArtwork(coins)
-            if(bonus>0) {
-                Text("+${java.text.NumberFormat.getIntegerInstance(java.util.Locale.US).format(bonus)} نقطة ترويجية",
-                    fontSize=9.sp,fontWeight=FontWeight.SemiBold,color=MaterialTheme.colorScheme.primary,
-                    maxLines=1)
-            } else Spacer(Modifier.height(14.dp))
-            Surface(color=MaterialTheme.colorScheme.surfaceVariant,shape=RoundedCornerShape(50.dp)){
-                Text(if(selected)"محددة" else "اختيار",Modifier.padding(horizontal=10.dp,vertical=7.dp),
-                    color=MaterialTheme.colorScheme.onSurface,fontSize=12.sp,fontWeight=FontWeight.Bold,maxLines=1)
+                style=MaterialTheme.typography.titleMedium,fontWeight=FontWeight.Bold,textAlign=TextAlign.Center)
+            if(bonus>0) Text("+${java.text.NumberFormat.getIntegerInstance(java.util.Locale.US).format(bonus)} نقطة ترويجية",
+                style=MaterialTheme.typography.bodySmall,textAlign=TextAlign.Center)
+            if(badge!=null) Text(badge,style=MaterialTheme.typography.labelMedium,textAlign=TextAlign.Center)
+            Surface(color=colors.primary,contentColor=colors.onPrimary,shape=RoundedCornerShape(18.dp)){
+                Text("اختيار الباقة",Modifier.padding(horizontal=9.dp,vertical=7.dp),
+                    style=MaterialTheme.typography.labelMedium,fontWeight=FontWeight.Bold,textAlign=TextAlign.Center)
             }
         }
     }
@@ -159,6 +129,8 @@ internal fun CoinShopScreen(api:LayaliApi, back:()->Unit) {
     var preview by remember{mutableStateOf("")}
     var reference by rememberSaveable{mutableStateOf("")}
     var busy by remember{mutableStateOf(false)}
+    var catalogLoaded by remember { mutableStateOf(false) }
+    var catalogError by remember { mutableStateOf(false) }
     var note by remember{mutableStateOf("")}
     val quote=remember(quoteText){if(quoteText.isBlank())null else runCatching{JSONObject(quoteText)}.getOrNull()}
     val packages=remember(info){storePackages(info)}
@@ -175,8 +147,12 @@ internal fun CoinShopScreen(api:LayaliApi, back:()->Unit) {
         }
     }
     suspend fun reload(){
-        val updated=api.request("/api/payment-info")
+        val updated=try { api.request("/api/payment-info") }
+        catch (e: CancellationException) { throw e }
+        catch (e: Exception) { catalogError=true; throw e }
         info=updated
+        catalogLoaded=true
+        catalogError=false
         balance=api.request("/api/wallet").optLong("available_cents")
         val a=api.request("/api/topups").optJSONArray("items")
         rows=if(a==null)emptyList()else(0 until a.length()).map{a.getJSONObject(it)}
@@ -219,7 +195,7 @@ internal fun CoinShopScreen(api:LayaliApi, back:()->Unit) {
         }
         Surface(shape=RoundedCornerShape(24.dp),shadowElevation=2.dp,color=MaterialTheme.colorScheme.surface,border=BorderStroke(1.dp,MaterialTheme.colorScheme.outlineVariant)){
             Row(Modifier.fillMaxWidth().padding(horizontal=16.dp,vertical=10.dp),verticalAlignment=Alignment.CenterVertically){
-                Icon(androidx.compose.material.icons.Icons.Rounded.Toll, null, Modifier.size(23.dp), tint=MaterialTheme.colorScheme.primary)
+                RelaxiaCoin(Modifier.size(if (showSelection) 58.dp else 30.dp))
                 Spacer(Modifier.width(10.dp))
                 Column{
                     Text("رصيدك الحالي",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
@@ -239,18 +215,30 @@ internal fun CoinShopScreen(api:LayaliApi, back:()->Unit) {
         }
         if(!showOrders && submittedId.isBlank() && quote!=null) Text("أكمل عملية الدفع",style=MaterialTheme.typography.titleMedium,color=MaterialTheme.colorScheme.onSurface)
         if(!showSelection) Text("النقاط الترويجية منفصلة وغير قابلة للسحب.",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
-        if(note.isNotBlank())Text(note,color=MaterialTheme.colorScheme.primary)
-        if(busy)LuxuryLoadingStatus("جارٍ تحديث الطلب")
+        if(note.isNotBlank() && !(showSelection && catalogError))Text(note,color=MaterialTheme.colorScheme.primary)
+        if(busy && (!showSelection || catalogLoaded))LuxuryLoadingStatus("جارٍ تحديث الطلب")
         if(submittedId.isNotBlank()) {
             PurchaseStatusCard(submittedId,submittedAmount,submittedStatus)
             OutlinedButton(onClick={perform{reload();rows.firstOrNull{it.optString("id")==submittedId}?.let{submittedStatus=it.optString("status")}}},enabled=!busy,modifier=Modifier.fillMaxWidth()){Text("تحديث حالة الطلب")}
             TextButton(onClick={submittedId="";showOrders=true}){Text("عرض جميع طلباتي")}
             if(submittedStatus!="pending")TextButton(onClick={submittedId="";showOrders=false}){Text("شراء رصيد جديد")}
         } else if(!showOrders && quote==null){
-            if(packages.isEmpty()&&!busy) TextButton(onClick={perform{reload()}}){Text("إعادة تحميل الباقات")}
+            when {
+                !catalogLoaded && !catalogError -> LuxuryLoadingStatus("جارٍ تحميل الباقات")
+                catalogError -> {
+                    ReferenceEmpty(Icons.Rounded.CloudOff, "تعذّر تحديث الباقات", "تحقّق من اتصالك ثم أعد المحاولة.")
+                    OutlinedButton(onClick={perform{reload()}},enabled=!busy){Text("إعادة المحاولة")}
+                }
+                packages.isEmpty() -> ReferenceEmpty(Icons.Rounded.Toll, "لا توجد باقات متاحة", "ستظهر هنا الباقات عندما تتوفر.")
+            }
+            if(packages.isNotEmpty() && !catalogError) {
+            Text("باقات الكوينز",style=MaterialTheme.typography.titleLarge,fontWeight=FontWeight.Bold)
+            Text("اختر الباقة أولًا. يظهر المبلغ بعملة طريقة الدفع في عرض السعر.",style=MaterialTheme.typography.bodyMedium,color=MaterialTheme.colorScheme.onSurfaceVariant)
+
             val maxBonus=packages.maxOfOrNull{it.bonusPoints}?:0
             BoxWithConstraints(Modifier.fillMaxWidth()){
-                val columns=if(maxWidth>=480.dp)3 else 2
+                val fontScale=androidx.compose.ui.platform.LocalDensity.current.fontScale
+                val columns=when { maxWidth >= 540.dp && fontScale < 1.35f -> 3; maxWidth >= 272.dp && fontScale < 1.45f -> 2; else -> 1 }
                 Column(verticalArrangement=Arrangement.spacedBy(9.dp)){
                     packages.chunked(columns).forEach{line->
                         Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(9.dp)){
@@ -260,7 +248,7 @@ internal fun CoinShopScreen(api:LayaliApi, back:()->Unit) {
                                     CoinPackage(
                                         coins=option.coins,bonus=option.bonusPoints,
                                         dollars=BigDecimal.valueOf(option.coins.toLong(),2).toPlainString(),
-                                        selected=selected==option.coins,badge=badge
+                                        selected=selected==option.coins,badge=badge,enabled=!busy
                                     ){if (!busy) { selected=option.coins; showPaymentSheet=true }}
                                 }
                             }
@@ -269,7 +257,8 @@ internal fun CoinShopScreen(api:LayaliApi, back:()->Unit) {
                     }
                 }
             }
-            Text("اضغط على الباقة لاختيار وسيلة الدفع.",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+            if (maxBonus > 0) Text("النقاط الترويجية منفصلة عن الكوينز وغير قابلة للسحب.",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+            }
         }else if(!showOrders && quote!=null){
             Text("${quote.optInt("amount_cents")} كوين" + if(quote.optInt("bonus_cents")>0) " · +${quote.optInt("bonus_cents")} نقطة ترويجية" else "",fontSize=20.sp,fontWeight=FontWeight.Bold)
             Text(
