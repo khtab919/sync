@@ -16,7 +16,12 @@ class NativeStagePreviewActivityTest {
         listOf("معاينة البث المرئي","معاينة الغرفة الصوتية","معاينة التحدي","معاينة الهدايا").forEach { mode ->
             compose.onNodeWithText(mode).assertIsDisplayed().performClick()
             compose.onNodeWithText("معاينة · ليست بثًا").assertIsDisplayed()
-            compose.onNodeWithText("مضيف تجريبي").assertExists()
+            compose.onNodeWithTag("native-stage-host-name").assertIsDisplayed().assertTextEquals("مضيف تجريبي")
+            if(mode == "معاينة الهدايا") {
+                compose.onNodeWithContentDescription("شبكة الهدايا: 4 أعمدة").assertExists()
+                compose.runOnIdle { compose.activity.onBackPressedDispatcher.onBackPressed() }
+                compose.onNodeWithContentDescription("شبكة الهدايا: 4 أعمدة").assertDoesNotExist()
+            }
             compose.runOnIdle { compose.activity.onBackPressedDispatcher.onBackPressed() }
             compose.onNodeWithText("Relaxia · Native QA").assertIsDisplayed()
         }

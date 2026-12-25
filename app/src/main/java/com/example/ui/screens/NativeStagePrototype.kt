@@ -40,6 +40,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
@@ -289,7 +290,7 @@ internal fun NativeStagePrototype(
                 Column(Modifier.weight(1f)) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                         Text(host.name, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold,
-                            modifier = Modifier.weight(1f, fill = false), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            modifier = Modifier.weight(1f, fill = false).testTag("native-stage-host-name"), maxLines = 1, overflow = TextOverflow.Ellipsis)
                         if (host.verified) Icon(Icons.Rounded.Verified, "حساب موثق", Modifier.size(14.dp), tint = Ice)
                     }
                     Text(state.roomTitle.ifBlank { "غرفة مباشرة" }, fontSize = 10.sp, color = Pale,
