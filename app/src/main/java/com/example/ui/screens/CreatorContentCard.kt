@@ -75,7 +75,8 @@ internal fun CreatorContentCard(
             Text(title,style=MaterialTheme.typography.titleMedium,fontWeight=FontWeight.Bold)
             if(image.startsWith("https://")){
                 Box(Modifier.fillMaxWidth().height(210.dp)){
-                    ReferenceImage(image,Modifier.fillMaxSize())
+                    if (!locked && type == "photo") OpenableFittedPhoto(image,Modifier.fillMaxSize())
+                    else ReferenceImage(image,Modifier.fillMaxSize())
                     if(locked)Surface(
                         color=Color(0xB20F2342),shape=RoundedCornerShape(16.dp),
                         modifier=Modifier.align(Alignment.Center)){

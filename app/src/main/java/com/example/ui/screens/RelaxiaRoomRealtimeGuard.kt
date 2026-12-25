@@ -56,6 +56,7 @@ internal fun RelaxiaRoomRealtimeGuard(
                 val auth=FirebaseAuth.getInstance(secondary)
                 auth.signInWithCustomToken(token).addOnCompleteListener { result->
                     if(disposed.get() || !result.isSuccessful) return@addOnCompleteListener
+                    try {
                     val db=FirebaseFirestore.getInstance(secondary)
                     synchronized(registrations) {
                         if(disposed.get())return@addOnCompleteListener
@@ -79,6 +80,10 @@ internal fun RelaxiaRoomRealtimeGuard(
                                 if(disposed.get() || error!=null || snapshot==null)return@addSnapshotListener
                                 if(snapshot.getBoolean("kicked")==true)latestEvicted.value()
                             })
+                    }
+                    } catch (_: Exception) {
+                        // Async callback can run after navigation/re-authentication.
+                        // Optional mirror failure must not escape the UI thread.
                     }
                 }
             } catch (_: Exception) {

@@ -176,7 +176,8 @@ fun SmartServiceMediaView(
     accentHex: Long,
     secondaryHex: Long,
     category: String,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    contentScale: ContentScale = ContentScale.Crop
 ) {
     val context = LocalContext.current
     val isCustomUri = imageUrl.startsWith("content://") || imageUrl.startsWith("file://")
@@ -277,7 +278,7 @@ fun SmartServiceMediaView(
             Image(
                 bitmap = bitmap,
                 contentDescription = category,
-                contentScale = ContentScale.Crop,
+                contentScale = contentScale,
                 modifier = Modifier.fillMaxSize()
             )
             Box(
@@ -787,6 +788,7 @@ fun FullScreenMediaViewerDialog(
                                 accentHex = 0xFFFF3B6B,
                                 secondaryHex = 0xFF1C1C1F,
                                 category = category,
+                                contentScale = ContentScale.Fit,
                                 modifier = Modifier.fillMaxSize()
                             )
                             Surface(

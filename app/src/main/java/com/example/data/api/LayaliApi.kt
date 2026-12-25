@@ -9,7 +9,8 @@ import org.json.JSONObject
 internal class ApiException(val code: String) : Exception(code)
 
 /** Passwords stay in memory; only revocable session tokens can be persisted. */
-class LayaliApi internal constructor(private val baseUrl: String, private val sessionStore: SessionStore? = null) {
+class LayaliApi internal constructor(private val baseUrl: String, private val sessionStore: SessionStore? = null,
+    private val fixtureRequest: (suspend (String, String, JSONObject?) -> JSONObject)? = null) {
     val origin: String get() = baseUrl.trimEnd('/')
     @Volatile var token: String? = null
         private set
@@ -92,6 +93,7 @@ class LayaliApi internal constructor(private val baseUrl: String, private val se
 
     suspend fun request(path: String, method: String = "GET", body: JSONObject? = null): JSONObject = withContext(Dispatchers.IO) {
         require(path.startsWith("/api/") || path == "/health/")
+        fixtureRequest?.let { return@withContext it(path, method, body) }
         val requestToken = token
         val connection = URL(baseUrl.trimEnd('/') + path).openConnection() as HttpURLConnection
         try {

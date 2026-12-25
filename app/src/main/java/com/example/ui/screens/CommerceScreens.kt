@@ -346,7 +346,7 @@ private fun PublicationEditor(api:LayaliApi, mode:String, accountId:Int, returnT
             Text("تم النشر بنجاح!",style=MaterialTheme.typography.headlineMedium)
             Text(if(privatePost)"المحتوى ظاهر لك وحدك." else "أصبح محتواك متاحاً للمشاهدة والتفاعل.")
             Spacer(Modifier.height(16.dp))
-            if(showPhoto && photo) ReferenceImage(JSONObject(publishedJson).optJSONObject("item")?.optString("media_url").orEmpty(),Modifier.fillMaxWidth().height(220.dp))
+            if(showPhoto && photo) FullFittedPhotoDialog(JSONObject(publishedJson).optJSONObject("item")?.optString("media_url").orEmpty()) { showPhoto=false }
             Button({if(photo)showPhoto=true else onView(reel,JSONObject(publishedJson))},modifier=Modifier.fillMaxWidth()){Text("مشاهدة المنشور")}
             OutlinedButton(onHome,modifier=Modifier.fillMaxWidth()){Text("العودة إلى الرئيسية")}
             TextButton({publishedJson="";note=""}){Text("إنشاء منشور آخر")}

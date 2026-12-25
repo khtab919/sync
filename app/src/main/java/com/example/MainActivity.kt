@@ -16,6 +16,7 @@ import com.example.ui.theme.MyApplicationTheme
 class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: android.content.Intent) {
         super.onNewIntent(intent)
+        if(com.example.media.RoomAudioShares.acceptForward(this,intent))return
         setIntent(intent)
         com.example.notifications.NotificationRoutes.accept(intent)
     }
@@ -26,7 +27,12 @@ class MainActivity : ComponentActivity() {
         // Allow user screenshots on all Relaxia pages; media rooms do not set FLAG_SECURE.
         window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
         com.example.notifications.NotificationRoutes.setup(this)
-        com.example.notifications.NotificationRoutes.accept(intent)
+        if(intent.action==com.example.media.RoomAudioShares.ACTION_FORWARD){
+            // A cold or reconstructed Activity has no preserved room authority.
+            // Discard the URI and never send it to an old Activity's recipient.
+            setIntent(android.content.Intent(android.content.Intent.ACTION_MAIN))
+            android.widget.Toast.makeText(this,"افتح غرفة صوتية عامة باسمك ثم أعد المشاركة.",android.widget.Toast.LENGTH_LONG).show()
+        }else com.example.notifications.NotificationRoutes.accept(intent)
         setContent {
             MyApplicationTheme {
                 if (BuildConfig.LAYALI_API_URL.isNotBlank()) {

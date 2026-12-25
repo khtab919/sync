@@ -1,0 +1,41 @@
+package com.example.media
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+
+@Composable internal fun RoomAudioSharePrompt(
+    fileName:String,onPrepare:()->Unit,onCancel:()->Unit
+){
+    var rights by remember(fileName){mutableStateOf(false)}
+    AlertDialog(
+        onDismissRequest=onCancel,
+        title={Text("صوت من تطبيق آخر")},
+        text={Column(verticalArrangement=Arrangement.spacedBy(10.dp)){
+            Text(fileName,fontWeight=FontWeight.SemiBold)
+            Text("تجهيز الملف لا يبدأ البث. اضغط تشغيل داخل أدوات الموسيقى عندما تكون جاهزًا.")
+            Text("لن يُرفع الملف إلى الخادم.",style=MaterialTheme.typography.bodySmall)
+            Row(Modifier.fillMaxWidth().toggleable(value=rights,role=Role.Checkbox,onValueChange={rights=it}),
+                verticalAlignment=Alignment.CenterVertically){
+                Checkbox(checked=rights,onCheckedChange=null)
+                Text("أؤكد أن لدي حق بث هذا الملف")
+            }
+        }},
+        confirmButton={Button(enabled=rights,onClick=onPrepare){Text("تجهيز الصوت")}},
+        dismissButton={TextButton(onClick=onCancel){Text("إلغاء")}}
+    )
+}
