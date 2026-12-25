@@ -1,0 +1,194 @@
+{
+  "source": "https://github.com/microsoft/fluentui-emoji",
+  "commit": "1ffb34c752ecf5d402f04cfb4b392c77f57c54bc",
+  "license": "MIT",
+  "copyright": "Microsoft Corporation",
+  "license_url": "https://github.com/microsoft/fluentui-emoji/blob/1ffb34c752ecf5d402f04cfb4b392c77f57c54bc/LICENSE",
+  "state": "8 exact catalog-matched static thumbnail review candidates, not realistic animation and not video. No catalog, code, price, financial, or activation change.",
+  "assets": [
+    {
+      "slug": "rose",
+      "path": "assets/Rose/3D/rose_3d.png",
+      "label": "وردة",
+      "existing_catalog": "gift_rose",
+      "blob_sha": "9d8194df8a14ab394b2f42af2fc0f774dfa80bd9",
+      "bytes": 24568,
+      "sha256": "24a9794f108eb27d8d51ac8fc1898f8cee20e19f1b4e8c063efec5215d28d947",
+      "dimensions": [
+        256,
+        256
+      ],
+      "animated": false,
+      "source_url": "https://github.com/microsoft/fluentui-emoji/blob/1ffb34c752ecf5d402f04cfb4b392c77f57c54bc/assets/Rose/3D/rose_3d.png",
+      "output": "backend/core/static/core/gifts/icons/gift_rose.webp",
+      "output_sha256": "45e65691440e89ad9c2db20c2a057aeab9961dfdc14a679be761ba92dcc8b4fa",
+      "output_bytes": 5314,
+      "output_dimensions": [
+        192,
+        192
+      ],
+      "modification": "resized to 192x192 and compressed WebP with retained alpha; still only"
+    },
+    {
+      "slug": "gem",
+      "path": "assets/Gem stone/3D/gem_stone_3d.png",
+      "label": "جوهرة",
+      "existing_catalog": "gift_diamond",
+      "blob_sha": "054dc14b1e248ddfa7e5343b7009db28418c4d2c",
+      "bytes": 18806,
+      "sha256": "50dd4109b524203fc9e208e24498f6f468c54f104b4eb41e914dec203e841820",
+      "dimensions": [
+        256,
+        256
+      ],
+      "animated": false,
+      "source_url": "https://github.com/microsoft/fluentui-emoji/blob/1ffb34c752ecf5d402f04cfb4b392c77f57c54bc/assets/Gem%20stone/3D/gem_stone_3d.png",
+      "output": "backend/core/static/core/gifts/icons/gift_diamond.webp",
+      "output_sha256": "6715d0e17a939fc684ec21e6ddffcc9699628ad03084832baaa2f88cfd430a36",
+      "output_bytes": 4558,
+      "output_dimensions": [
+        192,
+        192
+      ],
+      "modification": "resized to 192x192 and compressed WebP with retained alpha; still only"
+    },
+    {
+      "slug": "crown",
+      "path": "assets/Crown/3D/crown_3d.png",
+      "label": "تاج",
+      "existing_catalog": "gift_crown",
+      "blob_sha": "10127973f897dc6062eeea68ea9c51d8dcbdc099",
+      "bytes": 32050,
+      "sha256": "817095bb1423468afa155317ba04ca333957d51757a8d3326856ee8707c0edd6",
+      "dimensions": [
+        256,
+        256
+      ],
+      "animated": false,
+      "source_url": "https://github.com/microsoft/fluentui-emoji/blob/1ffb34c752ecf5d402f04cfb4b392c77f57c54bc/assets/Crown/3D/crown_3d.png",
+      "output": "backend/core/static/core/gifts/icons/gift_crown.webp",
+      "output_sha256": "ff96b7e77b511a8d0af65c556de2f3d46950e8f1097a94919d1e4297c0120d9a",
+      "output_bytes": 7246,
+      "output_dimensions": [
+        192,
+        192
+      ],
+      "modification": "resized to 192x192 and compressed WebP with retained alpha; still only"
+    },
+    {
+      "slug": "bouquet",
+      "path": "assets/Bouquet/3D/bouquet_3d.png",
+      "label": "باقة",
+      "existing_catalog": "gift_bouquet",
+      "blob_sha": "210b9686290bc46c2e932f0d16828f27b948b351",
+      "bytes": 39985,
+      "sha256": "9673da01196b0c84f2574986422478ac3225518405f2efa2935638bd9cf74290",
+      "dimensions": [
+        256,
+        256
+      ],
+      "animated": false,
+      "source_url": "https://github.com/microsoft/fluentui-emoji/blob/1ffb34c752ecf5d402f04cfb4b392c77f57c54bc/assets/Bouquet/3D/bouquet_3d.png",
+      "output": "backend/core/static/core/gifts/icons/gift_bouquet.webp",
+      "output_sha256": "9754d358b4c94b77f26f3b1a93f809a9889efd66e76ed284cb3c44a43e801b92",
+      "output_bytes": 8074,
+      "output_dimensions": [
+        192,
+        192
+      ],
+      "modification": "resized to 192x192 and compressed WebP with retained alpha; still only"
+    },
+    {
+      "slug": "balloon",
+      "path": "assets/Balloon/3D/balloon_3d.png",
+      "label": "بالون",
+      "existing_catalog": "gift_balloons",
+      "blob_sha": "b625234104252f1708f2ff35ceba7e115ea05b0d",
+      "bytes": 23640,
+      "sha256": "1f3ae11652b440750cfd3e724888b3827d8e9349367cea80e57e33fd45588215",
+      "dimensions": [
+        256,
+        256
+      ],
+      "animated": false,
+      "source_url": "https://github.com/microsoft/fluentui-emoji/blob/1ffb34c752ecf5d402f04cfb4b392c77f57c54bc/assets/Balloon/3D/balloon_3d.png",
+      "output": "backend/core/static/core/gifts/icons/gift_balloons.webp",
+      "output_sha256": "91e5910aed1c1e5ac75332ffc191fbc248594e1bca1bd445156ada17150a47a6",
+      "output_bytes": 5640,
+      "output_dimensions": [
+        192,
+        192
+      ],
+      "modification": "resized to 192x192 and compressed WebP with retained alpha; still only"
+    },
+    {
+      "slug": "chocolate",
+      "path": "assets/Chocolate bar/3D/chocolate_bar_3d.png",
+      "label": "شوكولاتة",
+      "existing_catalog": "gift_chocolate",
+      "blob_sha": "d07450b0b754205e292952efcd08c9166270a211",
+      "bytes": 34131,
+      "sha256": "cc1d1cf934113021204000db8e42574f243ebd668d5490c8242bb4263e79faee",
+      "dimensions": [
+        256,
+        256
+      ],
+      "animated": false,
+      "source_url": "https://github.com/microsoft/fluentui-emoji/blob/1ffb34c752ecf5d402f04cfb4b392c77f57c54bc/assets/Chocolate%20bar/3D/chocolate_bar_3d.png",
+      "output": "backend/core/static/core/gifts/icons/gift_chocolate.webp",
+      "output_sha256": "399dd2ecdce920c50f571efc1a7b2845e9ddf3bad3902c8844566085fe972f57",
+      "output_bytes": 4950,
+      "output_dimensions": [
+        192,
+        192
+      ],
+      "modification": "resized to 192x192 and compressed WebP with retained alpha; still only"
+    },
+    {
+      "slug": "fireworks",
+      "path": "assets/Fireworks/3D/fireworks_3d.png",
+      "label": "ألعاب نارية",
+      "existing_catalog": "gift_fireworks",
+      "blob_sha": "5a29b1f2553050990a572ddc6b4cb434ba446980",
+      "bytes": 55306,
+      "sha256": "25838694c923a57e5c7912af18893d7eb031da0b1591a1c3e648a3e7807bfd2c",
+      "dimensions": [
+        256,
+        256
+      ],
+      "animated": false,
+      "source_url": "https://github.com/microsoft/fluentui-emoji/blob/1ffb34c752ecf5d402f04cfb4b392c77f57c54bc/assets/Fireworks/3D/fireworks_3d.png",
+      "output": "backend/core/static/core/gifts/icons/gift_fireworks.webp",
+      "output_sha256": "88c4b57274e805a72b8b5b06cf64b5c3906c9b7c5db11a04654787d2bb916a7a",
+      "output_bytes": 6058,
+      "output_dimensions": [
+        192,
+        192
+      ],
+      "modification": "resized to 192x192 and compressed WebP with retained alpha; still only"
+    },
+    {
+      "slug": "tulip",
+      "path": "assets/Tulip/3D/tulip_3d.png",
+      "label": "زهرة",
+      "existing_catalog": "gift_flower",
+      "blob_sha": "1a78cee04d2ca651953b309645cfdbf9c89fda91",
+      "bytes": 29367,
+      "sha256": "dbf0252b8c748da89c3436e109926979167ce9225c0b999823ef32b5a973bda5",
+      "dimensions": [
+        256,
+        256
+      ],
+      "animated": false,
+      "source_url": "https://github.com/microsoft/fluentui-emoji/blob/1ffb34c752ecf5d402f04cfb4b392c77f57c54bc/assets/Tulip/3D/tulip_3d.png",
+      "output": "backend/core/static/core/gifts/icons/gift_flower.webp",
+      "output_sha256": "627fd7ee03763c4a68f0a9c5cc74f15a176e37f5a2573fa77dead9cd7e8bc339",
+      "output_bytes": 6362,
+      "output_dimensions": [
+        192,
+        192
+      ],
+      "modification": "resized to 192x192 and compressed WebP with retained alpha; still only"
+    }
+  ]
+}

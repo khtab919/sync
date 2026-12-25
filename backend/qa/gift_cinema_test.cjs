@@ -138,9 +138,10 @@ test('live gift UI has inline two-step confirmation, no recipient fallback and m
  assert.equal(recipient(9,{user_id:9}),null);
  assert.doesNotMatch(stage,/confirm\('تأكيد إرسال/);
  assert.match(stage,/RelaxiaGiftCinema\.play\(box,g\)/);
- assert.match(stage,/icon\.src=selected\.icon_url/);
- assert.match(stage,/document\.createTextNode\(selected\.symbol\)/);
- assert.match(stage,/icon\.src=g\.icon_url/);
+ assert.match(stage,/icon\.src=gift\.icon_url/);
+ assert.match(stage,/container\.replaceChildren\(document\.createTextNode\('الصورة غير متاحة'\)\)/);
+ assert.doesNotMatch(stage,/document\.createTextNode\(selected\.symbol\)/);
+ assert.match(stage,/gift\.icon_url!=='\/static\/core\/gifts\/icons\/'\+gift\.code\+'\.webp'/);
  assert.match(stage,/function syncRoomFooterMetrics/);
  assert.match(page,/gift-cinema\.js\?v=cinema-1/);
  assert.match(page,/gift-cinema\.css\?v=cinema-1/);
