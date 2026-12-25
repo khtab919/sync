@@ -1,4 +1,4 @@
-name: Relaxia local-room audio compile and unit tests (review only)
+name: Relaxia local-room audio unsigned build and tests (review only)
 on:
   push:
     branches: [review/relaxia-room-audio-20261226]
@@ -57,6 +57,44 @@ jobs:
             --tests com.example.ui.screens.NativeStagePreviewActivityTest \
             --tests com.example.data.api.SecureSessionStoreTest \
             "-PLAYALI_API_URL=$LAYALI_API_URL" -PRELAXIA_UNSIGNED_BUILD=true -PRELAXIA_NATIVE_LIVE_POC=false --no-daemon --stacktrace
+      - name: Assemble and verify original-package unsigned release
+        run: |
+          gradle :app:assembleRelease "-PLAYALI_API_URL=$LAYALI_API_URL" -PRELAXIA_UNSIGNED_BUILD=true -PRELAXIA_NATIVE_LIVE_POC=false --no-daemon --stacktrace
+          python3 - <<'PY'
+          import hashlib,json,os,pathlib,zipfile
+          root=pathlib.Path('app/build/outputs/apk/release')
+          meta=json.loads((root/'output-metadata.json').read_text())
+          assert meta['applicationId']=='com.aistudio.layalilounge.x9m4kp'
+          element=meta['elements'][0]
+          assert element['versionCode']==72 and element['versionName']=='11.7.31'
+          apk=root/'app-release-unsigned.apk'
+          assert apk.is_file() and apk.stat().st_size>1000000
+          with zipfile.ZipFile(apk) as a:
+              assert a.testzip() is None
+              assert 'AndroidManifest.xml' in a.namelist()
+              dex=b''.join(a.read(p) for p in a.namelist() if p.startswith('classes') and p.endswith('.dex'))
+              assert os.environ['LAYALI_API_URL'].encode() in dex
+              assert b'165-227-128-113.sslip.io' not in dex
+              assert os.environ['GITHUB_SHA'][:12].encode() in dex
+          (root/'app-release-unsigned.apk.sha256').write_text(hashlib.sha256(apk.read_bytes()).hexdigest()+'  app-release-unsigned.apk\n')
+          print('Verified package, version, Railway runtime origin, revision and SHA-256')
+          PY
+          sdk="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+          apksigner="$(find "$sdk/build-tools" -type f -name apksigner | sort -V | tail -1)"
+          test -x "$apksigner"
+          if "$apksigner" verify app/build/outputs/apk/release/app-release-unsigned.apk; then
+            echo 'Unexpected signature in unsigned review build' >&2
+            exit 1
+          fi
+      - name: Upload verified unsigned APK for offline original-key signing
+        uses: actions/upload-artifact@v4
+        with:
+          name: Relaxia-11.7.31-room-audio-unsigned
+          path: |
+            app/build/outputs/apk/release/app-release-unsigned.apk
+            app/build/outputs/apk/release/app-release-unsigned.apk.sha256
+          if-no-files-found: error
+          retention-days: 7
       - name: Store regression test reports
         if: always()
         uses: actions/upload-artifact@v4
