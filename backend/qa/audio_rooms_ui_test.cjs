@@ -46,23 +46,21 @@ const js=fs.readFileSync(path.join(root,'core/static/core/live-stage.js'),'utf8'
    });
    const gridLayout=await page.locator('.gift-grid').evaluate(grid=>{
     const cards=Array.from(grid.children).map(el=>el.getBoundingClientRect());
-    const bounds=grid.getBoundingClientRect();
+    const bounds=grid.getBoundingClientRect();const sheet=document.getElementById('sheet').getBoundingClientRect();
     const columns=getComputedStyle(grid).gridTemplateColumns.trim().split(/\s+/).length;
-    return {top:bounds.top,bottom:bounds.bottom,first:cards[0].top,second:cards[columns*2-1].bottom, columns,
-            screen:innerHeight,scroll:grid.scrollHeight-grid.clientHeight,horizontalOverflow:grid.scrollWidth-grid.clientWidth,
-             cardsFit:cards.every(card=>card.left>=bounds.left-1&&card.right<=bounds.right+1&&card.width>0)};
+    return {top:bounds.top,bottom:bounds.bottom,first:cards[0].top,second:cards[7].bottom,columns,screen:innerHeight,scroll:grid.scrollHeight-grid.clientHeight,
+      horizontalOverflow:grid.scrollWidth-grid.clientWidth,cardsFit:cards.every(c=>c.left>=bounds.left-1&&c.right<=bounds.right+1&&c.width>0),sheetTop:sheet.top,sheetBottom:sheet.bottom};
    });
-   assert.equal(gridLayout.columns,4,'approved four-column illustration grid at each phone width');
-   assert.ok(gridLayout.horizontalOverflow<=1&&gridLayout.cardsFit,'all four columns fit without horizontal clipping '+JSON.stringify(gridLayout));
-   const recipientBand=await page.locator('.gift-target-summary').boundingBox();
-   assert.ok(recipientBand && recipientBand.y+recipientBand.height<=gridLayout.top,
-             'recipient is visible before the gift catalogue');
-   assert.ok(gridLayout.first>=gridLayout.top-1 && gridLayout.second<=gridLayout.bottom+1 &&
-             gridLayout.second<=gridLayout.screen && gridLayout.scroll>0,'two complete gift rows and reachable overflow '+JSON.stringify(gridLayout));
+   assert.equal(gridLayout.columns,4,'approved four-column illustrated gallery');
+   assert.ok(gridLayout.horizontalOverflow<=1&&gridLayout.cardsFit,'four columns fit without horizontal clipping');
+   assert.ok(gridLayout.sheetTop>=height*.35&&gridLayout.sheetBottom<=height+2,'upper video remains visible above lower gift sheet');
+   assert.ok(gridLayout.first>=gridLayout.top-1&&gridLayout.second<=gridLayout.bottom+1&&gridLayout.second<=gridLayout.screen,'at least two full rows fit while browsing '+JSON.stringify(gridLayout));
+   assert.equal(await page.locator('.gift-selection').isVisible(),false,'checkout waits for explicit selection');
+   await page.locator('.gift-card').first().click();
    await page.locator('.gift-send').scrollIntoViewIfNeeded();
    const checkout=await page.locator('.gift-send').boundingBox();
-   assert.ok(checkout&&checkout.y>=0&&checkout.y+checkout.height<=height+1,'checkout remains reachable under four-column illustration grid');
-   assert.equal(await page.evaluate(()=>sent.filter(a=>a.action==='gift').length),0,'browsing or scrolling the gift sheet never sends a gift');
+   assert.ok(checkout&&checkout.y>=0&&checkout.y+checkout.height<=height+1,'checkout reachable after gift selection');
+   assert.equal(await page.evaluate(()=>sent.filter(a=>a.action==='gift').length),0,'browsing and selection never send');
    await page.locator('#closeSheet').click();
    assert.equal(await page.locator('.empty-seat').count(),8);
    assert.equal(await page.locator('.empty-seat small').count(),0,'empty places have accessible numbers, not visually crowded labels');
@@ -153,7 +151,7 @@ const js=fs.readFileSync(path.join(root,'core/static/core/live-stage.js'),'utf8'
    await page.locator('#bigGiftBtn').click();
    await page.evaluate(()=>document.documentElement.style.setProperty('--room-viewport-height','1px'));
    assert.equal(await page.locator('#sheet').evaluate(el=>el.open),true,'gift modal opens');
-   assert.ok(await page.getByRole('heading',{name:'متجر الهدايا'}).isVisible(),'gift modal heading visible');
+   assert.ok(await page.getByRole('heading',{name:'الهدايا',exact:true}).isVisible(),'gift modal heading visible');
    const giftBounds=await page.locator('#sheet').boundingBox();
    assert.ok(giftBounds && giftBounds.height>=Math.min(320,height*.5),'gift menu must not collapse below its header');
    assert.ok(giftBounds.y>=0 && giftBounds.y+giftBounds.height<=height+2,'gift menu remains within visible screen');
@@ -292,10 +290,11 @@ const js=fs.readFileSync(path.join(root,'core/static/core/live-stage.js'),'utf8'
    const whaleCard=page.locator('.gift-card[data-gift-code="gift_blue_whale"]');
    assert.equal(await whaleCard.getAttribute('aria-label'),'الحوت الأزرق · 10000 كوين');
    assert.equal(await whaleCard.locator('canvas').count(),0,'catalog cards avoid animated canvases');
-   await page.waitForFunction(()=>document.querySelector('.gift-preview-art')?.textContent==='الصورة غير متاحة');
    await page.waitForFunction(()=>document.querySelector('[data-gift-code=gift_blue_whale] .gift-medallion')?.textContent==='الصورة غير متاحة');
     assert.equal(await whaleCard.locator('img').count(),0,'404 artwork uses neutral text, not a broken image or rejected emoji');
    await whaleCard.click();
+   assert.equal(await page.locator('.gift-preview').isVisible(),false,'gallery has no oversized separate preview');
+   assert.equal(await whaleCard.locator('img').count(),0,'unavailable artwork has no broken image or emoji');
    assert.equal(await whaleCard.getAttribute('aria-pressed'),'true','selected gift is highlighted');
    await page.getByRole('button',{name:'×10',exact:true}).click();
    assert.ok((await page.locator('.gift-checkout-summary').innerText()).includes((100000).toLocaleString('ar')),'gift checkout computes unit price times combo');
@@ -311,7 +310,8 @@ const js=fs.readFileSync(path.join(root,'core/static/core/live-stage.js'),'utf8'
    // A broadcaster must never send to themselves, even when gifts are browsable.
    await page.evaluate(()=>{config.userId=1;qaRoom={...qaRoom,speakers:[{identity:'host-1',user_id:1,name:'مضيف تجريبي',owner:true,mode:'audio',avatar_url:''}]};drawState(qaRoom)});
    await page.locator('#bigGiftBtn').click();
-   assert.equal(await page.locator('select[aria-label="مستلم الهدية"]').count(),0,'no redundant recipient dropdown in gift sheet');
+   assert.equal(await page.locator('.gift-recipient-select').isVisible(),false,'recipient selector is not oversized or open by default');
+   await page.locator('.gift-card').first().click();
    assert.ok((await page.locator('.gift-target-summary').innerText()).includes('لنفسك'),'self gifting clearly blocked');
    assert.equal(await page.locator('.gift-card').first().isEnabled(),true,'gift catalog stays browseable');
    assert.equal(await page.locator('.gift-send').isDisabled(),true,'no charge without eligible target');
@@ -321,6 +321,7 @@ const js=fs.readFileSync(path.join(root,'core/static/core/live-stage.js'),'utf8'
    const sentBeforeSeat=await page.evaluate(()=>sent.filter(a=>a.action==='gift').length);
    await page.locator('.audio-seat[data-identity="guest-3"]').click();
    assert.equal(await page.locator('#sheet').evaluate(el=>el.open),true,'occupied seat opens gift store');
+   await page.locator('.gift-card').first().click();
    assert.ok((await page.locator('.gift-target-summary').innerText()).includes('ضيف معتمد'),'selected speaker is the gift recipient');
    assert.equal(await page.locator('.gift-send').isEnabled(),true,'another speaker can receive gift');
    assert.equal(await page.evaluate(()=>sent.filter(a=>a.action==='gift').length),sentBeforeSeat,'seat tap never charges coins');

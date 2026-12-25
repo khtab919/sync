@@ -37,9 +37,23 @@ if(roomFooter&&footerSizeObserver)footerSizeObserver.observe(roomFooter);
 window.visualViewport?.addEventListener('resize',syncRoomFooterMetrics,{passive:true});
 window.addEventListener('resize',syncRoomFooterMetrics,{passive:true});
 requestAnimationFrame(syncRoomFooterMetrics);
+let roomMusicMuted=false,roomMusicBackground=false;
 let state={},speaking=false,activating=false,latestGift=0,haveGiftBaseline=false,giftQueue=[],effectBusy=false,giftKey=null,giftPending=null,quality=720,serverOffset=0;
 // Keep the current gift recipient list in sync with server-approved speakers.
 let activeGiftRecipientSync=null;
+const roomMusic=window.RelaxiaRoomAudio?.create({
+ allowed:()=>config.roomAudioEnabled===true&&config.owner===true&&config.mode==='audio'&&
+  window.LayaliLive?.canPickRoomAudio?.()===true&&!closed&&!leaving&&!roomMusicBackground&&
+  room?.state===ConnectionState.Connected&&state.can_publish===true&&
+  (state.publish_sources||[]).includes('screen_share_audio'),
+ participant:()=>room?.localParticipant,
+ source:Track.Source.ScreenShareAudio
+});
+window.relaxiaStopRoomAudio=()=>roomMusic?.suspend();
+window.relaxiaRoomAudioInvalid=()=>roomMusic?.invalid();
+function updateRoomMusic(){const b=$('roomMusic'),ready=!!roomMusic?.allowed();if(b)b.hidden=!ready;$('stage').classList.toggle('has-room-music',ready);if(!ready){if(roomMusicBackground)roomMusic?.suspend();else roomMusic?.stop()}}
+function roomMusicSheet(){if(!roomMusic?.allowed())return;roomMusic.mount(sheet('إضافة موسيقى'));}
+
 let preparedTracks=[],mediaFault=false,mediaReady=false;
 const path='/api/live/'+config.id+'/control';
 document.body.classList.toggle('audio-mode',config.mode==='audio');
@@ -54,8 +68,8 @@ function mediaMessage(e){
 }
 function message(e){if(e.name==='MediaFailure'){mediaMessage(e);return}$('connection').classList.remove('is-ready');$('status').textContent=({'insufficient_balance':'رصيدك لا يكفي. اشحن من المحفظة قبل إرسال الهدية.','broadcast_ended':'انتهى البث','stage_full':'اكتملت مقاعد الضيوف','pending_gift_retry':'أعد محاولة الهدية السابقة أولًا لتجنب خصم غير واضح.','invalid_gift_combo':'عدد الهدايا أو الإجمالي غير مسموح.','payment_request_conflict':'طلب الهدية تغيّر. تحقق من العملية السابقة قبل إعادة الإرسال.','media_permission_required':'لم تمنح إذن الميكروفون أو الكاميرا. يمكنك الاستمرار بالمشاهدة.','stage_unavailable':'طلبات الانضمام غير متاحة في هذا البث','price_confirmation_required':'تغير السعر؛ افتح الهدايا مجددًا','invalid_pk_teams':'اختر متحدثين متصلين في فريقين مختلفين','slow_down':'انتظر قليلًا قبل إعادة الطلب','pk_already_active':'هناك منافسة جارية بالفعل'})[e.message]||'تعذّر تنفيذ الطلب. تحقق من الاتصال.'}
 function releasePrepared(){for(const track of preparedTracks){track.detach().forEach(el=>el.closest('.tile')?.remove());track.stop()}preparedTracks=[]}
-function stop(label){window.RelaxiaGiftCinema?.stop();releasePrepared();if(closed)return;closed=true;room?.removeAllListeners();room?.disconnect();document.querySelectorAll('audio[data-live-remote]').forEach(el=>el.remove());$('ended').hidden=false;$('endedTitle').textContent=label;document.querySelectorAll('footer button,footer input').forEach(el=>el.disabled=true);$('video').replaceChildren();if($('sheet').open)$('sheet').close();if($('liveEndDialog').open)$('liveEndDialog').close()}
-function leave(){window.RelaxiaGiftCinema?.stop();releasePrepared();document.querySelectorAll('audio[data-live-remote]').forEach(el=>el.remove());if(window.LayaliLive){leaving=true;closed=true;room?.disconnect();window.LayaliLive.closeRoom()}else stop('غادرت البث')}
+function stop(label){roomMusic?.stop();window.RelaxiaGiftCinema?.stop();releasePrepared();if(closed)return;closed=true;room?.removeAllListeners();room?.disconnect();document.querySelectorAll('audio[data-live-remote]').forEach(el=>el.remove());$('ended').hidden=false;$('endedTitle').textContent=label;document.querySelectorAll('footer button,footer input').forEach(el=>el.disabled=true);$('video').replaceChildren();if($('sheet').open)$('sheet').close();if($('liveEndDialog').open)$('liveEndDialog').close()}
+function leave(){roomMusic?.stop();window.RelaxiaGiftCinema?.stop();releasePrepared();document.querySelectorAll('audio[data-live-remote]').forEach(el=>el.remove());if(window.LayaliLive){leaving=true;closed=true;room?.disconnect();window.LayaliLive.closeRoom()}else stop('غادرت البث')}
 $('closeEnded').onclick=()=>window.LayaliLive?window.LayaliLive.closeRoom():history.back();
 // Fixed vector paths keep microphone/speaker states legible on Android WebView.
 function setMediaControlIcon(button,kind,off){
@@ -75,9 +89,9 @@ function renderTrack(track,participant,local=false){
  const el=track.attach();el.controls=false;el.autoplay=true;el.playsInline=true;el.setAttribute('playsinline','');el.setAttribute('webkit-playsinline','');el.addEventListener('contextmenu',e=>e.preventDefault());
  if(track.kind===Track.Kind.Audio){
   if(local){track.detach(el);return}
-  el.dataset.liveRemote='1';el.muted=speakerMuted;document.body.appendChild(el);
+  el.dataset.liveRemote='1';if(track.source===Track.Source.ScreenShareAudio)el.dataset.roomMusic='1';el.muted=speakerMuted||(roomMusicMuted&&el.dataset.roomMusic==='1');document.body.appendChild(el);
   el.play().catch(()=>{
-    if(!closed&&!speakerMuted){
+    if(!closed&&!speakerMuted&&!(roomMusicMuted&&el.dataset.roomMusic==='1')){
       speakerMuted=true;el.muted=true;updateSpeakerControl();
       $('status').textContent='الصوت يحتاج إذنك. اضغط زر 🔇 لتشغيل صوت الغرفة.';
       el.play().catch(()=>{});
@@ -145,17 +159,17 @@ async function connect(token){
  });
  room.on(RoomEvent.TrackSubscribed,(track,pub,participant)=>renderTrack(track,participant));
  room.on(RoomEvent.TrackUnsubscribed,track=>{track.detach().forEach(el=>{const tile=el.closest('.tile');el.remove();tile?.remove()});layout()});
- room.on(RoomEvent.ConnectionStateChanged,s=>{if(mediaFault)return;$('connection').classList.remove('is-ready');$('status').textContent=s===ConnectionState.Connected?((config.owner||speaking)&&!mediaReady?'جارٍ نشر الصوت والصورة…':'متصل'):s===ConnectionState.Reconnecting?'إعادة الاتصال…':'جارٍ الاتصال…'});
+ room.on(RoomEvent.ConnectionStateChanged,s=>{if(s!==ConnectionState.Connected)roomMusic?.stop();updateRoomMusic();if(mediaFault)return;$('connection').classList.remove('is-ready');$('status').textContent=s===ConnectionState.Connected?((config.owner||speaking)&&!mediaReady?'جارٍ نشر الصوت والصورة…':'متصل'):s===ConnectionState.Reconnecting?'إعادة الاتصال…':'جارٍ الاتصال…'});
  room.on(RoomEvent.ConnectionQualityChanged,(q,p)=>{if(p===room.localParticipant&&['poor','lost'].includes(String(q).toLowerCase())){$('connection').classList.remove('is-ready');$('status').textContent='الشبكة ضعيفة · يجري تكييف الجودة'}});
  room.on(RoomEvent.ActiveSpeakersChanged,participants=>{activeSpeakerIds=new Set(participants.map(p=>p.identity));document.querySelectorAll('.audio-person').forEach(el=>el.classList.toggle('speaking',activeSpeakerIds.has(el.dataset.identity)))});
- room.on(RoomEvent.Disconnected,()=>{if(room===sessionRoom&&!closed&&!leaving)reconnect()});
- await connectWithTimeout(room,config.url,token);mediaRetryExhausted=false;$('reconnectAction').hidden=true;for(const participant of room.remoteParticipants.values()){for(const publication of participant.trackPublications.values()){if(publication.isSubscribed&&publication.track)renderTrack(publication.track,participant);}}if(closed||leaving){room.removeAllListeners();await room.disconnect();releasePrepared();return}if(config.owner||speaking)await enableTracks();$('status').textContent='مباشر';
+ room.on(RoomEvent.Disconnected,()=>{roomMusic?.stop();if(room===sessionRoom&&!closed&&!leaving)reconnect()});
+ await connectWithTimeout(room,config.url,token);updateRoomMusic();mediaRetryExhausted=false;$('reconnectAction').hidden=true;for(const participant of room.remoteParticipants.values()){for(const publication of participant.trackPublications.values()){if(publication.isSubscribed&&publication.track)renderTrack(publication.track,participant);}}if(closed||leaving){room.removeAllListeners();await room.disconnect();releasePrepared();return}if(config.owner||speaking)await enableTracks();$('status').textContent='مباشر';
  $('follow').hidden=config.mode!=='audio'&&config.owner;$('gift').hidden=true;$('speaker').hidden=config.mode!=='audio';updateSpeakerControl();updateQuickMic();
  layout();if(!polling){polling=true;poll()}
  }catch(e){room?.removeAllListeners();try{await room?.disconnect()}finally{releasePrepared();mediaReady=false}throw e}
  finally{connecting=false}
 }
-async function reconnect(){if(retrying||connecting||closed||leaving)return;retrying=true;mediaRetryExhausted=false;try{for(let attempt=0;attempt<6&&!closed&&!leaving;attempt++){$('connection').classList.remove('is-ready');$('status').textContent='إعادة الاتصال…';await new Promise(r=>setTimeout(r,Math.min(5000,1000*(attempt+1))));try{const fresh=await api({action:'token'});state.can_publish=fresh.can_publish;state.publish_sources=fresh.publish_sources;if(closed||leaving)return;room?.removeAllListeners();await room?.disconnect();document.querySelectorAll('audio').forEach(el=>el.remove());$('video').replaceChildren();if(state.can_publish===false&&!config.owner)speaking=false;await connect(fresh.token);return}catch(e){if(e.name==='MediaFailure'){mediaMessage(e);return}if(['broadcast_forbidden','broadcast_ended','live_authorization_required','admission_refunded','feature_restricted','broadcast_permission_required'].includes(e.message)){stop('انتهت صلاحية البث');return}}}if(!closed&&!leaving){mediaRetryExhausted=true;$('status').textContent='تعذّر اتصال الوسائط. أعد المحاولة.';$('reconnectAction').hidden=false}}finally{retrying=false}}
+async function reconnect(){if(retrying||connecting||closed||leaving)return;roomMusic?.stop();retrying=true;mediaRetryExhausted=false;try{for(let attempt=0;attempt<6&&!closed&&!leaving;attempt++){$('connection').classList.remove('is-ready');$('status').textContent='إعادة الاتصال…';await new Promise(r=>setTimeout(r,Math.min(5000,1000*(attempt+1))));try{const fresh=await api({action:'token'});state.can_publish=fresh.can_publish;state.publish_sources=fresh.publish_sources;if(closed||leaving)return;room?.removeAllListeners();await room?.disconnect();document.querySelectorAll('audio').forEach(el=>el.remove());$('video').replaceChildren();if(state.can_publish===false&&!config.owner)speaking=false;await connect(fresh.token);return}catch(e){if(e.name==='MediaFailure'){mediaMessage(e);return}if(['broadcast_forbidden','broadcast_ended','live_authorization_required','admission_refunded','feature_restricted','broadcast_permission_required'].includes(e.message)){stop('انتهت صلاحية البث');return}}}if(!closed&&!leaving){mediaRetryExhausted=true;$('status').textContent='تعذّر اتصال الوسائط. أعد المحاولة.';$('reconnectAction').hidden=false}}finally{retrying=false}}
 // Android System WebView can calculate a tiny CSS dialog max-height when
 // visualViewport collapses or the stage was resized by Gboard. Position the
 // modal in real, measured CSS pixels instead of relying on bottom/inset/100dvh.
@@ -168,14 +182,16 @@ function positionRoomSheet(){
  const height=usableVisual?Math.min(layoutHeight,visual.height):layoutHeight;
  if(height<160)return;
  const offsetTop=usableVisual?Math.max(0,visual.offsetTop||0):0;
- const inset=8;
- const ceiling=Math.min(760,Math.floor(height*(modal.classList.contains('gift-store-open')?.9:.78)));
- const sheetHeight=modal.classList.contains('gift-store-open')?ceiling:Math.min(ceiling,Math.max(130,$('sheetBody').scrollHeight+($('sheetTitle').parentElement.offsetHeight||48)+40));
+ const gallery=modal.classList.contains('gift-store-open');
+ const inset=gallery?0:8;
+ const ceiling=gallery?Math.min(680,Math.floor(height*(height<480?.72:.62))):Math.min(760,Math.floor(height*.78));
+ const sheetHeight=gallery?ceiling:Math.min(ceiling,Math.max(130,$('sheetBody').scrollHeight+($('sheetTitle').parentElement.offsetHeight||48)+40));
  const top=Math.max(inset,Math.floor(offsetTop+height-sheetHeight-inset));
+ if(gallery)modal.style.setProperty('--gift-sheet-height',sheetHeight+'px');
  const bounds={
   position:'fixed',top:top+'px',bottom:'auto',
-  left:'10px',right:'10px',margin:'0 auto',
-  width:'calc(100% - 20px)',height:sheetHeight+'px',
+  left:gallery?'0px':'10px',right:gallery?'0px':'10px',margin:'0 auto',
+  width:gallery?'100%':'calc(100% - 20px)',height:sheetHeight+'px',
   maxHeight:sheetHeight+'px',minHeight:'0px',
   overflowY:'auto',overscrollBehavior:'contain'
  };
@@ -186,6 +202,13 @@ window.addEventListener('resize',positionRoomSheet,{passive:true});
 window.visualViewport?.addEventListener('resize',positionRoomSheet,{passive:true});
 window.visualViewport?.addEventListener('scroll',positionRoomSheet,{passive:true});
 let currentGiftPreviewCleanup=null;
+function syncGiftSoundToggle(){
+ const toggle=$('giftSoundToggle');if(!toggle)return;
+ const enabled=window.RelaxiaGiftCinema?.soundEnabled?.()===true;
+ toggle.setAttribute('aria-label',enabled?'كتم صوت الهدايا':'تشغيل صوت الهدايا');toggle.setAttribute('aria-pressed',String(enabled));
+ toggle.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 5 6 9H3v6h3l5 4zM15 8a6 6 0 0 1 0 8M18 5a10 10 0 0 1 0 14"/>'+(enabled?'':'<path d="m3 3 18 18"/>')+'</svg>';
+}
+$('giftSoundToggle').onclick=()=>{if(window.RelaxiaGiftCinema?.setSound){window.RelaxiaGiftCinema.setSound(!window.RelaxiaGiftCinema.soundEnabled());syncGiftSoundToggle()}};
 function sheet(title){
  currentGiftPreviewCleanup?.();currentGiftPreviewCleanup=null;
  if(title!=='متجر الهدايا'){
@@ -194,10 +217,16 @@ function sheet(title){
  // Dismiss the IME before opening every room menu, not just gifts.
  if(document.activeElement?.id==='text')document.activeElement.blur();
  const modal=$('sheet');
- modal.classList.toggle('gift-store-open',title==='متجر الهدايا');
- $('sheetTitle').textContent=title;
+ const gallery=title==='متجر الهدايا';
+ modal.classList.toggle('gift-store-open',gallery);
+ document.body.classList.toggle('gift-gallery-visible',gallery);
+ $('sheetTitle').textContent=gallery?'الهدايا':title;
+ $('giftSheetSubtitle').hidden=!gallery;
+ $('giftSoundToggle').hidden=!gallery||!window.RelaxiaGiftCinema;
+ if(gallery)syncGiftSoundToggle();
  $('sheetBody').replaceChildren();
  if(!modal.open)modal.showModal();
+ if(gallery){$('sheetTitle').tabIndex=-1;$('sheetTitle').focus({preventScroll:true})}
  positionRoomSheet();requestAnimationFrame(positionRoomSheet);
  modal.scrollTop=0;
  return $('sheetBody');
@@ -272,8 +301,9 @@ function commentActionsSheet(comment){
 }
 $('closeSheet').onclick=()=>$('sheet').close();
 $('sheet').addEventListener('close',()=>{
- activeGiftRecipientSync=null;
-});$('sheet').addEventListener('click',e=>{if(e.target===$('sheet'))$('sheet').close()});
+ // A deferred close event from a prior sheet must not clear the newly opened recipient view.
+ if(!$('sheet').open){activeGiftRecipientSync=null;document.body.classList.remove('gift-gallery-visible')}
+});$('sheet').addEventListener('click',e=>{if(e.target===$('sheet')&&!$('sheet').classList.contains('gift-store-open'))$('sheet').close()});
 async function consent(mode){
  if(!window.LayaliLive?.requestPublishPermissions)return true;
  return new Promise(resolve=>{const timer=setTimeout(()=>{window.removeEventListener('publishpermissions',done);resolve(false)},60000);function done(e){clearTimeout(timer);window.removeEventListener('publishpermissions',done);resolve(e.detail===true)}window.addEventListener('publishpermissions',done);window.LayaliLive.requestPublishPermissions(mode)})
@@ -295,174 +325,124 @@ function pkSheet(){const box=sheet('منافسة PK');note(box,'تحدٍّ با�
  const duration=document.createElement('select');for(const n of [60,180,300])duration.add(new Option((n/60)+' دقيقة',String(n)));box.append(duration);
  button(box,'بدء المنافسة',async()=>{const teams=[[],[]];for(const [id,el] of members)if(el.value!=='')teams[Number(el.value)].push(id);await api({action:'pk_start',teams,duration:Number(duration.value)});$('sheet').close();await refresh()},'primary')}
 let chosenRoomMember=null;
+function giftBalanceText(snapshot){
+ const amount=snapshot.available_coins;
+ return Number.isSafeInteger(amount)&&amount>=0?'الرصيد '+amount.toLocaleString('en-US'):'الرصيد غير متاح';
+}
 function giftSheet(preferredRecipientId=chosenRoomMember,selectedPerson=null){
- const selectedSeatId=Number.isInteger(preferredRecipientId)?preferredRecipientId:null;
+ let selectedSeatId=Number.isInteger(preferredRecipientId)?preferredRecipientId:null;
  const box=sheet('متجر الهدايا');
- // A seat chooses the recipient; without a seat the gift goes to the host.
- // Clicking a seat NEVER sends money until the user explicitly confirms.
- const balance=document.createElement('div');balance.id='giftBalance';balance.className='gift-balance';
- balance.textContent='رصيدك: '+Number(state.available_coins||0).toLocaleString('ar')+' كوين';box.append(balance);
- const target=document.createElement('small');
- target.className='gift-target-summary';target.setAttribute('role','status');
- target.setAttribute('aria-live','polite');box.append(target);
+ // Browsing is read-only. The actual server catalog, not the visual preview,
+ // is the sole source of SKU, price, availability and gift payload.
+ const grid=document.createElement('div');grid.className='gift-grid';grid.setAttribute('aria-label','الهدايا المتاحة');box.append(grid);
+ const selection=document.createElement('section');selection.className='gift-selection';selection.hidden=true;box.append(selection);
+ const target=document.createElement('small');target.className='gift-target-summary';target.setAttribute('role','status');target.setAttribute('aria-live','polite');
+ const receiverRow=document.createElement('div');receiverRow.className='gift-receiver-row';receiverRow.append(target);selection.append(receiverRow);
+ const recipientSelect=document.createElement('select');recipientSelect.className='gift-recipient-select';recipientSelect.setAttribute('aria-label','اختيار مستلم الهدية');recipientSelect.hidden=true;selection.append(recipientSelect);
+ const chooseRecipient=button(receiverRow,'تغيير',()=>{recipientSelect.hidden=!recipientSelect.hidden;if(!recipientSelect.hidden)recipientSelect.focus()},'gift-recipient-toggle');chooseRecipient.setAttribute('aria-label','تغيير مستلم الهدية');
+ function eligibleRecipients(snapshot){
+  const members=[...(snapshot.speakers||[]),...(snapshot.participants_visible||[])];
+  return [...new Map(members.filter(s=>Number.isInteger(s.user_id)&&s.user_id!==config.userId&&typeof s.name==='string').map(s=>[s.user_id,s])).values()];
+ }
  function recipientOf(snapshot){
   const speakers=[...(snapshot.speakers||[]),...(snapshot.participants_visible||[])];
   const host=speakers.find(s=>s.owner)||null;
   const chosen=selectedSeatId==null?host:(speakers.find(s=>s.user_id===selectedSeatId)||(snapshot.audience_next&&selectedPerson?.user_id===selectedSeatId?selectedPerson:null));
   // Never silently redirect a seat gift to the host after its recipient leaves.
-  // No payment can ever target the sender; this must remain server enforced too.
   return chosen&&chosen.user_id!==config.userId?chosen:null;
  }
  function updateRecipients(snapshot){
   if(!target.isConnected)return;
-  const receiver=recipientOf(snapshot);
-  if(receiver){
-   const bySeat=selectedSeatId!=null&&receiver.user_id===selectedSeatId&&!receiver.owner;
-   target.textContent='المستلم: '+receiver.name+(bySeat?' · المقعد المختار':' · المضيف');
-   target.classList.remove('gift-target-unavailable');
-  }else{
-   target.textContent=selectedSeatId!=null?'غادر صاحب المقعد؛ أغلق المتجر واختر مستلمًا جديدًا.':'اختر مقعد متحدث آخر؛ لا يمكنك إرسال هدية لنفسك.';
-   target.classList.add('gift-target-unavailable');
-  }
+  const receiver=recipientOf(snapshot),members=eligibleRecipients(snapshot);
+  if(receiver){target.textContent='إلى '+receiver.name;target.classList.remove('gift-target-unavailable')}
+  else{target.textContent=selectedSeatId!=null?'غادر صاحب المقعد؛ اختر مستلمًا جديدًا.':'اختر مستلمًا؛ لا يمكنك إرسال هدية لنفسك.';target.classList.add('gift-target-unavailable')}
+  chooseRecipient.disabled=members.length===0||sendingGift;
+  const key=JSON.stringify(members.map(m=>[m.user_id,m.name]));
+  if(recipientSelect.dataset.members!==key){recipientSelect.dataset.members=key;recipientSelect.replaceChildren(new Option('اختر مستلمًا',''));for(const member of members)recipientSelect.add(new Option(member.name,String(member.user_id)))}
+  recipientSelect.value=receiver?String(receiver.user_id):'';
   refreshChoice();
  }
- const preview=document.createElement('div');preview.className='gift-preview';box.append(preview);
+ recipientSelect.onchange=()=>{const chosen=eligibleRecipients(state).find(p=>String(p.user_id)===recipientSelect.value);if(!chosen||sendingGift)return;selectedSeatId=chosen.user_id;selectedPerson=null;readyFingerprint=null;recipientSelect.hidden=true;updateRecipients(state)};
+ const catalog=(Array.isArray(state.gift_catalog)?state.gift_catalog:[]).filter(g=>/^gift_[a-z_]+$/.test(g.code)&&Number.isSafeInteger(g.price_cents)&&g.price_cents>0&&typeof g.name==='string').sort((a,b)=>a.price_cents-b.price_cents);
+ let selected=null,comboCount=1,readyFingerprint=null,sendingGift=false,lastPreview=null;
+ // Keep the optional preview available to the room's existing code but do not
+ // consume the gallery's vertical space or autoplay audio on selection.
+ const preview=document.createElement('div');preview.className='gift-preview';preview.hidden=true;box.append(preview);
  const previewArt=document.createElement('div');previewArt.className='gift-preview-art';preview.append(previewArt);
- const previewText=document.createElement('div');previewText.className='gift-preview-text';preview.append(previewText);
- const previewName=document.createElement('strong');previewText.append(previewName);
- const previewHint=document.createElement('small');previewHint.textContent='معاينة الهدية · الصوت اختياري';previewText.append(previewHint);
- const previewButton=button(previewText,'معاينة الصوت مرة واحدة',()=>{
-  if(selected&&window.RelaxiaGiftCinema)window.RelaxiaGiftCinema.previewSound(selected.code);
- },'gift-preview-sound');
- let lastPreview,disposePreview=null;
- const cleanupGiftPreview=()=>{$('sheet').removeEventListener('close',cleanupGiftPreview);disposePreview?.();disposePreview=null;window.RelaxiaGiftCinema?.stopPreviewSound?.();if(currentGiftPreviewCleanup===cleanupGiftPreview)currentGiftPreviewCleanup=null};
- currentGiftPreviewCleanup=cleanupGiftPreview;
- $('sheet').addEventListener('close',cleanupGiftPreview,{once:true});
- const tabs=document.createElement('div');tabs.className='gift-tabs';box.append(tabs);
- const grid=document.createElement('div');grid.className='gift-grid';box.append(grid);
- // Show purchasable choices before any optional cinema preview: the 3D preview
- // can be unavailable on some Android GPUs without making the shop look empty.
- grid.after(preview);
- const catalog=(Array.isArray(state.gift_catalog)?state.gift_catalog:[])
-  .filter(g=>/^gift_[a-z_]+$/.test(g.code))
-  .sort((a,b)=>a.price_cents-b.price_cents);
- let selected=catalog[0]||null,comboCount=1,readyFingerprint=null;
- const picker=document.createElement('div');picker.className='gift-combo-picker';box.append(picker);
- const comboTitle=document.createElement('div');comboTitle.className='gift-combo-title';
- comboTitle.textContent='إرسال متتابع';picker.append(comboTitle);
- const counts=document.createElement('div');counts.className='gift-combo-counts';picker.append(counts);
- const checkout=document.createElement('div');checkout.className='gift-checkout';box.append(checkout);
+ const picker=document.createElement('div');picker.className='gift-combo-picker';selection.append(picker);
+ const counts=document.createElement('div');counts.className='gift-combo-counts';counts.setAttribute('aria-label','عدد الهدايا');picker.append(counts);
+ const checkout=document.createElement('div');checkout.className='gift-checkout';selection.append(checkout);
  const summary=document.createElement('div');summary.className='gift-checkout-summary';checkout.append(summary);
- const confirmation=document.createElement('p');confirmation.className='gift-confirm-hint';confirmation.textContent='لم تُخصم أي كوينز.';checkout.append(confirmation);
- const send=button(checkout,'',async()=>{
+ const confirmation=document.createElement('p');confirmation.className='gift-confirm-hint';checkout.append(confirmation);
+ const send=document.createElement('button');send.type='button';send.className='primary gift-send';checkout.append(send);
+ send.onclick=async()=>{
   const recipient=recipientOf(state);
-  if(!selected||!recipient)return;
+  if(sendingGift||send.disabled||!selected||!recipient)return;
   const total=selected.price_cents*comboCount;
-  if(!Number.isSafeInteger(total)||total<=0||total>1000000)throw Error('invalid_gift_combo');
-  const receiver=recipient.name;
-  // Native two-step confirmation avoids Android's unstyled browser confirm
-  // and ensures browsing, tapping a card or selecting a seat never spends.
+  if(!Number.isSafeInteger(total)||total<=0||total>1000000){message(Error('invalid_gift_combo'));return}
+  // Identical two-step confirmation, exact server price and idempotency key.
   const fingerprint=selected.code+':'+recipient.user_id+':'+selected.price_cents+':'+comboCount;
-  if(readyFingerprint!==fingerprint){
-   readyFingerprint=fingerprint;
-   refreshChoice();
-   return;
-  }
-  // Each combination is one server-authorized financial operation.
-  if(giftPending&&giftPending!==fingerprint)throw Error('pending_gift_retry');
-  giftPending=fingerprint;giftKey=giftKey||crypto.randomUUID();
+  if(readyFingerprint!==fingerprint){readyFingerprint=fingerprint;refreshChoice();return}
+  if(giftPending&&giftPending!==fingerprint){message(Error('pending_gift_retry'));return}
+  sendingGift=true;giftPending=fingerprint;giftKey=giftKey||crypto.randomUUID();refreshChoice();
   try{
    const result=await api({action:'gift',gift_code:selected.code,recipient_id:recipient.user_id,
        price_cents:selected.price_cents,combo_count:comboCount,confirmed:true,request_key:giftKey});
    giftKey=null;giftPending=null;readyFingerprint=null;
-   drawState(result);
-   $('sheet').close();
+   drawState(result);$('sheet').close();
   }catch(error){
    if(['insufficient_balance','price_confirmation_required','gift_unavailable','invalid_gift_combo','payment_request_conflict'].includes(error.message)){
-    giftKey=null;giftPending=null;readyFingerprint=null;refreshChoice();
+    giftKey=null;giftPending=null;readyFingerprint=null;
    }
-   throw error;
-  }
- },'primary gift-send');
+   message(error);
+  }finally{sendingGift=false;refreshChoice()}
+ };
+ const footer=document.createElement('div');footer.className='gift-bottom';box.append(footer);
+ const tabs=document.createElement('div');tabs.className='gift-tabs';tabs.setAttribute('aria-label','أقسام الهدايا');footer.append(tabs);
+ const balance=document.createElement('div');balance.id='giftBalance';balance.className='gift-balance';balance.textContent=giftBalanceText(state);footer.append(balance);
+ function staticArtwork(container,gift){
+  const icon=document.createElement('img');icon.className='gift-webp';icon.alt='';icon.loading='lazy';icon.decoding='async';
+  const unavailable=()=>{container.classList.add('gift-art-unavailable');container.replaceChildren(document.createTextNode('الصورة غير متاحة'))};
+  // Only the exact same-origin catalog artwork path (licensed static icon).
+  if(typeof gift.icon_url!=='string'||gift.icon_url!=='/static/core/gifts/icons/'+gift.code+'.webp'){unavailable();return}
+  icon.onerror=unavailable;icon.src=gift.icon_url;container.append(icon);
+ }
  function refreshChoice(){
   const cost=selected?selected.price_cents*comboCount:0;
-  const recipient=recipientOf(state),current=selected&&recipient
-   ?selected.code+':'+recipient.user_id+':'+selected.price_cents+':'+comboCount:null;
+  const recipient=recipientOf(state),current=selected&&recipient?selected.code+':'+recipient.user_id+':'+selected.price_cents+':'+comboCount:null;
   if(readyFingerprint!==current)readyFingerprint=null;
-  summary.replaceChildren();
-  summary.append(document.createTextNode(selected
-    ?selected.name+' ×'+comboCount+' · '+cost.toLocaleString('ar')+' كوين'
-    :'لا توجد هدايا متاحة'));
-  send.textContent=!recipient?'اختر مستلمًا':readyFingerprint===current?'إرسال الآن':'مراجعة الإرسال';
-  send.disabled=!selected||!recipient||cost>1000000||(giftPending&&giftPending!==current);
-  confirmation.textContent=current!==null&&readyFingerprint===current
-   ?'تأكيد: '+selected.name+' إلى '+recipient.name+' بمبلغ '+cost.toLocaleString('ar')+' كوين.'
-   :'راجع المستلم والسعر. لا يُخصم الرصيد إلا بعد الضغط على «إرسال الآن».';
-  if(selected?.code!==lastPreview){
-   previewName.textContent=selected?.name||'اختر هدية';
-   previewButton.disabled=!selected;
-   preview.hidden=!selected;
-   disposePreview?.();disposePreview=null;window.RelaxiaGiftCinema?.stopPreviewSound?.();
-   previewArt.replaceChildren();
-   if(selected&&window.RelaxiaGiftCinema?.posterUrl?.(selected.code)){
-    previewHint.textContent='حركة مرخّصة · صوت مستقل اختياري';disposePreview=window.RelaxiaGiftCinema.preview(previewArt,selected);
-   }else if(selected&&window.RelaxiaGiftCinema?.reviewCodes?.().length&&['gift_lion','gift_blue_whale','gift_supercar'].includes(selected.code)){
-    previewHint.textContent='الهدية السينمائية قيد المراجعة';disposePreview=window.RelaxiaGiftCinema.preview(previewArt,selected);
-   }else if(selected){
-    previewHint.textContent='معاينة الهدية · الصوت اختياري';
-    const icon=document.createElement('img');
-    icon.alt=selected.name;
-    icon.onerror=()=>previewArt.replaceChildren(document.createTextNode('الصورة غير متاحة'));
-    icon.src=selected.icon_url;
-    previewArt.append(icon);
-   }
-   lastPreview=selected?.code||'';
-  }
-  for(const el of grid.children)el.setAttribute('aria-pressed',String(el.dataset.giftCode===selected?.code));
-  for(const el of counts.children)el.setAttribute('aria-pressed',String(Number(el.dataset.comboCount)===comboCount));
+  selection.hidden=!selected;
+  summary.textContent=selected?selected.name+' ×'+comboCount+' · '+cost.toLocaleString('ar')+' كوين':'';
+  send.textContent=sendingGift?'جارٍ الإرسال…':!recipient?'اختر مستلمًا':readyFingerprint===current?'إرسال الآن':'مراجعة الإرسال';
+  send.disabled=sendingGift||!selected||!recipient||cost>1000000||(giftPending&&giftPending!==current);
+  chooseRecipient.disabled=sendingGift||!eligibleRecipients(state).length;recipientSelect.disabled=sendingGift;
+  confirmation.hidden=!(current!==null&&readyFingerprint===current);
+  confirmation.textContent=confirmation.hidden?'':'تأكيد '+selected.name+' إلى '+recipient.name+' · '+cost.toLocaleString('ar')+' كوين.';
+  if(selected?.code!==lastPreview){previewArt.replaceChildren();if(selected)staticArtwork(previewArt,selected);lastPreview=selected?.code||''}
+  for(const el of grid.children){el.setAttribute('aria-pressed',String(el.dataset.giftCode===selected?.code));if(el.tagName==='BUTTON')el.disabled=sendingGift}
+  for(const el of counts.children){el.setAttribute('aria-pressed',String(Number(el.dataset.comboCount)===comboCount));el.disabled=sendingGift}
  }
- for(const n of [1,10,66,99]){
-  const b=button(counts,'×'+n,()=>{comboCount=n;refreshChoice()});
-  b.dataset.comboCount=String(n);
- }
+ for(const n of [1,10,66,99]){const b=button(counts,'×'+n,()=>{comboCount=n;refreshChoice()});b.dataset.comboCount=String(n)}
  function render(category){
-  grid.replaceChildren();
+  if(sendingGift)return;
+  grid.replaceChildren();grid.scrollTop=0;
   for(const tab of tabs.children)tab.setAttribute('aria-pressed',String(tab.dataset.category===category));
   const filtered=catalog.filter(g=>category==='all'||g.category===category);
-  if(!filtered.some(g=>g.code===selected?.code))selected=filtered[0]||null;
+  if(selected&&!filtered.some(g=>g.code===selected.code)){selected=null;comboCount=1;readyFingerprint=null}
   for(const g of filtered){
-   const b=button(grid,'',()=>{selected=g;comboCount=1;readyFingerprint=null;refreshChoice()});
-   // Browse safely even when no eligible target exists; checkout stays locked.
-   b.className='gift-card '+g.effect+(g.price_cents>=1000?' gift-premium':'');
-   b.dataset.giftCode=g.code;
-   b.setAttribute('aria-label',g.name+' · '+g.price_cents+' كوين');
-   const medallion=document.createElement('span');medallion.className='gift-medallion';
-   const icon=document.createElement('img');
-   icon.className='gift-webp';icon.alt='';icon.loading='lazy';icon.decoding='async';
-   icon.onerror=()=>{medallion.classList.add('gift-art-unavailable');medallion.replaceChildren(document.createTextNode('الصورة غير متاحة'))};
-   const reviewPoster=window.RelaxiaGiftCinema?.posterUrl?.(g.code);
-   if(window.RelaxiaGiftCinema?.reviewCodes?.().length&&['gift_lion','gift_blue_whale','gift_supercar'].includes(g.code)){
-    medallion.textContent='قيد المراجعة';medallion.classList.add('gift-open-neutral-medallion');
-   }else{icon.src=reviewPoster||g.icon_url;medallion.append(icon)}
-   b.classList.add('gift-'+String(g.code).replace(/[^a-z0-9_-]/g,''));
+   const b=document.createElement('button');b.type='button';b.className='gift-card '+g.effect;
+   b.dataset.giftCode=g.code;b.setAttribute('aria-label',g.name+' · '+g.price_cents+' كوين');
+   b.onclick=()=>{if(sendingGift)return;selected=g;comboCount=1;readyFingerprint=null;recipientSelect.hidden=true;refreshChoice()};
+   const medallion=document.createElement('span');medallion.className='gift-medallion';staticArtwork(medallion,g);
    const name=document.createElement('strong');name.textContent=g.name;
-   const price=document.createElement('small');price.className='gift-price';price.textContent=g.price_cents.toLocaleString('ar')+' كوين';
-   const coin=document.createElement('span');coin.className='gift-price-coin';coin.setAttribute('aria-hidden','true');
-   price.append(coin);
-   b.append(medallion,name,price);
+   const price=document.createElement('small');price.className='gift-price';price.textContent=g.price_cents.toLocaleString('en-US');
+   const coin=document.createElement('span');coin.className='gift-price-coin';coin.setAttribute('aria-hidden','true');price.append(coin);
+   b.append(medallion,name,price);grid.append(b);
   }
-  if(!filtered.length)note(grid,'لا توجد هدايا متاحة في هذا القسم.');
-  refreshChoice();
+  if(!filtered.length)note(grid,'لا توجد هدايا متاحة في هذا القسم.');refreshChoice();
  }
- for(const [key,label] of [['all','الكل'],['simple','سريعة'],['animated','متحركة'],['luxury','فاخرة']]){
-  const tab=button(tabs,label,()=>render(key));
-  tab.dataset.category=key;
- }
- render('all');
- activeGiftRecipientSync=updateRecipients;
- updateRecipients(state);
- // Supporter rankings belong in the room's information menu, not the checkout.
- // Keeping the gift store focused prevents accidental scrolling past pricing.
+ for(const [key,label] of [['all','الكل'],['simple','سريعة'],['animated','متحركة'],['luxury','فاخرة']]){const tab=button(tabs,label,()=>render(key));tab.dataset.category=key}
+ render('all');activeGiftRecipientSync=updateRecipients;updateRecipients(state);
 }
 function drawAudioSeats(result){
  const box=$('audioStage'),speakers=result.speakers||[],capacity=result.max_speakers||config.maxSpeakers||9;
@@ -546,6 +526,8 @@ function moreSheet(){
  const box=sheet('إعدادات وأدوات البث');
  sectionHeading(box,'الصوت والفيديو');
  note(box,config.mode==='audio'?'إدارة الصوت والمشاركين في الغرفة':'إدارة الميكروفون والكاميرا وجودة الإرسال');
+ if(roomMusic?.allowed())button(box,'إضافة موسيقى من الهاتف',roomMusicSheet);
+ if(config.mode==='audio'&&!config.owner&&document.querySelector('audio[data-room-music]'))button(box,roomMusicMuted?'تشغيل الموسيقى':'كتم الموسيقى فقط',()=>{roomMusicMuted=!roomMusicMuted;for(const el of document.querySelectorAll('audio[data-room-music]'))el.muted=speakerMuted||roomMusicMuted;moreSheet()});
  if(config.mode==='audio')button(box,speakerMuted?'تشغيل صوت الغرفة':'كتم صوت الغرفة',()=>{$('sheet').close();$('speaker').click()});
  if(speaking){
   button(box,muted?'تشغيل ميكروفوني':'كتم ميكروفوني',()=>{$('sheet').close();$('mute').click()});
@@ -753,10 +735,10 @@ function reconcileComments(result){
  if(bottom)box.scrollTop=box.scrollHeight;
  else if(anchorId){const target=Array.from(box.children).find(el=>el.dataset.chatKey===anchorId);if(target)box.scrollTop+=target.getBoundingClientRect().top-anchorTop}
 }
-function drawState(result){state=result;telemetryReceivedAt=Date.now();
+function drawState(result){state=result;telemetryReceivedAt=Date.now();updateRoomMusic();
  if(config.mode==='audio')$('stage').dataset.theme=result.room_settings?.room_theme||'royal';
- if($('sheet')?.open&&$('sheetTitle')?.textContent==='متجر الهدايا'&&activeGiftRecipientSync)activeGiftRecipientSync(result);
- const wallet=document.getElementById('giftBalance');if(wallet)wallet.textContent='رصيدك المتاح: '+Number(result.available_coins||0).toLocaleString('ar')+' كوين';updateQuickMic();document.querySelectorAll('.tile').forEach(t=>{const speaker=result.speakers?.find(s=>s.identity===t.dataset.identity);if(speaker)t.querySelector('small').textContent=speaker.name});serverOffset=Date.parse(result.server_time)-Date.now();updateTelemetry();$('follow').textContent=config.mode==='audio'&&config.owner?'المتابعون':result.following?'تتابعه':'متابعة +';const host=result.speakers?.[0];$('badge').textContent=host&&Number(host.level)>0?('المستوى '+Math.floor(Number(host.level))+(host.vip?' · VIP':'')):(host?.vip?'VIP':'');
+ if($('sheet')?.open&&$('sheet').classList.contains('gift-store-open')&&activeGiftRecipientSync)activeGiftRecipientSync(result);
+ const wallet=document.getElementById('giftBalance');if(wallet)wallet.textContent=giftBalanceText(result);updateQuickMic();document.querySelectorAll('.tile').forEach(t=>{const speaker=result.speakers?.find(s=>s.identity===t.dataset.identity);if(speaker)t.querySelector('small').textContent=speaker.name});serverOffset=Date.parse(result.server_time)-Date.now();updateTelemetry();$('follow').textContent=config.mode==='audio'&&config.owner?'المتابعون':result.following?'تتابعه':'متابعة +';const host=result.speakers?.[0];$('badge').textContent=host&&Number(host.level)>0?('المستوى '+Math.floor(Number(host.level))+(host.vip?' · VIP':'')):(host?.vip?'VIP':'');
  if(host){
   $('name').textContent=host.name;
   renderPortrait($('profile').querySelector('.identity-avatar-ring'),host);
@@ -810,7 +792,7 @@ async function poll(){while(!closed){
  catch(e){
   if(e.name==='MediaFailure'){mediaMessage(e);return}
   if(['broadcast_forbidden','broadcast_ended','live_authorization_required','admission_refunded'].includes(e.message)){stop('انتهت صلاحية البث');break}
-  controlFailures++;
+  controlFailures++;roomMusic?.stop();
   if(!mediaFault){
    $('connection').classList.remove('is-ready');
    $('status').textContent='تعذّر تحديث الغرفة. نعيد المحاولة…';
@@ -896,11 +878,12 @@ $('exit').onclick=()=>{if(config.owner)roomEndFlow.open();else leave()};
 $('speaker').onclick=async()=>{
  speakerMuted=!speakerMuted;updateSpeakerControl();
  for(const el of document.querySelectorAll('audio[data-live-remote]')){
-  el.muted=speakerMuted;
+  el.muted=speakerMuted||(roomMusicMuted&&el.dataset.roomMusic==='1');
   if(!speakerMuted)try{await el.play()}catch(e){speakerMuted=true;el.muted=true;updateSpeakerControl();$('status').textContent='تعذر تشغيل الصوت. تحقق من صوت الجهاز وأذونات الوسائط.';break}
  }
 };
 $('follow').onclick=()=>requestRoomFollow(config.ownerId,!state.following).catch(message);
+if($('roomMusic'))$('roomMusic').onclick=roomMusicSheet;
 $('gift').onclick=giftSheet;$('guests').onclick=guestSheet;
 $('micQuick').onclick=()=>{if(speaking)$('mute').click();else guestSheet()};
 if($('requestMic'))$('requestMic').onclick=()=>guestSheet();
@@ -961,12 +944,12 @@ if(config.mode==='audio')drawAudioSeats({
 });
 // Load seats, audience and chat before LiveKit connects, including recovery states.
 if(!polling){polling=true;poll()}
-window.addEventListener('pagehide',()=>{leaving=true;releasePrepared();room?.disconnect()});connect().catch(e=>{message(e);if(e.name!=='MediaFailure')reconnect()});
+window.addEventListener('pagehide',()=>{roomMusic?.stop();leaving=true;releasePrepared();room?.disconnect()});connect().catch(e=>{message(e);if(e.name!=='MediaFailure')reconnect()});
 
 // Android background privacy: release camera only when the app really stops,
 // not when the user taps microphone controls. Restore and reattach on resume.
 let nativeCameraWasOn=false,nativeBackgroundTransition=Promise.resolve();
-window.setNativeBackground=hidden=>{
+window.setNativeBackground=hidden=>{roomMusicBackground=!!hidden;if(hidden)roomMusic?.suspend();else{updateRoomMusic();roomMusic?.refresh();}
  nativeBackgroundTransition=nativeBackgroundTransition.catch(()=>{}).then(async()=>{
   const local=room?.localParticipant;
   if(!local||config.mode==='audio'||!speaking)return;

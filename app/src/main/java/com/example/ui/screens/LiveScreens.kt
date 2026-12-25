@@ -53,6 +53,8 @@ import com.example.data.api.LayaliApi
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import org.json.JSONArray
 import java.net.URLEncoder
@@ -457,6 +459,16 @@ internal fun LiveRoomEndDialog(pending:Boolean,error:String,onCancel:()->Unit,on
     )
 }
 
+internal const val ROOM_AUDIO_MAX_BYTES=24L*1024*1024
+internal fun roomAudioChooserAllowed(enabled:Boolean,trustedRoom:Boolean,types:Array<out String>,single:Boolean,capture:Boolean):Boolean{
+    val accepted=types.flatMap{it.split(",")}.map{it.trim()}.filter{it.isNotEmpty()}
+    return enabled&&trustedRoom&&single&&!capture&&accepted.isNotEmpty()&&accepted.all{it.startsWith("audio/")}
+}
+internal fun roomAudioDocumentAllowed(scheme:String?,authority:String?,mime:String?,size:Long?,granted:Boolean,ownPackage:String):Boolean =
+    scheme=="content"&&!authority.isNullOrBlank()&&authority!=ownPackage&&
+        !authority.startsWith("$ownPackage.")&&mime?.startsWith("audio/")==true&&
+        size!=null&&size in 1L..ROOM_AUDIO_MAX_BYTES&&granted
+
 @Composable internal fun LiveRoomView(baseUrl:String,bootstrap:JSONObject,api:LayaliApi,profile:((Int)->Unit)?=null,retry:()->Unit,finish:()->Unit,onTopup:()->Unit={},minimized:Boolean=false,onMinimize:(String)->Unit={},onMicStatus:(String)->Unit={},onRoomMessage:(Int,String)->Unit={_,_->}){
     val transportTheme=if(MaterialTheme.colorScheme.background.luminance()<.25f)"dark"else"light"
     val context=LocalContext.current;val lifecycle=LocalLifecycleOwner.current.lifecycle;val owner=bootstrap.optBoolean("owner");val audioOnly=bootstrap.optString("mode")=="audio"
@@ -509,6 +521,39 @@ internal fun LiveRoomEndDialog(pending:Boolean,error:String,onCancel:()->Unit,on
     var requestedMode by remember{mutableStateOf(if(audioOnly)"audio"else"video")}
     // Keep native progress visible until both the room DOM and its media scripts have loaded.
     val roomTicket=bootstrap.optString("ticket")
+    // Only the authenticated owner of an audio room can choose a local audio file.
+    val roomAudioEnabled=owner&&audioOnly&&bootstrap.optBoolean("room_audio_enabled")
+    var roomAudioCallback by remember(roomTicket){mutableStateOf<ValueCallback<Array<Uri>>?>(null)}
+    val roomAudioPicker=rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()){uri->
+        val callback=roomAudioCallback
+        if(callback!=null)endScope.launch {
+            val valid=withContext(Dispatchers.IO){
+                uri?.takeIf { candidate ->
+                    runCatching {
+                        val documents=android.provider.DocumentsContract.isDocumentUri(context,candidate)
+                        val granted=context.checkUriPermission(candidate,android.os.Process.myPid(),android.os.Process.myUid(),
+                            android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)==PackageManager.PERMISSION_GRANTED
+                        if(!documents||!granted||candidate.scheme!="content"||candidate.authority.isNullOrBlank()||
+                            candidate.authority==context.packageName||candidate.authority?.startsWith(context.packageName+".")==true)return@runCatching false
+                        val size=context.contentResolver.query(candidate,arrayOf(android.provider.OpenableColumns.SIZE),null,null,null)
+                            ?.use{cursor->if(cursor.moveToFirst()&&!cursor.isNull(0))cursor.getLong(0)else null}
+                        roomAudioDocumentAllowed(candidate.scheme,candidate.authority,
+                            context.contentResolver.getType(candidate),size,granted,context.packageName)
+                    }.getOrDefault(false)
+                }
+            }
+            if(roomAudioCallback===callback){
+                roomAudioCallback=null
+                val url=view?.url.orEmpty()
+                val trusted=view!=null&&trustedCallOrigin(url,baseUrl)&&Uri.parse(url).path==Uri.parse(bootstrap.optString("url")).path
+                callback.onReceiveValue(if(trusted&&roomAudioEnabled)valid?.let{arrayOf(it)}else null)
+                if(trusted&&roomAudioEnabled&&uri!=null&&valid==null)view?.evaluateJavascript("window.relaxiaRoomAudioInvalid?.()",null)
+            }
+        }
+    }
+    DisposableEffect(roomTicket){onDispose{roomAudioCallback?.onReceiveValue(null);roomAudioCallback=null}}
+    LaunchedEffect(minimized){if(minimized)view?.evaluateJavascript("window.relaxiaStopRoomAudio?.()",null)}
+
     var pageReady by remember(roomTicket){mutableStateOf(false)}
     var pageFinished by remember(roomTicket){mutableStateOf(false)}
     var nativeStageStatus by remember(roomTicket){mutableStateOf("جارٍ تحميل واجهة الغرفة")}
@@ -675,6 +720,7 @@ internal fun LiveRoomEndDialog(pending:Boolean,error:String,onCancel:()->Unit,on
             view=this;setBackgroundColor(android.graphics.Color.rgb(8,15,35));settings.javaScriptEnabled=true;settings.allowFileAccess=false;settings.allowContentAccess=false;settings.domStorageEnabled=true;settings.databaseEnabled=true;settings.cacheMode=WebSettings.LOAD_NO_CACHE;settings.mixedContentMode=WebSettings.MIXED_CONTENT_NEVER_ALLOW;settings.mediaPlaybackRequiresUserGesture=false
             val allowedPath=Uri.parse(bootstrap.getString("url")).path
             addJavascriptInterface(object{@JavascriptInterface fun canOpenProfile():Boolean=profile!=null
+            @JavascriptInterface fun canPickRoomAudio():Boolean=roomAudioEnabled
             @JavascriptInterface fun minimizeRoom(title:String){post {
                 if(audioOnly && trustedCallOrigin(url.orEmpty(),baseUrl) && Uri.parse(url).path==allowedPath) onMinimize(title.take(120))
             }}
@@ -735,6 +781,7 @@ internal fun LiveRoomEndDialog(pending:Boolean,error:String,onCancel:()->Unit,on
                     """.trimIndent(),null)
                 }
                 override fun onRenderProcessGone(v:WebView?,detail:RenderProcessGoneDetail?):Boolean{
+                    roomAudioCallback?.onReceiveValue(null);roomAudioCallback=null
                     view=null
                     v?.destroy()
                     error="توقّف محرك عرض البث على الهاتف. ارجع إلى الغرف لفتح جلسة جديدة."
@@ -744,6 +791,18 @@ internal fun LiveRoomEndDialog(pending:Boolean,error:String,onCancel:()->Unit,on
                 override fun onReceivedSslError(v:WebView?,h:SslErrorHandler?,e:android.net.http.SslError?){h?.cancel();error="شهادة أمان الخادم غير صالحة."}
             }
             webChromeClient=object:WebChromeClient(){
+                override fun onShowFileChooser(w:WebView?,callback:ValueCallback<Array<Uri>>?,params:FileChooserParams?):Boolean{
+                    if(callback==null)return false
+                    val current=w?.url.orEmpty()
+                    val trusted=trustedCallOrigin(current,baseUrl)&&Uri.parse(current).path==allowedPath
+                    val allowed=roomAudioChooserAllowed(roomAudioEnabled,trusted,params?.acceptTypes.orEmpty(),
+                        params?.mode==FileChooserParams.MODE_OPEN,params?.isCaptureEnabled!=false)
+                    if(!allowed||roomAudioCallback!=null){callback.onReceiveValue(null);return true}
+                    roomAudioCallback=callback
+                    try{roomAudioPicker.launch(arrayOf("audio/*"))}catch(_:Exception){roomAudioCallback=null;callback.onReceiveValue(null)}
+                    return true
+                }
+
                 override fun onConsoleMessage(msg:ConsoleMessage?):Boolean{
                     if(msg?.messageLevel()==ConsoleMessage.MessageLevel.ERROR){
                         // Console strings can include room tokens: classify only,

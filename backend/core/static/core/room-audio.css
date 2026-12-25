@@ -1,0 +1,13 @@
+/* Maintain one row of genuinely available controls even at 320 CSS px. */
+html body #stage.royal-room.has-room-music footer .bottom .quick-actions {
+ grid-template-columns:repeat(6,minmax(0,1fr))!important;
+}
+html body #stage.royal-room.has-room-music .quick-actions #roomMusic {
+ display:grid!important;place-content:center;justify-items:center;
+ min-width:44px!important;width:44px!important;height:62px!important;padding:0!important;
+ margin:0!important;border:0!important;box-shadow:none!important;background:transparent!important;color:#eaf3ff!important;
+ grid-column:5;grid-row:1;
+}
+html body #stage.royal-room.has-room-music .quick-actions #more {grid-column:6;grid-row:1}
+html body #stage.royal-room .quick-actions #roomMusic::after {content:"موسيقى"}
+#roomMusic[hidden]{display:none!important}
