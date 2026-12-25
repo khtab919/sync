@@ -76,7 +76,7 @@ class StageTests(TestCase):
         self.assertContains(page,'window.relaxiaStageLoaded')
         self.assertContains(page,'/static/core/live-stage.css?v=telemetry-1')
         self.assertContains(page,'/static/core/live-stage.js?v=telemetry-1')
-        self.assertContains(page,'/static/core/royal-room.css?v=telemetry-1')
+        self.assertContains(page,'/static/core/royal-room.css?v=telemetry-2')
         self.assertContains(page,'id="viewerCount">—</span>')
         self.assertContains(page,'id="liveElapsed" dir="ltr" aria-label="مدة البث">—</time>')
 
