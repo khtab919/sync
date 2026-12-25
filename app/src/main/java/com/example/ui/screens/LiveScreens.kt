@@ -20,6 +20,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.material.icons.filled.*
 
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -35,6 +37,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
@@ -913,7 +916,9 @@ internal fun CameraPreviewSurface(
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
+private enum class HostSettingsPanel { Advanced, Paid, Invite }
+
+@OptIn(ExperimentalLayoutApi::class, androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable internal fun LiveHostSetupScreen(
     onClose: () -> Unit,
     audioOnly: Boolean,
@@ -956,9 +961,13 @@ internal fun CameraPreviewSurface(
         hasCameraPermission = granted
         if (!granted) previewError = "لم يُمنح إذن الكاميرا. يمكنك المتابعة بغرفة صوتية."
     }
-    var showAdvancedSettings by remember{mutableStateOf(false)}
-    var showPriceDialog by remember{mutableStateOf(false)}
-    var showInviteDialog by remember{mutableStateOf(false)}
+    var settingsPanel by remember { mutableStateOf<HostSettingsPanel?>(null) }
+    val focusManager = LocalFocusManager.current
+    val panelHeaderRequester = remember { BringIntoViewRequester() }
+    fun selectSettings(panel: HostSettingsPanel?) {
+        focusManager.clearFocus()
+        settingsPanel = if (panel == settingsPanel) null else panel
+    }
     // Selecting a video mode does not open the camera or prompt for permission.
     var previewRequested by remember(audioOnly) { mutableStateOf(false) }
     var starting by remember { mutableStateOf(false) }
@@ -993,7 +1002,18 @@ internal fun CameraPreviewSurface(
     }
     LaunchedEffect(audioOnly, facingFront) { previewError = "" }
 
-    BackHandler { onClose() }
+    BackHandler {
+        if (settingsPanel != null) selectSettings(null) else onClose()
+    }
+
+    // Reveal the selected inline section when it is below the fold. A single
+    // relocation of its header is enough; don't scroll a potentially tall card.
+    LaunchedEffect(settingsPanel) {
+        if (settingsPanel != null) {
+            withFrameNanos { }
+            panelHeaderRequester.bringIntoView()
+        }
+    }
 
     val colors = MaterialTheme.colorScheme
     val showingPreview = !audioOnly && previewRequested && hasCameraPermission && foreground && !starting
@@ -1137,20 +1157,94 @@ internal fun CameraPreviewSurface(
                     verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
                     FilterChip(
-                        selected = privateLive, enabled = !starting, onClick = { showPriceDialog = true },
+                        selected = privateLive, enabled = !starting, onClick = { selectSettings(HostSettingsPanel.Paid) },
                         label = { Text(if (privateLive) "دخول مدفوع: $price رصيد" else "دخول مدفوع") },
                         leadingIcon = { Icon(Icons.Rounded.AttachMoney, null, Modifier.size(16.dp)) }
                     )
                     FilterChip(
-                        selected = inviteOnly, enabled = !starting, onClick = { showInviteDialog = true },
+                        selected = inviteOnly, enabled = !starting, onClick = { selectSettings(HostSettingsPanel.Invite) },
                         label = { Text(if (inviteOnly) "للمدعوين فقط (مفعّل)" else "للمدعوين فقط") },
                         leadingIcon = { Icon(Icons.Rounded.PersonAdd, null, Modifier.size(16.dp)) }
                     )
                     AssistChip(
-                        enabled = !starting, onClick = { showAdvancedSettings = true },
+                        enabled = !starting, onClick = { selectSettings(HostSettingsPanel.Advanced) },
                         label = { Text("خيارات متقدمة") },
                         leadingIcon = { Icon(Icons.Rounded.Settings, null, Modifier.size(16.dp)) }
                     )
+                }
+
+                settingsPanel?.let { panel ->
+                    Surface(
+                        modifier = Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.large,
+                        color = colors.surfaceContainerLow, tonalElevation = 2.dp
+                    ) {
+                        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Text(
+                                when (panel) {
+                                    HostSettingsPanel.Advanced -> "إعدادات البث المتقدمة"
+                                    HostSettingsPanel.Paid -> "الدخول المدفوع"
+                                    HostSettingsPanel.Invite -> "البث للمدعوين فقط"
+                                },
+                                Modifier.bringIntoViewRequester(panelHeaderRequester),
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                            when (panel) {
+                                HostSettingsPanel.Advanced -> {
+                                    Text(if (audioOnly) "المقاعد شاملة المضيف" else "عدد المتحدثين المسموح به:")
+                                    FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                        (if (audioOnly) listOf("5","9","13") else listOf("1","2","4","6","12")).forEach { n ->
+                                            FilterChip(selected = speakers == n, onClick = { onSpeakersChange(n) }, label = { Text(n) })
+                                        }
+                                    }
+                                    OutlinedTextField(value=limit, onValueChange={onLimitChange(it.filter{c->c.isDigit()}.take(3))},
+                                        label={Text("أقصى عدد مشاهدين (حتى $maximumLimit)")}, modifier=Modifier.fillMaxWidth(),
+                                        singleLine=true, keyboardOptions=androidx.compose.foundation.text.KeyboardOptions(keyboardType=androidx.compose.ui.text.input.KeyboardType.Number))
+                                    OutlinedTextField(value=minimum, onValueChange={onMinimumChange(it.filter{c->c.isDigit()}.take(4))},
+                                        label={Text("مدة استحقاق الخدمة بالثواني (30 فأكثر)")}, modifier=Modifier.fillMaxWidth(),
+                                        singleLine=true, keyboardOptions=androidx.compose.foundation.text.KeyboardOptions(keyboardType=androidx.compose.ui.text.input.KeyboardType.Number))
+                                    Row(Modifier.fillMaxWidth(), verticalAlignment=Alignment.CenterVertically,
+                                        horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+                                        Switch(checked=gifts, onCheckedChange=onGiftsChange)
+                                        Text("إتاحة الهدايا في البث", Modifier.weight(1f))
+                                    }
+                                    if (gifts) OutlinedTextField(
+                                        value=giftGoal, onValueChange={onGiftGoalChange(it.filter{c->c.isDigit()}.take(8))},
+                                        label={Text("هدف الهدايا (0 دون هدف)")}, modifier=Modifier.fillMaxWidth(),
+                                        singleLine=true, keyboardOptions=androidx.compose.foundation.text.KeyboardOptions(keyboardType=androidx.compose.ui.text.input.KeyboardType.Number)
+                                    )
+                                }
+                                HostSettingsPanel.Paid -> {
+                                    Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,
+                                        horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+                                        Switch(checked=privateLive,onCheckedChange=onPrivateLiveChange)
+                                        Text("تفعيل رسم الدخول من الرصيد",Modifier.weight(1f))
+                                    }
+                                    if(privateLive) OutlinedTextField(
+                                        value=price,onValueChange={onPriceChange(it.filter{c->c.isDigit()}.take(7))},
+                                        label={Text("سعر الدخول من الرصيد")}, modifier=Modifier.fillMaxWidth(),
+                                        singleLine=true, keyboardOptions=androidx.compose.foundation.text.KeyboardOptions(keyboardType=androidx.compose.ui.text.input.KeyboardType.Number)
+                                    )
+                                }
+                                HostSettingsPanel.Invite -> {
+                                    Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,
+                                        horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+                                        Switch(checked=inviteOnly,onCheckedChange=onInviteOnlyChange)
+                                        Text("قصر الدخول على أسماء محددة",Modifier.weight(1f))
+                                    }
+                                    if(inviteOnly) OutlinedTextField(
+                                        value=invites,onValueChange={onInvitesChange(it.take(1000))},
+                                        label={Text("أسماء المستخدمين مفصولة بفاصلة")},modifier=Modifier.fillMaxWidth(),
+                                        minLines=1,maxLines=3
+                                    )
+                                }
+                            }
+                            TextButton(
+                                onClick = { selectSettings(null) },
+                                modifier = Modifier.align(Alignment.End).heightIn(min = 48.dp)
+                            ) { Text(if (panel == HostSettingsPanel.Advanced) "تم" else "حفظ") }
+                        }
+                    }
                 }
             }
 
@@ -1164,7 +1258,7 @@ internal fun CameraPreviewSurface(
                                 cameraPermissionLauncher.launch(Manifest.permission.CAMERA)
                             } else starting = true
                         },
-                        enabled = !busy && !starting,
+                        enabled = !busy && !starting && settingsPanel == null,
                         modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)
                             .heightIn(min = 52.dp),
                         shape = MaterialTheme.shapes.medium
@@ -1184,103 +1278,4 @@ internal fun CameraPreviewSurface(
         }
     }
 
-    // Advanced Settings Dialog
-    if(showAdvancedSettings){
-        AlertDialog(
-            onDismissRequest={showAdvancedSettings=false},
-            title={Text("إعدادات البث المتقدمة")},
-            text={
-                Column(Modifier.verticalScroll(androidx.compose.foundation.rememberScrollState()), verticalArrangement=Arrangement.spacedBy(10.dp)){
-                    if(audioOnly){
-                        Text("المقاعد شاملة المضيف")
-                        Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-                            listOf("5","9","13").forEach { count ->
-                                FilterChip(selected=speakers==count,onClick={onSpeakersChange(count)},label={Text(count)})
-                            }
-                        }
-                    }else{
-                        Text("عدد المتحدثين المسموح به:")
-                        FlowRow(Modifier.fillMaxWidth(), horizontalArrangement=Arrangement.spacedBy(6.dp)){
-                            listOf("1","2","4","6","12").forEach{n->
-                                FilterChip(selected=speakers==n, onClick={onSpeakersChange(n)}, label={Text(n)})
-                            }
-                        }
-                    }
-                    OutlinedTextField(
-                        value=limit,
-                        onValueChange={onLimitChange(it.filter{c->c.isDigit()}.take(3))},
-                        label={Text("أقصى عدد مشاهدين (حتى $maximumLimit)")}
-                    )
-                    OutlinedTextField(
-                        value=minimum,
-                        onValueChange={onMinimumChange(it.filter{c->c.isDigit()}.take(4))},
-                        label={Text("مدة استحقاق الخدمة بالثواني (30 فأكثر)")}
-                    )
-                    Row(verticalAlignment=Alignment.CenterVertically){
-                        Switch(checked=gifts, onCheckedChange=onGiftsChange)
-                        Spacer(Modifier.width(8.dp))
-                        Text("إتاحة الهدايا في البث")
-                    }
-                    if(gifts){
-                        OutlinedTextField(
-                            value=giftGoal,
-                            onValueChange={onGiftGoalChange(it.filter{c->c.isDigit()}.take(8))},
-                            label={Text("هدف الهدايا (0 دون هدف)")}
-                        )
-                    }
-                }
-            },
-            confirmButton={TextButton({showAdvancedSettings=false}){Text("تم")}}
-        )
-    }
-
-    // Paid Admission Dialog
-    if(showPriceDialog){
-        AlertDialog(
-            onDismissRequest={showPriceDialog=false},
-            title={Text("الدخول المدفوع")},
-            text={
-                Column(verticalArrangement=Arrangement.spacedBy(8.dp)){
-                    Row(verticalAlignment=Alignment.CenterVertically){
-                        Switch(checked=privateLive, onCheckedChange=onPrivateLiveChange)
-                        Spacer(Modifier.width(8.dp))
-                        Text("تفعيل رسم الدخول من الرصيد")
-                    }
-                    if(privateLive){
-                        OutlinedTextField(
-                            value=price,
-                            onValueChange={onPriceChange(it.filter{c->c.isDigit()}.take(7))},
-                            label={Text("سعر الدخول من الرصيد")}
-                        )
-                    }
-                }
-            },
-            confirmButton={TextButton({showPriceDialog=false}){Text("حفظ")}}
-        )
-    }
-
-    // Invite-Only Dialog
-    if(showInviteDialog){
-        AlertDialog(
-            onDismissRequest={showInviteDialog=false},
-            title={Text("البث للمدعوين فقط")},
-            text={
-                Column(verticalArrangement=Arrangement.spacedBy(8.dp)){
-                    Row(verticalAlignment=Alignment.CenterVertically){
-                        Switch(checked=inviteOnly, onCheckedChange=onInviteOnlyChange)
-                        Spacer(Modifier.width(8.dp))
-                        Text("قصر الدخول على أسماء محددة")
-                    }
-                    if(inviteOnly){
-                        OutlinedTextField(
-                            value=invites,
-                            onValueChange={onInvitesChange(it.take(1000))},
-                            label={Text("أسماء المستخدمين مفصولة بفاصلة")}
-                        )
-                    }
-                }
-            },
-            confirmButton={TextButton({showInviteDialog=false}){Text("حفظ")}}
-        )
-    }
 }
