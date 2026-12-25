@@ -385,13 +385,17 @@ class ReferenceDesignTest {
         screenshot("11-message-delivery-states")
     }
 
-    @Test fun coinPackageShowsPriceAndActualBonus() {
-        var chosen=false
-        compose.setContent { MyApplicationTheme { Surface(Modifier.fillMaxSize(),color=MaterialTheme.colorScheme.background) { Column(Modifier.padding(22.dp)) { CoinPackage(2500,100,"25.00",true,null){chosen=true} } } } }
+    @Test fun coinPackageShowsCoinsAndActualBonusWithoutDollarConversion() {
+        var chosen=0
+        compose.setContent { MyApplicationTheme { Surface(Modifier.fillMaxSize(),color=MaterialTheme.colorScheme.background) { Column(Modifier.padding(22.dp)) { CoinPackage(2500,100,"25.00",true,null){chosen++} } } } }
         screenshot("12-coin-package")
         compose.onNodeWithText(java.text.NumberFormat.getIntegerInstance(java.util.Locale.US).format(2500)+" كوين").assertExists()
-        compose.onNodeWithText("+100 نقطة ترويجية").performClick()
-        org.junit.Assert.assertTrue(chosen)
+        compose.onNodeWithText("+100 نقطة").assertExists()
+        compose.onNodeWithText("25.00",substring=true).assertDoesNotExist()
+        compose.onNodeWithTag("pack_2500").assertIsSelected()
+        compose.runOnIdle { org.junit.Assert.assertEquals(0,chosen) }
+        compose.onNodeWithText("اختيار الباقة").performClick()
+        compose.runOnIdle { org.junit.Assert.assertEquals(1,chosen) }
         screenshot("12-coin-package")
     }
     @Test fun chatReferenceLight() { referenceChat(false, "13-chat-reference-light") }
