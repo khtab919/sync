@@ -206,7 +206,7 @@ def payment_info(request):
         'syriatel_cash_enabled':bool(settings.syriatel_cash_enabled and settings.syriatel_cash_number.strip() and settings.syriatel_cash_syp_per_usd>0),
         'syriatel_cash_number':settings.syriatel_cash_number if settings.syriatel_cash_enabled and settings.syriatel_cash_number.strip() and settings.syriatel_cash_syp_per_usd>0 else '',
         'syriatel_cash_currency':'SYP',
-        'banktr_enabled':True,'syriatel_cash_manual_review':True})
+        'banktr_enabled':bank_transfer.configured_destination() is not None,'syriatel_cash_manual_review':True})
 
 
 def payment_qr(request):
@@ -232,7 +232,7 @@ def payment_qr(request):
 
 
 def quote_json(row,request):
-    return {'beneficiary':bank_transfer.BENEFICIARY if row.method=='banktr' else '', 'qr_url': request.build_absolute_uri('/api/payment-qr?quote='+str(row.pk)+'&grant='+signing.dumps({'quote':str(row.pk),'user':row.user_id},salt='payment-qr')), 'id':str(row.pk),'method':row.method,'amount_cents':row.amount_cents,'bonus_cents':row.bonus_cents,'coins':row.amount_cents,'payment_amount':str(row.payment_amount),'payment_currency':row.payment_currency,'destination':row.destination,'expires_at':row.expires_at,'duration_seconds':1800,'server_now_ms':int(timezone.now().timestamp()*1000)}
+    return {'beneficiary':bank_transfer.quote_beneficiary(row.destination) if row.method=='banktr' else '', 'qr_url': request.build_absolute_uri('/api/payment-qr?quote='+str(row.pk)+'&grant='+signing.dumps({'quote':str(row.pk),'user':row.user_id},salt='payment-qr')), 'id':str(row.pk),'method':row.method,'amount_cents':row.amount_cents,'bonus_cents':row.bonus_cents,'coins':row.amount_cents,'payment_amount':str(row.payment_amount),'payment_currency':row.payment_currency,'destination':row.destination,'expires_at':row.expires_at,'duration_seconds':1800,'server_now_ms':int(timezone.now().timestamp()*1000)}
 
 
 @endpoint(['POST'])
@@ -243,9 +243,13 @@ def quotes(request):
     if cents<100: raise ApiError('minimum_topup_one_usdt')
     method=request.payload.get('method','usdt')
     if method not in ('usdt','shamcash','nowpayments','stripe','syriatelcash','banktr'): raise ApiError('invalid_payment_method')
+    bank_destination = bank_transfer.configured_destination() if method == 'banktr' else None
+    if method == 'banktr' and bank_destination is None:
+        raise ApiError('bank_transfer_not_configured', 409)
+    bank_filter = {'destination': bank_destination[0]} if bank_destination else {}
     with transaction.atomic():
         User.objects.select_for_update().get(pk=request.actor.pk)
-        existing=TopUpQuote.objects.filter(user=request.actor,method=method,amount_cents=cents,expires_at__gt=timezone.now(),topup__isnull=True,gatewayinvoice__credited_at__isnull=True,stripecheckout__credited_at__isnull=True).exclude(gatewayinvoice__status__in=['failed','expired','refunded']).exclude(stripecheckout__status__in=['failed','expired','refunded','disputed']).first()
+        existing=TopUpQuote.objects.filter(user=request.actor,method=method,amount_cents=cents,expires_at__gt=timezone.now(),topup__isnull=True,gatewayinvoice__credited_at__isnull=True,stripecheckout__credited_at__isnull=True,**bank_filter).exclude(gatewayinvoice__status__in=['failed','expired','refunded']).exclude(stripecheckout__status__in=['failed','expired','refunded','disputed']).first()
         if existing:return JsonResponse(quote_json(existing,request))
         settings=funding_settings()
         if method=='nowpayments':
@@ -257,7 +261,7 @@ def quotes(request):
         if method=='shamcash' and not(settings.shamcash_enabled and settings.shamcash_account and settings.shamcash_rate>0): raise ApiError('shamcash_not_configured',409)
         if method=='syriatelcash' and not(settings.syriatel_cash_enabled and settings.syriatel_cash_number.strip() and settings.syriatel_cash_syp_per_usd>0): raise ApiError('syriatelcash_not_configured',409)
         rate=(bank_transfer.transfer_rate() if method=="banktr" else settings.syriatel_cash_syp_per_usd if method=='syriatelcash' else settings.shamcash_rate if method=='shamcash' else Decimal(1))
-        destination=(bank_transfer.IBAN if method=="banktr" else settings.syriatel_cash_number if method=='syriatelcash' else
+        destination=(bank_destination[0] if method=="banktr" else settings.syriatel_cash_number if method=='syriatelcash' else
                      settings.shamcash_account if method=='shamcash' else
                      'NOWPayments hosted checkout' if method=='nowpayments' else
                      'Stripe hosted card checkout' if method=='stripe' else ADDRESS)
