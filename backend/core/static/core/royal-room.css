@@ -287,7 +287,8 @@ html[data-theme] body.audio-mode #stage.royal-room header #exit {
 
 /* Two Royal palettes, shared identity and measured header height. */
 html[data-theme="light"] body.audio-mode #stage.royal-room header { background:#e9f0ff!important;border-color:#a0b9e7!important;color:#19345b!important; }
-html[data-theme="light"] body.audio-mode #stage.royal-room header :is(#name,#title,#hostLevel:not([hidden]),#viewers,.live-pill) { color:#19345b!important; }
+html[data-theme="light"] body.audio-mode #stage.royal-room header :is(#name,#title,#hostLevel:not([hidden])) { color:#19345b!important; }
+html[data-theme="light"] body.audio-mode #stage.royal-room header :is(#viewers,.live-pill) { background:#183a70!important;color:#f7fbff!important;border:1px solid #466aa3!important; }
 html[data-theme="light"] body.audio-mode #stage.royal-room #audioStage.seat-grid{background:#e6efff88!important;border-color:#a0b9e7!important;}
 html[data-theme="light"] body.audio-mode #stage.royal-room #messages[role=log] :is(.comment-body,.comment-author){color:#19345b!important;}
 html[data-theme] body.audio-mode #stage.royal-room header .live-pill{display:inline-flex!important;min-width:0;white-space:normal!important;}
