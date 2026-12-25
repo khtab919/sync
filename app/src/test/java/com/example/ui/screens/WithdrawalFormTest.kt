@@ -76,7 +76,12 @@ class WithdrawalFormTest {
         compose.onNodeWithText("عنوان الاستلام").performScrollTo().performTextInput(original)
         compose.onNodeWithText("مراجعة طلب السحب").performScrollTo().assertIsEnabled().performClick()
         compose.onNodeWithText("تأكيد طلب السحب").assertIsDisplayed()
-        compose.onNodeWithText(original).assertExists()
+        // The editable field behind the modal and the review Text both have
+        // the same value; query the actual confirmation dialog, not both roots.
+        val inReview = hasAnyAncestor(isDialog())
+        compose.onNode(hasText("1.25 USDT") and inReview).assertIsDisplayed()
+        compose.onNode(hasText("Tron · TRC20") and inReview).assertIsDisplayed()
+        compose.onNode(hasText(original) and inReview).performScrollTo().assertIsDisplayed()
         compose.runOnIdle { assertTrue(requests.isEmpty()) }
         compose.onNodeWithText("تعديل").performClick()
         compose.runOnIdle { assertTrue(requests.isEmpty()) }
