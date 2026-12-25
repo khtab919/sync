@@ -3,6 +3,7 @@ if(typeof LivekitClient==='undefined'||typeof RelaxiaMedia==='undefined')throw E
 const config=JSON.parse(document.getElementById('config').textContent),$=id=>document.getElementById(id);
 const {Room,RoomEvent,Track,ConnectionState}=LivekitClient;
 let room,closed=false,muted=false,speakerMuted=false,cameraOff=false,facing='user',commentsVisible=true,lastComments='',leaving=false,retrying=false,polling=false;
+let mediaRetryExhausted=false,telemetryReceivedAt=0;
 let activeSpeakerIds=new Set(),audioSeatSignature='',reconnectSince=0,controlFailures=0,connecting=false;
 let stableViewportHeight=Math.max(window.innerHeight||0,document.documentElement.clientHeight||0);
 function updateRoomViewport(){
@@ -148,13 +149,13 @@ async function connect(token){
  room.on(RoomEvent.ConnectionQualityChanged,(q,p)=>{if(p===room.localParticipant&&['poor','lost'].includes(String(q).toLowerCase())){$('connection').classList.remove('is-ready');$('status').textContent='الشبكة ضعيفة · يجري تكييف الجودة'}});
  room.on(RoomEvent.ActiveSpeakersChanged,participants=>{activeSpeakerIds=new Set(participants.map(p=>p.identity));document.querySelectorAll('.audio-person').forEach(el=>el.classList.toggle('speaking',activeSpeakerIds.has(el.dataset.identity)))});
  room.on(RoomEvent.Disconnected,()=>{if(room===sessionRoom&&!closed&&!leaving)reconnect()});
- await connectWithTimeout(room,config.url,token);$('reconnectAction').hidden=true;for(const participant of room.remoteParticipants.values()){for(const publication of participant.trackPublications.values()){if(publication.isSubscribed&&publication.track)renderTrack(publication.track,participant);}}if(closed||leaving){room.removeAllListeners();await room.disconnect();releasePrepared();return}if(config.owner||speaking)await enableTracks();$('status').textContent='مباشر';
+ await connectWithTimeout(room,config.url,token);mediaRetryExhausted=false;$('reconnectAction').hidden=true;for(const participant of room.remoteParticipants.values()){for(const publication of participant.trackPublications.values()){if(publication.isSubscribed&&publication.track)renderTrack(publication.track,participant);}}if(closed||leaving){room.removeAllListeners();await room.disconnect();releasePrepared();return}if(config.owner||speaking)await enableTracks();$('status').textContent='مباشر';
  $('follow').hidden=config.mode!=='audio'&&config.owner;$('gift').hidden=true;$('speaker').hidden=config.mode!=='audio';updateSpeakerControl();updateQuickMic();
  layout();if(!polling){polling=true;poll()}
  }catch(e){room?.removeAllListeners();try{await room?.disconnect()}finally{releasePrepared();mediaReady=false}throw e}
  finally{connecting=false}
 }
-async function reconnect(){if(retrying||connecting||closed||leaving)return;retrying=true;try{for(let attempt=0;attempt<6&&!closed&&!leaving;attempt++){$('connection').classList.remove('is-ready');$('status').textContent='إعادة الاتصال…';await new Promise(r=>setTimeout(r,Math.min(5000,1000*(attempt+1))));try{const fresh=await api({action:'token'});state.can_publish=fresh.can_publish;state.publish_sources=fresh.publish_sources;if(closed||leaving)return;room?.removeAllListeners();await room?.disconnect();document.querySelectorAll('audio').forEach(el=>el.remove());$('video').replaceChildren();if(state.can_publish===false&&!config.owner)speaking=false;await connect(fresh.token);return}catch(e){if(e.name==='MediaFailure'){mediaMessage(e);return}if(['broadcast_forbidden','broadcast_ended','live_authorization_required','admission_refunded','feature_restricted','broadcast_permission_required'].includes(e.message)){stop('انتهت صلاحية البث');return}}}if(!closed&&!leaving){$('status').textContent='تعذّر الاتصال. جرّب إعادة الاتصال دون شراء دخول جديد.';$('reconnectAction').hidden=false}}finally{retrying=false}}
+async function reconnect(){if(retrying||connecting||closed||leaving)return;retrying=true;mediaRetryExhausted=false;try{for(let attempt=0;attempt<6&&!closed&&!leaving;attempt++){$('connection').classList.remove('is-ready');$('status').textContent='إعادة الاتصال…';await new Promise(r=>setTimeout(r,Math.min(5000,1000*(attempt+1))));try{const fresh=await api({action:'token'});state.can_publish=fresh.can_publish;state.publish_sources=fresh.publish_sources;if(closed||leaving)return;room?.removeAllListeners();await room?.disconnect();document.querySelectorAll('audio').forEach(el=>el.remove());$('video').replaceChildren();if(state.can_publish===false&&!config.owner)speaking=false;await connect(fresh.token);return}catch(e){if(e.name==='MediaFailure'){mediaMessage(e);return}if(['broadcast_forbidden','broadcast_ended','live_authorization_required','admission_refunded','feature_restricted','broadcast_permission_required'].includes(e.message)){stop('انتهت صلاحية البث');return}}}if(!closed&&!leaving){mediaRetryExhausted=true;$('status').textContent='تعذّر اتصال الوسائط. أعد المحاولة.';$('reconnectAction').hidden=false}}finally{retrying=false}}
 // Android System WebView can calculate a tiny CSS dialog max-height when
 // visualViewport collapses or the stage was resized by Gboard. Position the
 // modal in real, measured CSS pixels instead of relying on bottom/inset/100dvh.
@@ -503,7 +504,8 @@ function peopleSheet(){
 }
 function moreSheet(){
  const box=sheet('إعدادات وأدوات البث');
- sectionHeading(box,'الصوت والمقاعد');
+ sectionHeading(box,'الصوت والفيديو');
+ note(box,config.mode==='audio'?'إدارة الصوت والمشاركين في الغرفة':'إدارة الميكروفون والكاميرا وجودة الإرسال');
  if(config.mode==='audio')button(box,speakerMuted?'تشغيل صوت الغرفة':'كتم صوت الغرفة',()=>{$('sheet').close();$('speaker').click()});
  if(speaking){
   button(box,muted?'تشغيل ميكروفوني':'كتم ميكروفوني',()=>{$('sheet').close();$('mute').click()});
@@ -540,7 +542,7 @@ function moreSheet(){
  if(config.owner&&state.speakers?.length>=2)button(box,'منافسة PK',pkSheet);
  button(box,'إحصائيات البث',()=>{
   const b=sheet('إحصائيات البث');
-  note(b,'المشاهدون المتصلون الآن: '+(state.viewers||0));
+  note(b,$('viewers').title);note(b,'مدة البث: '+$('liveElapsed').textContent);
   note(b,'الإعجابات: '+(state.likes||0));
   note(b,'قيمة الهدايا: '+(state.gift_total_cents||0));
   if(config.owner)note(b,'حصة مستلمي الهدايا المستحقة: '+(state.earned_cents||0));
@@ -641,10 +643,24 @@ function renderPortrait(node,user){
  ornament.style.backgroundPosition=(index%5*25)+'% '+(Math.floor(index/5)*100)+'%';
  node.append(ornament);
 }
-function drawState(result){state=result;
+function formatElapsed(ms){const n=Math.max(0,Math.floor(ms/1000)),parts=[Math.floor(n/3600),Math.floor(n/60)%60,n%60];return parts.map(v=>String(v).padStart(2,'0')).join(':')}
+function updateTelemetry(){
+ const now=Date.now(),connected=room?.state===ConnectionState.Connected,stale=!telemetryReceivedAt||now-telemetryReceivedAt>10000||(Number.isFinite(Date.parse(state.viewers_checked_at))&&now+serverOffset-Date.parse(state.viewers_checked_at)>12000),count=state.viewers;
+ const known=Number.isInteger(count)&&count>=0;
+ $('viewerCount').textContent=known?String(count):'—';
+ $('viewers').classList.toggle('telemetry-stale',stale||!connected);
+ $('viewers').title=known?(stale||!connected?'آخر عدد معروف: ':'المتصلون دون المضيف: ')+count:'لم يصل العدد بعد';
+ $('viewers').setAttribute('aria-label',$('viewers').title);
+ const phase=stale||!connected||state.status==='reconnecting'?'غير مستقر':state.status==='active'?'مباشر':'جارٍ البدء';
+ $('livePhase').textContent=phase; $('livePhase').parentElement.classList.toggle('telemetry-stale',phase!=='مباشر');
+ const start=Date.parse(state.started_at),elapsed=Number.isFinite(start)&&Number.isFinite(serverOffset)?now+serverOffset-start:NaN;
+ $('liveElapsed').textContent=Number.isFinite(elapsed)&&!stale?formatElapsed(elapsed):'—';
+}
+setInterval(updateTelemetry,1000);
+function drawState(result){state=result;telemetryReceivedAt=Date.now();
  if(config.mode==='audio')$('stage').dataset.theme=result.room_settings?.room_theme||'royal';
  if($('sheet')?.open&&$('sheetTitle')?.textContent==='متجر الهدايا'&&activeGiftRecipientSync)activeGiftRecipientSync(result);
- const wallet=document.getElementById('giftBalance');if(wallet)wallet.textContent='رصيدك المتاح: '+Number(result.available_coins||0).toLocaleString('ar')+' كوين';updateQuickMic();document.querySelectorAll('.tile').forEach(t=>{const speaker=result.speakers?.find(s=>s.identity===t.dataset.identity);if(speaker)t.querySelector('small').textContent=speaker.name});serverOffset=Date.parse(result.server_time)-Date.now();const vCount=result.viewers||0;if($('viewerCount'))$('viewerCount').textContent=vCount>=1000?(vCount/1000).toFixed(1)+'K':vCount;else $('viewers').textContent=vCount+' مشاهد';$('viewers').title=vCount+' مشاهد';$('follow').textContent=config.mode==='audio'&&config.owner?'المتابعون':result.following?'تتابعه':'متابعة +';const host=result.speakers?.[0];$('badge').textContent=host&&Number(host.level)>0?('المستوى '+Math.floor(Number(host.level))+(host.vip?' · VIP':'')):(host?.vip?'VIP':'');
+ const wallet=document.getElementById('giftBalance');if(wallet)wallet.textContent='رصيدك المتاح: '+Number(result.available_coins||0).toLocaleString('ar')+' كوين';updateQuickMic();document.querySelectorAll('.tile').forEach(t=>{const speaker=result.speakers?.find(s=>s.identity===t.dataset.identity);if(speaker)t.querySelector('small').textContent=speaker.name});serverOffset=Date.parse(result.server_time)-Date.now();updateTelemetry();$('follow').textContent=config.mode==='audio'&&config.owner?'المتابعون':result.following?'تتابعه':'متابعة +';const host=result.speakers?.[0];$('badge').textContent=host&&Number(host.level)>0?('المستوى '+Math.floor(Number(host.level))+(host.vip?' · VIP':'')):(host?.vip?'VIP':'');
  if(host){
   $('name').textContent=host.name;
   renderPortrait($('profile').querySelector('.identity-avatar-ring'),host);
@@ -680,6 +696,7 @@ async function refresh(){
  const result=await api();controlFailures=0;
  if(!['starting','active','reconnecting'].includes(result.status)){stop('انتهى البث');return}
  drawState(result);
+ if(mediaRetryExhausted&&!mediaFault){$('connection').classList.remove('is-ready');$('status').textContent='تعذّر اتصال الوسائط. أعد المحاولة.';$('reconnectAction').hidden=false;return result;}
  if(result.status==='reconnecting'||result.status==='starting'){
   $('connection').classList.remove('is-ready');
   if(mediaFault){
@@ -694,7 +711,7 @@ async function refresh(){
    $('reconnectAction').hidden=connecting||retrying||!late;
   }
  }else{
-  reconnectSince=0;$('reconnectAction').hidden=true;
+  reconnectSince=0;$('reconnectAction').hidden=!mediaRetryExhausted;
   if(!mediaFault&&room?.state===ConnectionState.Connected&&(!(config.owner||speaking)||mediaReady)){$('status').textContent='مباشر';$('connection').classList.add('is-ready')}else $('connection').classList.remove('is-ready');
  }
  return result;
@@ -708,7 +725,7 @@ async function poll(){while(!closed){
   if(!mediaFault){
    $('connection').classList.remove('is-ready');
    $('status').textContent='تعذّر تحديث الغرفة. نعيد المحاولة…';
-   $('reconnectAction').hidden=controlFailures<3;
+   $('reconnectAction').hidden=!mediaRetryExhausted&&controlFailures<3;
   }
  }
  await new Promise(r=>setTimeout(r,3000))
