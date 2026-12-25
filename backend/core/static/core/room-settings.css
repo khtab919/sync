@@ -1,0 +1,47 @@
+/* Scope only the live settings menu, not gift, music, report or confirmation sub-sheets. */
+html[data-theme] body #stage dialog#sheet.room-settings-open[open]{
+ display:flex!important;flex-direction:column!important;gap:0!important;background:#131827!important;
+ border:0!important;border-radius:24px 24px 0 0!important;padding:0!important;box-shadow:0 -12px 36px #0003!important;
+ max-width:600px!important;overflow:hidden!important;backdrop-filter:none!important;color:#f7f8fc!important;
+}
+html[data-theme] body #stage dialog#sheet.room-settings-open::backdrop{background:rgba(6,10,18,.11)!important;backdrop-filter:none!important}
+html[data-theme] body #stage #sheet.room-settings-open .sheet-head{
+ flex:0 0 auto!important;position:relative!important;top:auto!important;display:flex!important;align-items:center!important;
+ justify-content:space-between!important;background:#131827!important;border:0!important;border-bottom:1px solid #2c3446!important;
+ box-shadow:none!important;border-radius:0!important;margin:0!important;padding:12px 16px!important;min-height:56px!important;gap:8px!important;
+}
+html[data-theme] body #stage #sheet.room-settings-open #sheetTitle{
+ color:#f7f8fc!important;font-size:16px!important;font-weight:750!important;line-height:1.4!important;margin:0!important;
+}
+html[data-theme] body #stage #sheet.room-settings-open #closeSheet{
+ display:grid!important;place-items:center!important;min-width:44px!important;width:44px!important;min-height:44px!important;height:44px!important;
+ border:0!important;background:transparent!important;color:#e8edf7!important;box-shadow:none!important;border-radius:50%!important;padding:0!important;
+}
+html[data-theme] body #stage #sheet.room-settings-open #sheetBody{
+ display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr))!important;align-content:start!important;gap:7px!important;
+ flex:1 1 auto!important;min-height:0!important;max-height:none!important;overflow:auto!important;overscroll-behavior:contain!important;
+ padding:7px 14px calc(14px + env(safe-area-inset-bottom,0px))!important;margin:0!important;scrollbar-width:thin;
+}
+html[data-theme] body #stage #sheet.room-settings-open .room-setting-heading{
+ grid-column:1/-1!important;color:#aebcd2!important;font-size:11px!important;font-weight:700!important;
+ line-height:1.35!important;padding:8px 1px 2px!important;margin:0!important;border:0!important;background:none!important;
+}
+html[data-theme] body #stage #sheet.room-settings-open #sheetBody button.room-setting-tool{
+ display:flex!important;flex-direction:row!important;align-items:center!important;justify-content:flex-start!important;gap:9px!important;
+ text-align:start!important;min-height:52px!important;height:auto!important;min-width:0!important;width:100%!important;margin:0!important;
+ border:0!important;border-radius:13px!important;background:#20283a!important;color:#f7f8fc!important;box-shadow:none!important;
+ padding:9px 10px!important;font-size:12px!important;line-height:1.4!important;font-weight:650!important;white-space:normal!important;
+}
+html[data-theme] body #stage #sheet.room-settings-open .room-setting-tool svg{
+ width:21px!important;height:21px!important;flex:0 0 21px!important;stroke:#a9c2ff!important;fill:none!important;
+ stroke-width:1.8!important;stroke-linecap:round!important;stroke-linejoin:round!important;
+}
+html[data-theme] body #stage #sheet.room-settings-open .room-setting-tool span{min-width:0!important;overflow-wrap:anywhere!important}
+html[data-theme] body #stage #sheet.room-settings-open #sheetBody button.room-setting-tool.danger{color:#ffd5dc!important;background:#392632!important}
+html[data-theme] body #stage #sheet.room-settings-open .room-setting-tool.danger svg{stroke:#ffacbe!important}
+html[data-theme] body #stage #sheet.room-settings-open button:focus-visible{outline:2px solid #a9c2ff!important;outline-offset:-2px!important}
+html[data-theme] body #stage #sheet.room-settings-open button:disabled{opacity:.55!important}
+@media(max-width:350px){
+ html[data-theme] body #stage #sheet.room-settings-open #sheetBody{padding-inline:10px!important;gap:6px!important}
+ html[data-theme] body #stage #sheet.room-settings-open #sheetBody button.room-setting-tool{font-size:11px!important;padding:8px!important;gap:6px!important}
+}

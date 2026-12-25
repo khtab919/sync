@@ -188,17 +188,19 @@ function positionRoomSheet(){
  if(height<160)return;
  const offsetTop=usableVisual?Math.max(0,visual.offsetTop||0):0;
  const gallery=modal.classList.contains('gift-store-open');
- const inset=gallery?0:8;
- const ceiling=gallery?Math.min(680,Math.floor(height*(height<480?.72:.62))):Math.min(760,Math.floor(height*.78));
- const sheetHeight=gallery?ceiling:Math.min(ceiling,Math.max(130,$('sheetBody').scrollHeight+($('sheetTitle').parentElement.offsetHeight||48)+40));
+ const settings=modal.classList.contains('room-settings-open');
+ const edge=gallery||settings;
+ const inset=edge?0:8;
+ const ceiling=edge?Math.min(680,Math.floor(height*(height<480?.72:.62))):Math.min(760,Math.floor(height*.78));
+ const sheetHeight=edge?ceiling:Math.min(ceiling,Math.max(130,$('sheetBody').scrollHeight+($('sheetTitle').parentElement.offsetHeight||48)+40));
  const top=Math.max(inset,Math.floor(offsetTop+height-sheetHeight-inset));
  if(gallery)modal.style.setProperty('--gift-sheet-height',sheetHeight+'px');
  const bounds={
   position:'fixed',top:top+'px',bottom:'auto',
-  left:gallery?'0px':'10px',right:gallery?'0px':'10px',margin:'0 auto',
-  width:gallery?'100%':'calc(100% - 20px)',height:sheetHeight+'px',
+  left:edge?'0px':'10px',right:edge?'0px':'10px',margin:'0 auto',
+  width:edge?'100%':'calc(100% - 20px)',height:sheetHeight+'px',
   maxHeight:sheetHeight+'px',minHeight:'0px',
-  overflowY:'auto',overscrollBehavior:'contain'
+  overflowY:settings?'hidden':'auto',overscrollBehavior:'contain'
  };
  for(const [key,value] of Object.entries(bounds))modal.style.setProperty(key.replace(/[A-Z]/g,c=>'-'+c.toLowerCase()),value,'important');
  modal.scrollTop=Math.max(0,modal.scrollTop);
@@ -221,6 +223,8 @@ function sheet(title){
  if(document.activeElement?.id==='text')document.activeElement.blur();
  const modal=$('sheet');
  const gallery=title==='متجر الهدايا';
+ const settings=title==='إعدادات وأدوات البث';
+ modal.classList.toggle('room-settings-open',settings);
  modal.classList.toggle('gift-store-open',gallery);
  document.body.classList.toggle('gift-gallery-visible',gallery);
  $('sheetTitle').textContent=gallery?'الهدايا':title;
@@ -229,7 +233,7 @@ function sheet(title){
  if(gallery)syncGiftSoundToggle();
  $('sheetBody').replaceChildren();
  if(!modal.open)modal.showModal();
- if(gallery){$('sheetTitle').tabIndex=-1;$('sheetTitle').focus({preventScroll:true})}
+ if(gallery||settings){$('sheetTitle').tabIndex=-1;$('sheetTitle').focus({preventScroll:true})}
  positionRoomSheet();requestAnimationFrame(positionRoomSheet);
  modal.scrollTop=0;
  return $('sheetBody');
@@ -496,24 +500,33 @@ function peopleSheet(){
   }
  }
 }
+const roomSettingIcons={"music":"M9 18V5l12-2v13M9 18c0 2-5 3-5 0s5-3 5 0zm12-2c0 2-5 3-5 0s5-3 5 0z","speaker":"M3 9h4l5-4v14l-5-4H3z M16 8q5 4 0 8 M19 5q8 7 0 14","mic":"M12 3a3 3 0 0 1 3 3v6a3 3 0 0 1-6 0V6a3 3 0 0 1 3-3z M5 11v1a7 7 0 0 0 14 0v-1M12 19v3M8 22h8","video":"M3 5h13v14H3z M16 10l5-3v10l-5-3","switch":"M4 9h16l-4-4M20 15H4l4 4","quality":"M3 20v-5h3v5z M10 20V9h3v11z M17 20V3h3v17z","people":"M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8z M4 21v-2a6 6 0 0 1 6-5h4a6 6 0 0 1 6 5v2","gift":"M3 9h18v5H3z M5 14v7h14v-7M12 9v12M12 9C2 8 7 0 12 9c5-9 10-1 0 0","comments":"M4 4h16v12H10l-5 4v-4H4z M8 8h8M8 12h5","emoji":"M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18z M8 14q4 5 8 0 M8 9h.1M16 9h.1","heart":"M12 20 4 12C-1 6 7 1 12 7c5-6 13-1 8 5z","follow":"M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8z M2 21v-2a6 6 0 0 1 6-5h2 M18 12v8M14 16h8","share":"M12 16V3M7 8l5-5 5 5M4 13v8h16v-8","shield":"M12 3 3 7v6c0 5 9 9 9 9s9-4 9-9V7z M8 12l3 3 5-5","pk":"M13 2 4 14h7l-1 8 10-12h-8z","chart":"M3 21h18M6 17v-6M12 17V4M18 17v-9","wifi":"M3 9q9-9 18 0M6 13q6-6 12 0M9 17q3-3 6 0M12 21h.1","report":"M12 3 2 21h20z M12 9v5M12 17h.1","end":"M8 3h8l5 5v8l-5 5H8l-5-5V8z M9 9h6v6H9z"};
+function settingTool(box,icon,label,fn,cls=''){
+ const b=button(box,label,fn,cls);
+ b.classList.add('room-setting-tool');
+ const ns='http://www.w3.org/2000/svg',svg=document.createElementNS(ns,'svg'),path=document.createElementNS(ns,'path');
+ svg.setAttribute('viewBox','0 0 24 24');svg.setAttribute('aria-hidden','true');svg.setAttribute('focusable','false');
+ path.setAttribute('d',roomSettingIcons[icon]);svg.append(path);
+ const text=document.createElement('span');text.textContent=label;b.replaceChildren(svg,text);return b;
+}
 function moreSheet(){
  const box=sheet('إعدادات وأدوات البث');
  sectionHeading(box,'الصوت والمقاعد');
- if(roomMusic?.allowed())button(box,'إضافة موسيقى من الهاتف',roomMusicSheet);
- if(config.mode==='audio'&&!config.owner&&hasRemoteRoomMusic())button(box,roomMusicMuted?'تشغيل الموسيقى':'كتم الموسيقى فقط',()=>{roomMusicMuted=!roomMusicMuted;for(const el of document.querySelectorAll('audio[data-room-music]'))el.muted=speakerMuted||roomMusicMuted;moreSheet()});
- if(config.mode==='audio')button(box,speakerMuted?'تشغيل صوت الغرفة':'كتم صوت الغرفة',()=>{$('sheet').close();$('speaker').click()});
+ if(roomMusic?.allowed())settingTool(box,'music','إضافة موسيقى من الهاتف',roomMusicSheet);
+ if(config.mode==='audio'&&!config.owner&&hasRemoteRoomMusic())settingTool(box,'music',roomMusicMuted?'تشغيل الموسيقى':'كتم الموسيقى فقط',()=>{roomMusicMuted=!roomMusicMuted;for(const el of document.querySelectorAll('audio[data-room-music]'))el.muted=speakerMuted||roomMusicMuted;moreSheet()});
+ if(config.mode==='audio')settingTool(box,'speaker',speakerMuted?'تشغيل صوت الغرفة':'كتم صوت الغرفة',()=>{$('sheet').close();$('speaker').click()});
  if(speaking){
-  button(box,muted?'تشغيل ميكروفوني':'كتم ميكروفوني',()=>{$('sheet').close();$('mute').click()});
+  settingTool(box,'mic',muted?'تشغيل ميكروفوني':'كتم ميكروفوني',()=>{$('sheet').close();$('mute').click()});
   if((state.publish_sources||[]).includes('camera')){
-   button(box,cameraOff?'تشغيل الكاميرا':'إيقاف الكاميرا',()=>{$('sheet').close();$('camera').click()});
-   button(box,'تبديل الكاميرا',()=>{$('sheet').close();$('switch').click()});
-   button(box,'جودة الفيديو · '+quality+'p',qualitySheet);
+   settingTool(box,'video',cameraOff?'تشغيل الكاميرا':'إيقاف الكاميرا',()=>{$('sheet').close();$('camera').click()});
+   settingTool(box,'switch','تبديل الكاميرا',()=>{$('sheet').close();$('switch').click()});
+   settingTool(box,'quality','جودة الفيديو · '+quality+'p',qualitySheet);
   }
  }
- button(box,'المقاعد وطلبات التحدث',guestSheet);
+ settingTool(box,'people','المقاعد وطلبات التحدث',guestSheet);
  sectionHeading(box,'المؤثرات والهدايا');
  if(window.RelaxiaGiftCinema){
-  button(box,window.RelaxiaGiftCinema.soundEnabled()?'كتم أصوات الهدايا':'تشغيل أصوات الهدايا',()=>{
+  settingTool(box,'gift',window.RelaxiaGiftCinema.soundEnabled()?'كتم أصوات الهدايا':'تشغيل أصوات الهدايا',()=>{
    const next=window.RelaxiaGiftCinema.setSound(!window.RelaxiaGiftCinema.soundEnabled());
    const message=document.createElement('p');
    message.textContent=next?'تم تشغيل أصوات الهدايا.':'تم كتم أصوات الهدايا.';
@@ -522,20 +535,20 @@ function moreSheet(){
   });
  }
  sectionHeading(box,'التعليقات والتفاعل');
- button(box,commentsVisible?'إخفاء التعليقات':'إظهار التعليقات',()=>{
+ settingTool(box,'comments',commentsVisible?'إخفاء التعليقات':'إظهار التعليقات',()=>{
   commentsVisible=!commentsVisible;
   document.body.classList.toggle('comments-hidden',!commentsVisible);
   $('messages').hidden=!commentsVisible;
   $('pinned').hidden=!commentsVisible||!state.pinned_comment;$('sheet').close()
  });
- if(window.innerWidth<=380)button(box,'الرموز التعبيرية',()=>{$('sheet').close();$('emojiBtn').click()});
- button(box,state.liked?'أعجبك هذا البث':'إعجاب بالبث',()=>api({action:'like'}).then(refresh));
- if(!config.owner)button(box,state.following?'إلغاء متابعة المضيف':'متابعة المضيف',()=>api({action:'follow',following:!state.following}).then(refresh));
- button(box,'مشاركة الغرفة',()=>{$('sheet').close();$('share').click()});
+ if(window.innerWidth<=380)settingTool(box,'emoji','الرموز التعبيرية',()=>{$('sheet').close();$('emojiBtn').click()});
+ settingTool(box,'heart',state.liked?'أعجبك هذا البث':'إعجاب بالبث',()=>api({action:'like'}).then(refresh));
+ if(!config.owner)settingTool(box,'follow',state.following?'إلغاء متابعة المضيف':'متابعة المضيف',()=>api({action:'follow',following:!state.following}).then(refresh));
+ settingTool(box,'share','مشاركة الغرفة',()=>{$('sheet').close();$('share').click()});
  sectionHeading(box,'الإدارة والمعلومات');
- if(state.manage_room)button(box,'المشاهدون والمشرفون',peopleSheet);
- if(config.owner&&state.speakers?.length>=2)button(box,'منافسة PK',pkSheet);
- button(box,'إحصائيات البث',()=>{
+ if(state.manage_room)settingTool(box,'shield','المشاهدون والمشرفون',peopleSheet);
+ if(config.owner&&state.speakers?.length>=2)settingTool(box,'pk','منافسة PK',pkSheet);
+ settingTool(box,'chart','إحصائيات البث',()=>{
   const b=sheet('إحصائيات البث');
   note(b,'المشاهدون المتصلون الآن: '+(state.viewers||0));
   note(b,'الإعجابات: '+(state.likes||0));
@@ -544,7 +557,7 @@ function moreSheet(){
   for(const p of state.top_supporters||[])note(b,p.name+' · '+p.total);
  });
  sectionHeading(box,'الاتصال والجودة');
- button(box,'حالة الاتصال',()=>{
+ settingTool(box,'wifi','حالة الاتصال',()=>{
   const b=sheet('حالة الاتصال');
   const connected=room?.state===ConnectionState.Connected;
   note(b,'حالة الغرفة: '+(connected?'متصل':'غير متصل أو يعيد الاتصال'));
@@ -553,8 +566,8 @@ function moreSheet(){
   if(!connected)button(b,'إعادة محاولة الاتصال',()=>{$('sheet').close();$('reconnectAction').click()},'primary');
  });
  sectionHeading(box,'السلامة');
- button(box,'الإبلاغ عن البث',reportSheet);
- if(config.owner)button(box,'إنهاء البث للجميع',()=>confirmActionSheet(
+ settingTool(box,'report','الإبلاغ عن البث',reportSheet);
+ if(config.owner)settingTool(box,'end','إنهاء البث للجميع',()=>confirmActionSheet(
   'إنهاء البث','سيُغلق البث لجميع المشاهدين. لن يتم تسجيل البث أو حفظه.',
   async()=>{await api({action:'end'});stop('انتهى البث')}
  ),'danger');
