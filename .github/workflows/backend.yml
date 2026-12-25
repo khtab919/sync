@@ -70,6 +70,7 @@ jobs:
         env:
           LIVE_SMOKE_CONFIG: ${{ runner.temp }}/live-smoke.json
           LIVE_PREVIEW_DIR: ${{ runner.temp }}/live-previews
+          LAYALI_ROOM_AUDIO_ENABLED: '1'
         run: |
           python backend/fetch_live_sdk.py
           NODE_PATH="$RUNNER_TEMP/rtc-node/node_modules" node backend/qa/gift_gallery_approved_test.cjs
@@ -117,6 +118,7 @@ jobs:
             sleep 1
           done
           NODE_PATH="$RUNNER_TEMP/rtc-node/node_modules" node backend/qa/live_smoke.cjs
+          NODE_PATH="$RUNNER_TEMP/rtc-node/node_modules" node backend/qa/room_audio_public_sfu.cjs
           test "$(docker inspect -f '{{.HostConfig.ReadonlyRootfs}}' relaxia-live-sfu)" = true
           if docker export relaxia-live-sfu | tar -tf - | grep -E '\.(mp4|mkv|webm|flv|m3u8|wav|m4a)$'; then
             echo 'Unexpected persistent media file in SFU filesystem'

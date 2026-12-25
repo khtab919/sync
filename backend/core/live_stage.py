@@ -36,7 +36,7 @@ def public_gift_catalog():
 
 
 def publishing(admission):
-    from .live import eligible
+    from .live import eligible,room_audio_grant
     owner=admission.user_id==admission.broadcast.owner_id
     seat=LiveSeat.objects.filter(admission=admission,status='approved').first()
     if not owner and not seat:return False,[]
@@ -44,7 +44,7 @@ def publishing(admission):
     mode=admission.broadcast.mode if owner else seat.mode
     if admission.forced_mic_mute:
         return (True,['camera']) if mode=='video' else (False,[])
-    return True,['microphone']+(['camera'] if mode=='video' else [])
+    return True,['microphone']+(['camera'] if mode=='video' else [])+(['screen_share_audio'] if room_audio_grant(admission.broadcast,admission) else [])
 
 
 def room_moderator(row,user):

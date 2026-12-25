@@ -23,6 +23,18 @@ def require_moderator(request):
     from .admin_security import require
     require(request,'live.moderate',request.method!='GET')
 
+def room_audio_enabled():return os.environ.get('LAYALI_ROOM_AUDIO_ENABLED')=='1'
+
+def room_audio_grant(row,admission):
+    """Schema-neutral rollout: free, public, unlocked voice-room owner only.
+    Paid/locked rooms must never receive a music source before dedicated
+    adjacent-observation accounting is deployed with its additive schema.
+    """
+    return bool(room_audio_enabled() and row.mode=='audio' and
+                not row.private and not row.invite_only and not row.password_hash and
+                admission and admission.user_id==row.owner_id and
+                not admission.banned and not admission.forced_mic_mute)
+
 def enabled():return os.environ.get('LAYALI_LIVE_ENABLED')=='1' and bool(os.environ.get('LIVEKIT_API_KEY') and os.environ.get('LIVEKIT_API_SECRET'))
 def room_name(row):return 'live-'+str(row.pk)
 def jwt_token(grants,identity=None,metadata=None,ttl=30):
@@ -111,6 +123,12 @@ def synchronize(row,force=False):
     host_admission=LiveAdmission.objects.filter(broadcast=row,user_id=row.owner_id).select_related('session').first()
     if host and (not host_admission or not host_admission.session_id or host_admission.session.expires_at<=now):
         provider('RemoveParticipant',{'room':room_name(row),'identity':'host-'+str(row.owner_id)},room_name(row));host=None
+    def has_room_audio(peer):
+        return any(str(track.get('source','')).upper() in ('SCREEN_SHARE_AUDIO','4')
+                   for track in peer.get('tracks',[]))
+    host_music=bool(host and has_room_audio(host))
+    invalid_host=bool(host_music and not room_audio_grant(row,host_admission))
+    if invalid_host:host=None
     required_types=('AUDIO','0') if row.mode=='audio' else ('VIDEO','1')
     # A host muting their microphone must not make a voice room disappear
     # from discovery or force-close it after 45 seconds. Keep settlement time
@@ -121,15 +139,27 @@ def synchronize(row,force=False):
         for t in host.get('tracks',[])))
     transmitting=bool(host and any(
         str(t.get('type','AUDIO')).upper() in required_types and
-        not t.get('muted',False)
+        not t.get('muted',False) and str(t.get('source','')).upper() not in ('SCREEN_SHARE_AUDIO','4')
         for t in host.get('tracks',[])))
     ids={str(p.get('identity')) for p in participants}
-    invalid=[]
+    invalid=['host-'+str(row.owner_id)] if invalid_host else []
     with transaction.atomic():
         financial_locks(row)
         locked=LiveBroadcast.objects.select_for_update().get(pk=row.pk)
         if locked.status not in LIVE:return
         previous=locked.last_checked_at
+        # Do not let an older provider observation overwrite newer state.
+        if previous and now<=previous:
+            row.__dict__.update(locked.__dict__);return
+        # Read current grant under the same room/user locks used by settlement
+        # and room settings; never settle a paid room from a revoked music source.
+        if host_music and not invalid_host:
+            current_host=LiveAdmission.objects.select_for_update().filter(broadcast=locked,user_id=locked.owner_id).first()
+            if (not room_audio_grant(locked,current_host) or
+                    not current_host.session_id or not SessionToken.objects.filter(
+                        pk=current_host.session_id,expires_at__gt=now,user__is_active=True).exists()):
+                invalid.append('host-'+str(row.owner_id))
+                host_media_ready=False;transmitting=False
         previously_active=locked.status=='active'
         locked.last_checked_at=now
         if host_media_ready:
@@ -148,7 +178,7 @@ def synchronize(row,force=False):
                 except ApiError:
                     seat.status='rejected';seat.save();invalid.append(str(a.pk));present=False
             media_peer=next((p for p in participants if str(p.get('identity'))==str(a.pk)),{})
-            if present and not seat and media_peer.get('tracks'):
+            if present and (has_room_audio(media_peer) or (not seat and media_peer.get('tracks'))):
                 invalid.append(str(a.pk));present=False
             from .models import LiveHostBan
             if present and (a.banned or LiveHostBan.objects.filter(host=locked.owner,user=a.user).exists() or not a.user.is_active or not a.session_id or not SessionToken.objects.filter(pk=a.session_id,expires_at__gt=now).exists() or (not moderator(a.user) and UserBlock.objects.filter(Q(user=locked.owner,blocked=a.user)|Q(user=a.user,blocked=locked.owner)).exists())):invalid.append(str(a.pk));present=False
@@ -265,7 +295,7 @@ def admission(request,broadcast_id):
         raw=secrets.token_urlsafe(48)
         LiveRoomTicket.objects.filter(expires_at__lt=timezone.now()).delete()
         LiveRoomTicket.objects.create(digest=hashlib.sha256(raw.encode()).hexdigest(),admission=a,session=request.api_token,expires_at=timezone.now()+timedelta(seconds=30))
-    return JsonResponse({'url':request.build_absolute_uri(f'/api/live/{row.pk}/room'),'ticket':raw,'owner':request.actor.pk==row.owner_id,'mode':row.mode,'user_id':request.actor.pk})
+    return JsonResponse({'url':request.build_absolute_uri(f'/api/live/{row.pk}/room'),'ticket':raw,'owner':request.actor.pk==row.owner_id,'mode':row.mode,'user_id':request.actor.pk,'room_audio_enabled':room_audio_grant(row,a)})
 
 def join_token(a,session):
     if a.session_id!=session.pk:raise ApiError('live_authorization_required',403)
@@ -290,7 +320,7 @@ def room(request,broadcast_id):
             a=ticket.admission;join=join_token(a,ticket.session);ticket.used_at=timezone.now();ticket.save(update_fields=['used_at'])
         nonce=secrets.token_urlsafe(24)
         control=signing.dumps({'session':ticket.session_id,'admission':a.pk},salt='live-control')
-        config={'id':str(broadcast_id),'token':join,'control':control,'url':os.environ.get('LIVEKIT_PUBLIC_URL',request.build_absolute_uri('/livekit').replace('https://','wss://')),'owner':a.user_id==a.broadcast.owner_id,'ownerId':a.broadcast.owner_id,'ownerPublicId':a.broadcast.owner.profile.public_id or '', 'ownerAvatar':a.broadcast.owner.profile.avatar_url,'ownerName':a.broadcast.owner.profile.display_name or a.broadcast.owner.username,'title':a.broadcast.title,'gifts':a.broadcast.gifts_enabled,'mode':a.broadcast.mode,'maxSpeakers':a.broadcast.max_speakers,'userId':a.user_id,'userName':a.user.profile.display_name or a.user.username,'userAvatar':a.user.profile.avatar_url,'private':a.broadcast.private,'inviteOnly':a.broadcast.invite_only}
+        config={'id':str(broadcast_id),'token':join,'control':control,'url':os.environ.get('LIVEKIT_PUBLIC_URL',request.build_absolute_uri('/livekit').replace('https://','wss://')),'owner':a.user_id==a.broadcast.owner_id,'ownerId':a.broadcast.owner_id,'ownerPublicId':a.broadcast.owner.profile.public_id or '', 'ownerAvatar':a.broadcast.owner.profile.avatar_url,'ownerName':a.broadcast.owner.profile.display_name or a.broadcast.owner.username,'title':a.broadcast.title,'gifts':a.broadcast.gifts_enabled,'mode':a.broadcast.mode,'maxSpeakers':a.broadcast.max_speakers,'userId':a.user_id,'userName':a.user.profile.display_name or a.user.username,'userAvatar':a.user.profile.avatar_url,'private':a.broadcast.private,'inviteOnly':a.broadcast.invite_only,'roomAudioEnabled':room_audio_grant(a.broadcast,a)}
         public=urlsplit(config['url'])
         if public.scheme not in ('wss','ws') or public.username or public.password or (public.scheme=='ws' and os.environ.get('LAYALI_TESTING')!='1'):raise ApiError('invalid_live_origin',503)
         ws_origin=public.scheme+'://'+public.netloc
