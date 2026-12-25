@@ -552,7 +552,7 @@ private val GiftMuted=Color(0xFF9BB0C9)
 }
 @Composable internal fun NativeStageGiftSheet(tray:NativeStageGiftTrayState,previewOnly:Boolean,link:NativeStageLink,
     actions:NativeStageActions,modifier:Modifier=Modifier,sheetHeight:Dp,
-    artwork:@Composable(NativeStageGift,Modifier)->Unit={gift,bounds->NativeGiftPoster(gift.previewUrl,gift.title,bounds)}){
+    artwork: @Composable (NativeStageGift, Modifier) -> Unit = {gift,bounds->NativeGiftPoster(gift.previewUrl,gift.title,bounds)}){
     val dismiss=actions.onDismissGifts
     if(dismiss!=null)BackHandler(onBack=dismiss)
     var category by remember{mutableStateOf("الكل")}
