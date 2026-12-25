@@ -97,6 +97,8 @@ def withdrawals(request):
             user=request.actor, request_key=key, amount_cents=cents,
             network=network, destination=address,
         )
+        from .brand_mail import enqueue
+        enqueue('withdrawal',request.actor,str(row.pk)+':pending',{'reference':str(row.pk),'status':'pending'})
         notice(request.actor, "طلب السحب قيد المراجعة",
                "حُجز المبلغ حتى انتهاء مراجعة الإدارة.", "withdrawal", row.pk)
         finance_notice("طلب سحب جديد", "طلب سحب USDT يحتاج إلى مراجعة.", row.pk)
@@ -190,6 +192,8 @@ def payouts(request):
             row.reviewed_by = request.actor
             row.reviewed_at = timezone.now()
             row.save(update_fields=["status", "reviewed_by", "reviewed_at"])
+            from .brand_mail import enqueue
+            enqueue('withdrawal',row.user,str(row.pk)+':approved',{'reference':str(row.pk),'status':'approved'})
             notice(row.user, "تمت الموافقة على السحب",
                    "تمت الموافقة الإدارية وينتظر طلبك التنفيذ عبر بوابة الدفع.",
                    "withdrawal", row.pk)
@@ -205,6 +209,8 @@ def payouts(request):
             row.reviewed_at = timezone.now()
             row.processed_at = timezone.now()
             row.save(update_fields=["status", "reviewed_by", "reviewed_at", "processed_at"])
+            from .brand_mail import enqueue
+            enqueue('withdrawal',row.user,str(row.pk)+':rejected',{'reference':str(row.pk),'status':'rejected'})
             notice(row.user, "رُفض طلب السحب", "أُعيد المبلغ المحجوز إلى الرصيد المتاح.",
                    "withdrawal", row.pk)
         elif action == "dispatch":
@@ -324,6 +330,8 @@ def payout_ipn(request):
                        "اكتمل التحويل وتوفر مرجع المعاملة في سجل العمليات.",
                        "withdrawal", row.pk)
                 row.save(update_fields=["provider_status", "payout_reference", "status", "processed_at"])
+                from .brand_mail import enqueue
+                enqueue('withdrawal',row.user,str(row.pk)+':paid',{'reference':str(row.pk),'status':'paid'})
             else:
                 if status in ("REJECTED", "REJECTED_NOT_CHECKED"):
                     row.status = "provider_review"

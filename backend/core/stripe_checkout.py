@@ -256,6 +256,8 @@ def _apply_session(event_type, data):
             invoice.payment_intent_id = data['payment_intent']
             invoice.status = 'paid'
             invoice.save(update_fields=['credited_at', 'payment_intent_id', 'status'])
+            from .brand_mail import enqueue
+            enqueue('topup',invoice.quote.user,'stripe:'+str(invoice.quote_id),{'reference':str(invoice.quote_id)})
         elif not invoice.credited_at:
             if event_type == 'checkout.session.expired':
                 invoice.status = 'expired'

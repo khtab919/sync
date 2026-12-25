@@ -191,6 +191,9 @@ def apply_payment(data):
                 reference=str(invoice.quote.pk)
             )
         invoice.save(update_fields=['payment_id','status','credited_at'])
+        if invoice.credited_at and status=='finished':
+            from .brand_mail import enqueue
+            enqueue('topup',invoice.quote.user,'nowpayments:'+str(invoice.quote_id),{'reference':str(invoice.quote_id)})
     return invoice
 
 

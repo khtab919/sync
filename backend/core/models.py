@@ -721,3 +721,23 @@ class EmailRecoveryCode(models.Model):
     issued_at = models.DateTimeField()
     attempts = models.PositiveSmallIntegerField(default=0)
     consumed = models.BooleanField(default=False)
+
+class MailboxProof(models.Model):
+    user = models.OneToOneField(settings.AUTH_USER_MODEL, primary_key=True, on_delete=models.CASCADE)
+    verified_key = models.CharField(max_length=64, blank=True)
+    pending_key = models.CharField(max_length=64, blank=True)
+    nonce_digest = models.CharField(max_length=64, blank=True)
+    expires_at = models.DateTimeField(null=True)
+    last_request = models.DateTimeField(null=True)
+
+
+class MailOutbox(models.Model):
+    """Persist an event, not a recipient address, password or one-time code."""
+    key = models.CharField(max_length=64, primary_key=True)
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
+    mailbox_key = models.CharField(max_length=64)
+    kind = models.CharField(max_length=32)
+    data = models.JSONField(default=dict)
+    state = models.CharField(max_length=12, default='pending', db_index=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)

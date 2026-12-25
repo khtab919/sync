@@ -16,6 +16,7 @@ from django.utils.crypto import salted_hmac, constant_time_compare
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_GET
 from .identity import normalize_email, email_matches
+from .brand_mail import build_message, enqueue
 from .models import AuthRateLimit, EmailRecoveryCode, PushDevice, SessionToken
 from .views import ApiError, endpoint, password_value
 
@@ -39,13 +40,7 @@ def code_digest(challenge, code, user):
 
 
 def mail_code(user, code):
-    context = {'code': code, 'minutes': 10}
-    message = EmailMultiAlternatives(
-        subject='رمز التحقق من Relaxia | Relaxia verification code',
-        body=render_to_string('core/mail/recovery.txt', context),
-        from_email=settings.DEFAULT_FROM_EMAIL, to=[user.email])
-    message.attach_alternative(render_to_string('core/mail/recovery.html', context), 'text/html')
-    return message.send(fail_silently=False)
+    return build_message('recovery',user.email,{'code':code,'minutes':10}).send(fail_silently=False)
 
 
 def configured():
@@ -114,6 +109,7 @@ def confirm_code(request):
                 user.set_password(password)
                 user.save(update_fields=['password'])
                 challenge.consumed = True
+                enqueue('security_password',user,digest('password-event',user.password))
                 SessionToken.objects.filter(user=user).delete()
                 PushDevice.objects.filter(user=user).update(enabled=False)
                 success = True

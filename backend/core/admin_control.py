@@ -267,6 +267,9 @@ def benefits(request):
                     if kind=='vip' and not 1<=value<=5:raise ApiError('invalid_vip')
                     g=BenefitGrant.objects.create(user=u,actor=request.actor,kind=kind,value=value,reason=why,expires_at=timezone.now()+timedelta(days=days))
                     event(request.actor,'benefit_granted',u.pk,why,details={'grant_id':g.pk,'kind':kind,'value':value,'days':days})
+                    if kind=='vip':
+                        from .brand_mail import enqueue
+                        enqueue('vip',u,str(g.pk),{'reference':str(g.pk)})
                 else:
                     from .promotions import grant
                     today=timezone.now()-timedelta(days=1)

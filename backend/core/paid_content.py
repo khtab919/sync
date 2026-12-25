@@ -175,6 +175,9 @@ def unlock(request,kind,item_id):
         payment=hold(request.actor,row.owner,'paid_'+kind,key,kind+':'+str(row.pk),row.price_cents)
         settle(payment)
         ContentUnlock.objects.create(buyer=request.actor,operation=payment,**{('reel' if kind=='reel' else 'post'):row})
+        if payment.status=='settled':
+            from .brand_mail import enqueue
+            enqueue('purchase',request.actor,str(payment.pk),{'reference':str(payment.pk)})
     return JsonResponse({'unlocked':True,'already_owned':False,
         'item':reel_json(row,request) if kind=='reel' else post_json(row,request)})
 

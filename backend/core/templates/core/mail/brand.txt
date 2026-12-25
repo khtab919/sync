@@ -1,0 +1,17 @@
+Relaxia
+
+{{ ar_title }}
+{{ ar_body }}
+{% if code %}{{ code }}
+{% endif %}{% if minutes %}صالح لمدة {{ minutes }} دقيقة / Expires in {{ minutes }} minutes.
+{% endif %}{% if reference %}المرجع / Reference: {{ reference }}
+{% endif %}{% if status_ar %}{{ status_ar }} / {{ status_en }}
+{% endif %}{% if link %}{{ link }}
+{% endif %}
+{{ en_title }}
+{{ en_body }}
+{% if unsubscribe %}
+إلغاء الاشتراك / Unsubscribe: {{ unsubscribe }}
+{% endif %}
+رسالة آلية / Automated message
+لا ترسل كلمات مرور أو رموز تحقق / Never share passwords or codes.

@@ -192,7 +192,11 @@ def login(request):
             Wallet.objects.get_or_create(user=user)
     elif not Profile.objects.filter(user=user).exists():
         raise ApiError('invalid_credentials', 401)
-    return JsonResponse({'token': issue_token(user), 'user_id': user.pk})
+    with transaction.atomic():
+        token=issue_token(user)
+        from .brand_mail import enqueue
+        enqueue('login',user,hashlib.sha256(token.encode()).hexdigest())
+    return JsonResponse({'token': token, 'user_id': user.pk})
 
 @endpoint(['POST'])
 def logout(request):
@@ -308,6 +312,10 @@ def me(request):
                 request.actor.username=handle;request.actor.save(update_fields=['username'])
             profile.save()
             if 'email' in p:
+                current=User.objects.select_for_update().get(pk=request.actor.pk)
+                if email.strip().lower()!=current.email.strip().lower():
+                    from .brand_mail import invalidate_mailbox
+                    invalidate_mailbox(request.actor)
                 request.actor.email = email
                 request.actor.save(update_fields=['email'])
     return JsonResponse(profile_json(request.actor, request.actor))

@@ -20,3 +20,9 @@ urlpatterns += [
     path('api/account/recovery/request', email_recovery.request_code),
     path('api/account/recovery/confirm', email_recovery.confirm_code),
 ]
+from core import mailbox_verify
+urlpatterns += [
+    path('api/account/email-verification/request', mailbox_verify.request_proof),
+    path('api/account/email-verification/confirm', mailbox_verify.confirm),
+    path('account/verify-email/', mailbox_verify.page),
+]

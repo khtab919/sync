@@ -58,6 +58,10 @@ def booking_action(request,booking_id):
             row.status='refunded' if row.operation_id else 'cancelled'
         else:raise ApiError('invalid_action')
         row.save(update_fields=['status']);audit(request.actor,row,'Booking '+action)
+        from .brand_mail import enqueue
+        if row.status in ('accepted','cancelled','refunded'):
+            kind='booking_confirm' if row.status=='accepted' else 'booking_cancel'
+            enqueue(kind,row.buyer,str(row.pk)+':'+row.status,{'reference':str(row.pk),'status':row.status})
     return JsonResponse({'id':row.pk,'status':row.status})
 
 @endpoint(['GET'])

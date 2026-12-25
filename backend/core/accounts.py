@@ -36,6 +36,9 @@ def reset_confirm(request):
         if not default_token_generator.check_token(user,token):raise ApiError('invalid_reset_code')
         password=password_value(request.payload,8);validate_password(password,user)
         user.set_password(password);user.save(update_fields=['password'])
+        from .brand_mail import enqueue
+        from .email_recovery import digest
+        enqueue("security_password",user,digest("password-event",user.password))
         SessionToken.objects.filter(user=user).delete();PushDevice.objects.filter(user=user).update(enabled=False)
     return JsonResponse({'ok':True})
 
@@ -48,6 +51,9 @@ def security(request):
         if action=='password':
             password=password_value(request.payload,8);validate_password(password,user)
             user.set_password(password);user.save(update_fields=['password'])
+            from .brand_mail import enqueue
+            from .email_recovery import digest
+            enqueue('security_password',user,digest('password-event',user.password))
         elif action=='delete':
             if user.is_staff:raise ApiError('admin_account_protected',409)
             wallet=Wallet.objects.select_for_update().get(user=user)
