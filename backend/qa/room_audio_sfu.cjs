@@ -4,7 +4,7 @@ const {chromium}=require('playwright'), fs=require('fs'), assert=require('node:a
 const fixture=JSON.parse(fs.readFileSync(process.env.LIVE_SMOKE_CONFIG,'utf8'));
 const base='http://127.0.0.1:8880', sleep=ms=>new Promise(r=>setTimeout(r,ms));
 function tone(){
- const rate=16000,n=rate*75,b=Buffer.alloc(44+n*2);
+ const rate=16000,n=rate*120,b=Buffer.alloc(44+n*2);
  b.write('RIFF',0);b.writeUInt32LE(b.length-8,4);b.write('WAVEfmt ',8);b.writeUInt32LE(16,16);
  b.writeUInt16LE(1,20);b.writeUInt16LE(1,22);b.writeUInt32LE(rate,24);b.writeUInt32LE(rate*2,28);
  b.writeUInt16LE(2,32);b.writeUInt16LE(16,34);b.write('data',36);b.writeUInt32LE(n*2,40);
@@ -41,20 +41,22 @@ function tone(){
   await host.getByRole('button',{name:'تشغيل',exact:true}).click();
   await host.waitForFunction(()=>!!room.localParticipant.getTrackPublication(Track.Source.ScreenShareAudio),null,{timeout:20000});
  }
- async function remote(host,guest){
-  // Inbound stats are asynchronous; a subscription may be replaced between
-  // an RTP probe and the next JS evaluation. Require the *current* live track
-  // and decoded signal in the same bounded poll, never accept stale RTP.
+ async function hostMusic(host){return host.evaluate(()=>{const p=room.localParticipant.getTrackPublication(Track.Source.ScreenShareAudio);return {sid:p?.trackSid||'',ready:p?.track?.mediaStreamTrack?.readyState||null}})}
+ async function remote(host,guest,audible=true,expectedSid=null,phase='initial'){
+  // Every phase observes the current remote publication. Rebind the analyser
+  // only if LiveKit changes the receiver track; the host's publication SID must
+  // remain the same for gain changes and pause/resume.
   try{
-   await guest.evaluate(async()=>{if(window.syntheticAnalyserContext)await window.syntheticAnalyserContext.close().catch(()=>{});window.syntheticAnalyserContext=null;window.syntheticAnalyserTrack=null;window.syntheticRms=()=>0});
-   await guest.waitForFunction(async()=>{
+   const before=await hostMusic(host);assert.ok(before.sid&&before.ready==='live','host music publication absent at '+phase);
+   const sid=expectedSid||before.sid;assert.equal(before.sid,sid,'host must not republish music at '+phase);
+   await guest.waitForFunction(async({sid,audible})=>{
     for(const p of room.remoteParticipants.values()){
      const pub=p.getTrackPublication(Track.Source.ScreenShareAudio),t=pub?.track;
-     if(!t||t.mediaStreamTrack?.readyState!=='live')continue;
+     if(pub?.trackSid!==sid||!t||t.mediaStreamTrack?.readyState!=='live')continue;
      const stats=await t.getRTCStatsReport();
      if(!stats||![...stats.values()].some(v=>v.type==='inbound-rtp'&&v.bytesReceived>0))continue;
      const current=p.getTrackPublication(Track.Source.ScreenShareAudio);
-     if(current?.track!==t||t.mediaStreamTrack.readyState!=='live')continue;
+     if(current?.track!==t||current.trackSid!==sid||t.mediaStreamTrack.readyState!=='live')continue;
      if(window.syntheticAnalyserTrack!==t.mediaStreamTrack){
       if(window.syntheticAnalyserContext)await window.syntheticAnalyserContext.close().catch(()=>{});
       if(p.getTrackPublication(Track.Source.ScreenShareAudio)?.track!==t||t.mediaStreamTrack.readyState!=='live')continue;
@@ -63,18 +65,21 @@ function tone(){
       window.syntheticAnalyserContext=ctx;window.syntheticAnalyserTrack=t.mediaStreamTrack;await ctx.resume();
       window.syntheticRms=()=>{if(t.mediaStreamTrack.readyState!=='live')return -1;const x=new Float32Array(a.fftSize);a.getFloatTimeDomainData(x);return Math.sqrt(x.reduce((sum,v)=>sum+v*v,0)/x.length)};
      }
-     if(p.getTrackPublication(Track.Source.ScreenShareAudio)?.track===t&&t.mediaStreamTrack.readyState==='live'&&window.syntheticRms()>.01)return true;
+     if(p.getTrackPublication(Track.Source.ScreenShareAudio)?.track!==t||t.mediaStreamTrack.readyState!=='live')continue;
+     const rms=window.syntheticRms();if(audible?rms>.01:rms>=0&&rms<.004)return true;
     }
     return false;
-   },null,{timeout:45000,polling:200});
-   assert.equal(await host.evaluate(()=>room.localParticipant.getTrackPublication(Track.Source.ScreenShareAudio)?.track?.mediaStreamTrack?.readyState),'live','host music source still live after decoded inbound signal');
+   },{sid,audible},{timeout:phase==='initial'?45000:15000,polling:200});
+   assert.deepEqual(await hostMusic(host),{sid,ready:'live'},'same host music publication after '+phase);
+   return sid;
   }catch(error){
    for(const [kind,page] of [['host',host],['guest',guest]]){
     const diagnostic=await page.evaluate(()=>({connection:room?.state,status:state?.status,canPublish:state?.can_publish,sources:state?.publish_sources,
-      local:[...(room?.localParticipant?.trackPublications?.values()||[])].map(p=>({source:p.source,muted:!!p.isMuted,ready:p.track?.mediaStreamTrack?.readyState||null})),
-      remote:[...(room?.remoteParticipants?.values()||[])].flatMap(p=>[...p.trackPublications.values()].map(t=>({source:t.source,muted:!!t.isMuted,ready:t.track?.mediaStreamTrack?.readyState||null}))),
-      audioStatus:document.querySelector('#sheetBody [role=status]')?.textContent||''})).catch(()=>({unavailable:true}));
-    console.error('room audio synthetic diagnostic',kind,JSON.stringify(diagnostic));
+      local:[...(room?.localParticipant?.trackPublications?.values()||[])].map(p=>({source:p.source,sid:p.trackSid,muted:!!p.isMuted,ready:p.track?.mediaStreamTrack?.readyState||null})),
+      remote:[...(room?.remoteParticipants?.values()||[])].flatMap(p=>[...p.trackPublications.values()].map(t=>({source:t.source,sid:t.trackSid,muted:!!t.isMuted,ready:t.track?.mediaStreamTrack?.readyState||null}))),
+      audioStatus:document.querySelector('#sheetBody [role=status]')?.textContent||'',slider:document.querySelector('#sheetBody input[type=range]')?.value||null,
+      analyserContext:window.syntheticAnalyserContext?.state||null,rms:window.syntheticRms?.()??null})).catch(()=>({unavailable:true}));
+    console.error('room audio synthetic diagnostic',phase,kind,JSON.stringify(diagnostic));
    }
    throw error;
   }
@@ -96,7 +101,7 @@ function tone(){
   assert.equal(await guest.locator('#roomMusic').count(),0);
   assert.equal(await guest.evaluate(()=>state.publish_sources?.includes('screen_share_audio')||false),false);
   assert.equal((await api(1,'/api/live/'+row.id)).value.payment_status,'held');
-  await play(host);await remote(host,guest);assert.deepEqual(await mic(host),originalMic);
+  await play(host);const musicSid=await remote(host,guest);assert.deepEqual(await mic(host),originalMic);
   console.log('PASS distinct actual LiveKit inbound RTP + decoded tone; host-only');
   await guest.locator('#more').click();
   await guest.getByRole('button',{name:'كتم الموسيقى فقط',exact:true}).click();
@@ -104,13 +109,13 @@ function tone(){
   assert.equal(await guest.evaluate(()=>speakerMuted),false);
   await guest.getByRole('button',{name:'تشغيل الموسيقى',exact:true}).click();await guest.evaluate(()=>$('sheet').close());
   await host.locator('#sheetBody input[type=range]').evaluate(el=>{el.value='0';el.dispatchEvent(new Event('input'))});
-  await guest.waitForFunction(()=>window.syntheticRms()>=0&&window.syntheticRms()<.004,null,{timeout:10000});
+  await remote(host,guest,false,musicSid,'gain-zero');
   await host.locator('#sheetBody input[type=range]').evaluate(el=>{el.value='80';el.dispatchEvent(new Event('input'))});
-  await guest.waitForFunction(()=>window.syntheticRms()>.01,null,{timeout:10000});
+  await remote(host,guest,true,musicSid,'gain-restored');
   await host.getByRole('button',{name:'إيقاف مؤقت',exact:true}).click();
-  await guest.waitForFunction(()=>window.syntheticRms()>=0&&window.syntheticRms()<.004,null,{timeout:10000});
+  await remote(host,guest,false,musicSid,'pause');
   await host.getByRole('button',{name:'استئناف',exact:true}).click();
-  await guest.waitForFunction(()=>window.syntheticRms()>.01,null,{timeout:10000});
+  await remote(host,guest,true,musicSid,'resume');
   await sleep(33000);assert.equal((await api(1,'/api/live/'+row.id)).value.payment_status,'held');
   console.log('PASS music-only actual RTP for longer than paid minimum without settlement');
   await host.getByRole('button',{name:'إيقاف',exact:true}).click();
