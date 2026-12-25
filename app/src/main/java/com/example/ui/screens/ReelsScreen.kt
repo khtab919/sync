@@ -455,6 +455,7 @@ private fun SingleReelFullPage(
             accentHex = reel.accentHex,
             secondaryHex = reel.secondaryHex,
             category = reel.category,
+            contentScale = androidx.compose.ui.layout.ContentScale.Fit,
             modifier = Modifier.fillMaxSize()
         )
 

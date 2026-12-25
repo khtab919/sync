@@ -85,12 +85,18 @@ private val destinationIcons = listOf(Icons.Rounded.Home, Icons.Rounded.SmartDis
 @OptIn(ExperimentalMaterial3Api::class, androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 fun ServerAppScreen(baseUrl: String) {
+    ServerAppScreenContent(baseUrl)
+}
+
+@OptIn(ExperimentalMaterial3Api::class, androidx.compose.foundation.ExperimentalFoundationApi::class)
+@Composable
+internal fun ServerAppScreenContent(baseUrl: String, testApi: LayaliApi? = null) {
     val context = LocalContext.current
     val marketplaceColumns = if (LocalConfiguration.current.screenWidthDp < 360 ||
         LocalDensity.current.fontScale >= 1.3f) 1 else 2
     val prefs = remember { context.getSharedPreferences("layali_appearance", 0) }
     var dark by rememberSaveable { mutableStateOf(prefs.getBoolean("dark", false)) }
-    val api = remember(baseUrl) { LayaliApi(baseUrl, SecureSessionStore(context.applicationContext, baseUrl.trimEnd('/'))) }
+    val api = remember(baseUrl, testApi) { testApi ?: LayaliApi(baseUrl, SecureSessionStore(context.applicationContext, baseUrl.trimEnd('/'))) }
     val scope = rememberCoroutineScope()
     val lifecycleOwner = LocalLifecycleOwner.current
     var foreground by remember { mutableStateOf(lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) }
@@ -121,6 +127,9 @@ fun ServerAppScreen(baseUrl: String) {
     var reelOriginHistory by rememberSaveable { mutableStateOf(arrayListOf<String>()) }
     var sponsorEligibleReels by remember { mutableStateOf(false) }
     var moreReels by remember { mutableStateOf(false) }
+    var reelProfileReturn by remember { mutableStateOf<ReelProfileReturn?>(null) }
+    var reelResumeId by remember { mutableIntStateOf(0) }
+    var reelResumeMs by remember { mutableLongStateOf(0L) }
     var register by rememberSaveable { mutableStateOf(false) }
     var tab by rememberSaveable { mutableIntStateOf(0) }
     var page by rememberSaveable { mutableStateOf("") }
@@ -207,6 +216,7 @@ fun ServerAppScreen(baseUrl: String) {
         if(route!=page) routeHistory = if(page.isBlank()) arrayListOf("") else ArrayList(routeHistory + page)
         page = route; notice = ""; contentError = ""; query = ""; searchCategory = "الكل" }
     fun enterReels(target: String? = null, preview: Int = 0) {
+        reelProfileReturn = null; reelResumeId = 0; reelResumeMs = 0L
         if (tab != 1 || page.isNotBlank()) {
             reelOriginTab = if (tab == 1) 0 else tab
             reelOriginPage = if (tab == 1) "" else page
@@ -220,6 +230,7 @@ fun ServerAppScreen(baseUrl: String) {
         page = ""; tab = 1; query = ""; notice = ""; contentError = ""; revision++
     }
     fun leaveReels() {
+        reelProfileReturn = null; reelResumeId = 0; reelResumeMs = 0L
         page = reelOriginPage; tab = reelOriginTab
         routeHistory = ArrayList(reelOriginHistory)
         query = reelOriginQuery; searchCategory = reelOriginSearchCategory
@@ -310,13 +321,32 @@ fun ServerAppScreen(baseUrl: String) {
         open("تعديل الملف")
     }
     fun showService(item: JSONObject) { selected = item; open("تفاصيل العرض") }
-    fun showCreator(id: Int) {
-        if (id == profile.optInt("id")) { page = ""; tab = 4; return }
+    fun showCreator(id: Int, returnToReel: ReelProfileReturn? = null) {
         if (id <= 0) { notice = "هذا الملف غير متاح حاليًا."; return }
+        if (submitting || !signedIn) return
+        val originalSession = api.token ?: return
+        val originPage = page
+        val originTab = tab
+        val viewer = profile.positiveServerId("id")
+        if (id == viewer) {
+            if (returnToReel != null) {
+                creatorContent = emptyList()
+                reelProfileReturn = returnToReel
+                open("حسابي") // keep the Reels tab as the back-stack origin
+            } else { page = ""; tab = 4 }
+            return
+        }
         perform {
-            creator = api.request("/api/creators/$id")
+            val fresh = api.request("/api/creators/$id")
+            if (api.token != originalSession || !signedIn || page != originPage || tab != originTab) return@perform
+            if (fresh.positiveServerId("id") != id) {
+                notice = "هذا الملف غير متاح حاليًا."
+                return@perform
+            }
+            creatorContent = emptyList()
+            creator = fresh
+            reelProfileReturn = returnToReel
             open("صفحة المذيعة")
-            // Refresh public offers for the selected creator.
             revision++
         }
     }
@@ -359,7 +389,7 @@ fun ServerAppScreen(baseUrl: String) {
     val pushPermission=androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.RequestPermission()) { }
     val pushRoute by com.example.notifications.NotificationRoutes.pending.collectAsState()
     LaunchedEffect(signedIn,foreground,restoring,profile.optInt("id")) {
-        if(restoring)return@LaunchedEffect
+        if(restoring || testApi != null)return@LaunchedEffect
         com.example.notifications.NotificationRoutes.account(context,if(signedIn)profile.optInt("id")else 0)
         if(signedIn && foreground){
             if(android.os.Build.VERSION.SDK_INT>=33){
@@ -530,7 +560,10 @@ fun ServerAppScreen(baseUrl: String) {
         finally { requestedNoticeCursor = "" }
     }
     var loadedRowsScreen by remember { mutableStateOf("") }
-    val fullScreenReels = screen == "ريلز" && loadedRowsScreen == "ريلز" && rows.isNotEmpty()
+    val validRowsForReels = remember(rows, loadedRowsScreen) {
+        if (loadedRowsScreen == "ريلز") validReelRows(rows) else emptyList()
+    }
+    val fullScreenReels = screen == "ريلز" && validRowsForReels.isNotEmpty()
     val sponsorAccountId = profile.optInt("id")
     var reelSponsors by remember(signedIn, sponsorAccountId) { mutableStateOf(emptyList<ReelSponsor>()) }
     var sponsorInterval by remember(signedIn, sponsorAccountId) { mutableIntStateOf(6) }
@@ -580,11 +613,24 @@ fun ServerAppScreen(baseUrl: String) {
                     creatorContent=api.request("/api/creators/"+profile.optInt("id")+"/content").rows()
                 }
                 "ريلز" -> {
+                    val restored = reelProfileReturn?.takeIf { it.accountId == profile.positiveServerId("id") }
+                    if (restored != null) {
+                        rows = restored.rows
+                        nextReels = restored.cursor
+                        sponsorEligibleReels = restored.sponsored
+                        savedReels = restored.saved
+                        selectedReelId = restored.reelId
+                        reelResumeId = restored.reelId
+                        reelResumeMs = restored.positionMs
+                        directReel = ""
+                        reelProfileReturn = null
+                        return@LaunchedEffect
+                    }
                     val requestedReel = directReel
                     val eligible = requestedReel.isBlank() && !savedReels && selectedReelId <= 0
                     val result = api.request("/api/reels" + (if (requestedReel.isNotBlank()) "?reel_id=$requestedReel" else if (savedReels) "?saved=1" else ""))
                     sponsorEligibleReels = eligible
-                    rows = result.rows()
+                    rows = validReelRows(result.rows())
                     directReel = ""
                     nextReels = result.optString("next_cursor").takeUnless { it == "null" }.orEmpty()
                 }
@@ -674,11 +720,22 @@ fun ServerAppScreen(baseUrl: String) {
         while (true) {
             try {
                 val fresh = api.request(if (own) "/api/me" else "/api/creators/$viewedProfileId")
-                if (own) profile = fresh else if(!submitting) creator = fresh
+                if (own) profile = fresh
+                else if (!submitting && fresh.positiveServerId("id") == viewedProfileId) creator = fresh
+                else if (!submitting && fresh.positiveServerId("id") != viewedProfileId) {
+                    creatorContent = emptyList(); creator = JSONObject(); reelProfileReturn = null
+                    back(); notice = "هذا الملف غير متاح حاليًا."
+                    return@LaunchedEffect
+                }
             } catch (e: CancellationException) {
                 throw e
-            } catch (_: Exception) {
-                // Keep the last authoritative snapshot during a connection interruption.
+            } catch (e: Exception) {
+                if (!own && e.message in setOf("creator_unavailable", "resource_unavailable", "server_error_404")) {
+                    creatorContent = emptyList(); creator = JSONObject(); reelProfileReturn = null
+                    back(); notice = "هذا الملف غير متاح حاليًا."
+                    return@LaunchedEffect
+                }
+                // Ordinary connection errors retain the last authoritative snapshot.
             }
             delay(3000)
         }
@@ -1015,12 +1072,15 @@ fun ServerAppScreen(baseUrl: String) {
                 }
                 if(searchLoading)LuxuryLoadingStatus("جارٍ البحث")
                 if (fullScreenReels) {
-                    val campaigns = if (sponsorEligibleReels && !savedReels && directReel.isBlank() && selectedReelId <= 0) reelSponsors else emptyList()
-                    val slots = remember(rows.size, campaigns, sponsorInterval) { reelFeedSlots(rows.size, campaigns, sponsorInterval) }
-                    val pager = rememberPagerState(pageCount = { slots.size })
-                    LaunchedEffect(rows, slots, selectedReelId, loading) {
+                    val reelRows = validRowsForReels
+                    val campaigns = if (sponsorEligibleReels && !savedReels && directReel.isBlank() && (selectedReelId <= 0 || reelResumeId == selectedReelId)) reelSponsors else emptyList()
+                    val slots = remember(reelRows.size, campaigns, sponsorInterval) { reelFeedSlots(reelRows.size, campaigns, sponsorInterval) }
+                    val initialReelIndex = reelRows.indexOfFirst { it.positiveServerId("id") == selectedReelId }
+                    val initialPage = slots.indexOf(ReelFeedSlot.Organic(initialReelIndex)).coerceAtLeast(0)
+                    val pager = rememberPagerState(initialPage = initialPage, pageCount = { slots.size })
+                    LaunchedEffect(reelRows, slots, selectedReelId, loading) {
                         if(selectedReelId > 0 && loadedRowsScreen == "ريلز" && !loading){
-                            val index = rows.indexOfFirst { it.optInt("id") == selectedReelId }
+                            val index = reelRows.indexOfFirst { it.positiveServerId("id") == selectedReelId }
                             if (index >= 0) {
                                 val pageIndex = slots.indexOf(ReelFeedSlot.Organic(index))
                                 if (pageIndex >= 0) pager.scrollToPage(pageIndex)
@@ -1034,10 +1094,15 @@ fun ServerAppScreen(baseUrl: String) {
                         is ReelFeedSlot.Sponsored -> slot.after - 1
                         null -> -1
                     }
-                    LaunchedEffect(organicIndex,rows.size,nextReels){
-                        if(organicIndex>=0 && organicIndex>=rows.size-3 && nextReels.isNotBlank() && !moreReels){
+                    LaunchedEffect(organicIndex,selectedReelId){
+                        if (selectedReelId == 0 && organicIndex >= 0 && reelRows.getOrNull(organicIndex)?.positiveServerId("id") != reelResumeId) {
+                            reelResumeId = 0; reelResumeMs = 0L
+                        }
+                    }
+                    LaunchedEffect(organicIndex,reelRows.size,nextReels){
+                        if(organicIndex>=0 && organicIndex>=reelRows.size-3 && nextReels.isNotBlank() && !moreReels){
                             moreReels=true
-                            try{val result=api.request("/api/reels?before="+nextReels+(if(savedReels)"&saved=1"else ""));rows=(rows+result.rows()).distinctBy{it.optInt("id")};nextReels=result.optString("next_cursor").takeUnless{it=="null"}.orEmpty()}
+                            try{val result=api.request("/api/reels?before="+nextReels+(if(savedReels)"&saved=1"else ""));rows=validReelRows(rows+result.rows());nextReels=result.optString("next_cursor").takeUnless{it=="null"}.orEmpty()}
                             catch(e:CancellationException){throw e}
                             catch(e:Exception){contentError="تعذّر تحميل المزيد من الريلز."}
                             finally{moreReels=false}
@@ -1045,22 +1110,32 @@ fun ServerAppScreen(baseUrl: String) {
                     }
                     Box(Modifier.weight(1f).fillMaxWidth().background(Color.Black)) {
                         VerticalPager(state = pager, key = { pageIndex ->
-                            when (val slot = slots[pageIndex]) {
-                                is ReelFeedSlot.Organic -> "reel:${rows[slot.index].getInt("id")}"
+                            when (val slot = slots.getOrNull(pageIndex)) {
+                                is ReelFeedSlot.Organic -> "reel:" + (reelRows.getOrNull(slot.index)?.positiveServerId("id") ?: "missing-$pageIndex")
                                 is ReelFeedSlot.Sponsored -> "sponsor:${slot.after}:${slot.campaign.id}"
+                                null -> "reel:empty:$pageIndex"
                             }
                         }, modifier = Modifier.fillMaxSize()) { index ->
-                            val slot = slots[index]
+                            val slot = slots.getOrNull(index) ?: return@VerticalPager
                             if (slot is ReelFeedSlot.Sponsored) {
                                 ReelSponsorCard(slot.campaign)
                                 return@VerticalPager
                             }
-                            val row = rows[(slot as ReelFeedSlot.Organic).index]
+                            val row = reelRows.getOrNull((slot as ReelFeedSlot.Organic).index) ?: return@VerticalPager
+                            val reelId = row.positiveServerId("id") ?: return@VerticalPager
                             ReelItemView(
                                 row = row,
                                 active = foreground && pager.currentPage == index,
-                                onChat = { startChat(row.optInt("owner_id"), row.optString("owner_name")) },
-                                onCreator = { showCreator(row.optInt("owner_id")) },
+                                initialPositionMs = if (reelResumeId == reelId) reelResumeMs else 0L,
+                                onChat = { row.positiveServerId("owner_id")?.let { startChat(it, row.optString("owner_name")) } },
+                                onCreator = { position ->
+                                    val ownerId = row.positiveServerId("owner_id")
+                                    if (ownerId == null) notice = "هذا الملف غير متاح حاليًا."
+                                    else showCreator(ownerId, ReelProfileReturn(
+                                        profile.optInt("id"), reelRows, nextReels, reelId, position,
+                                        sponsorEligibleReels, savedReels
+                                    ))
+                                },
                                 api = api,
                                 onHidden = {rows=rows.filterNot{it.optInt("id")==row.optInt("id")}},
                                 viewerId = profile.optInt("id"),
@@ -1172,7 +1247,7 @@ fun ServerAppScreen(baseUrl: String) {
                             } }
                         }
                         "تفاصيل العرض" -> {
-                            item { ReferenceImage(selected.optString("image_url"), Modifier.fillMaxWidth().height(290.dp)) }
+                            item { OpenableFittedPhoto(selected.optString("image_url"), Modifier.fillMaxWidth().height(290.dp), fittedInline = true) }
                             item { Column(Modifier.padding(horizontal = 22.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                                 Text(selected.optString("category", "خدمة"), color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 Text(selected.optString("title"), style = MaterialTheme.typography.headlineLarge)
@@ -1235,6 +1310,9 @@ fun ServerAppScreen(baseUrl: String) {
                         "حسابي", "صفحة المذيعة" -> {
                             val own = screen == "حسابي"
                             val person = if (own) profile else creator
+                            if (own && page == "حسابي" && reelProfileReturn != null) item(key = "back_to_reel") {
+                                TextButton(onClick = { back() }) { Text("العودة إلى الريلز") }
+                            }
                             item { ProfileHero(person, own, { if (own) open("الإعدادات") else back() }, { if (own) editProfile() else startChat(person.optInt("id"), person.optString("display_name")) }, {
                                 if (own) open("إطاراتي") else perform {
                                     creator = api.request("/api/creators/${person.optInt("id")}/follow", "POST", JSONObject().put("enabled", !person.optBoolean("following")))
@@ -1330,7 +1408,7 @@ fun ServerAppScreen(baseUrl: String) {
                                 ReferenceEmpty(Icons.Rounded.Storefront,
                                     "لا يوجد محتوى منشور بعد","ستظهر الصور والريلز والخدمات هنا.")
                             }
-                            items(creatorContent,key={it.optString("kind")+":"+it.optInt("id")}){content->
+                            items(creatorContent.filter { it.positiveServerId("id") != null }.distinctBy { it.optString("kind") to it.positiveServerId("id") },key={it.optString("kind")+":"+it.optInt("id")}){content->
                                 Column(Modifier.fillMaxWidth().padding(horizontal=18.dp,vertical=5.dp)){
                                     CreatorContentCard(
                                         api=api,item=content,mine=own,
@@ -1443,7 +1521,7 @@ fun ServerAppScreen(baseUrl: String) {
                             ReferenceRow(Icons.Rounded.PersonOutline, "تعديل الملف الشخصي") { editProfile() }
                             ReferenceRow(Icons.Rounded.Shield, "الخصوصية وضوابط المحتوى") { open("سياسة الخصوصية") }
                             ReferenceRow(Icons.Rounded.Flag, "إرسال بلاغ") { open("إرسال بلاغ") }
-                            ReferenceRow(Icons.Rounded.Logout, "تسجيل الخروج") { perform { api.request("/api/logout", "POST", JSONObject().put("push_token",context.getSharedPreferences("relaxia_push",0).getString("token",""))); signedIn = false; services = emptyList(); creators = emptyList(); rows = emptyList(); profile = JSONObject(); page = "" } }
+                            ReferenceRow(Icons.Rounded.Logout, "تسجيل الخروج") { perform { api.request("/api/logout", "POST", JSONObject().put("push_token",context.getSharedPreferences("relaxia_push",0).getString("token",""))); signedIn = false; reelProfileReturn = null; reelResumeId = 0; reelResumeMs = 0L; services = emptyList(); creators = emptyList(); rows = emptyList(); profile = JSONObject(); page = "" } }
                         } }
                         "من نحن", "سياسة الخصوصية" -> item { FormColumn {
                             Text(if (screen == "من نحن") "Relaxia" else "خصوصيتك وحدودك أولًا", style = MaterialTheme.typography.headlineLarge)
@@ -2105,7 +2183,8 @@ private fun ReelItemView(
     row: JSONObject,
     active: Boolean,
     onChat: () -> Unit,
-    onCreator: () -> Unit,
+    onCreator: (Long) -> Unit,
+    initialPositionMs: Long = 0L,
     api: LayaliApi,
     viewerId: Int,
     onHidden: () -> Unit = {},
@@ -2195,11 +2274,13 @@ private fun ReelItemView(
 
     LaunchedEffect(active) { isPlaying = active }
     // A player is owned by the current page only. Swiping releases its decoder.
+    val holder = remember { arrayOfNulls<PlayerView>(1) }
     val player = remember(url, active, locked, retryKey) {
         if (active && !locked && url.startsWith("https://")) {
             ExoPlayer.Builder(context).build().apply {
                 repeatMode = Player.REPEAT_MODE_ONE
                 setMediaItem(MediaItem.fromUri(url))
+                if (initialPositionMs > 0L) seekTo(initialPositionMs)
                 prepare()
             }
         } else null
@@ -2214,6 +2295,10 @@ private fun ReelItemView(
         }
         player?.addListener(listener)
         onDispose {
+            // Detach the surface first, including when navigation tears the
+            // entire pager down. Never detach a newer player's view.
+            val boundView = holder[0]
+            if (boundView?.player === player) boundView?.player = null
             player?.removeListener(listener)
             player?.release()
         }
@@ -2258,7 +2343,12 @@ private fun ReelItemView(
                     ) as PlayerView
                 },
                 modifier = Modifier.fillMaxSize(),
-                update = { it.player = player }
+                onReset = null,
+                onRelease = { view ->
+                    view.player = null
+                    if (holder[0] === view) holder[0] = null
+                },
+                update = { view -> holder[0] = view; view.player = player }
             )
         }
         // TextureView, not SurfaceView: Compose actions stay in front of the video.
@@ -2271,7 +2361,7 @@ private fun ReelItemView(
 
         if(locked){
             val cover=row.optString("preview_url")
-            if(cover.startsWith("https://"))ReferenceImage(cover,Modifier.fillMaxSize())
+            if(cover.startsWith("https://"))ReferenceImage(cover,Modifier.fillMaxSize(),OpenedMediaScale)
             Box(Modifier.fillMaxSize().background(Color(0x77051530)))
         }
         // Gradient scrims
@@ -2416,7 +2506,9 @@ private fun ReelItemView(
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
-                modifier = Modifier.heightIn(min = 48.dp).clickable(onClick = onCreator)
+                modifier = Modifier.heightIn(min = 48.dp)
+                    .semantics { contentDescription = "فتح ملف صاحب الريل" }
+                    .clickable { onCreator(runCatching { player?.currentPosition }.getOrNull()?.coerceAtLeast(0L) ?: positionMs) }
             ) {
                 ReferenceAvatar(
                     row.optString("owner_name"),

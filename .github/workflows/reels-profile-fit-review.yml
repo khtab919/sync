@@ -1,0 +1,59 @@
+name: Relaxia Reels profile crash and FIT regression (review only)
+on:
+  push:
+    branches: [review/relaxia-reels-profile-fit-20261226]
+  workflow_dispatch:
+permissions:
+  contents: read
+env:
+  LAYALI_API_URL: https://relaxia-mobile-production.up.railway.app
+jobs:
+  unsigned-review:
+    if: github.ref == 'refs/heads/review/relaxia-reels-profile-fit-20261226'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          java-version: '21'
+          distribution: temurin
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '9.3.1'
+      - name: Prepare Android SDK licenses and standard app inputs
+        run: |
+          export ANDROID_SDK_ROOT="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+          mkdir -p "$ANDROID_SDK_ROOT/licenses"
+          if [ -x "$ANDROID_SDK_ROOT/cmdline-tools/latest/bin/sdkmanager" ]; then
+            yes | "$ANDROID_SDK_ROOT/cmdline-tools/latest/bin/sdkmanager" --licenses || true
+          fi
+          test -f .env || cp .env.example .env
+          # Reuse the already-committed public Android Firebase client configuration
+          # (not a key store, not a server credential), without duplicating it.
+          python3 - <<'PY'
+          import json, pathlib, re, textwrap
+          p=pathlib.Path('app/google-services.json')
+          if not p.exists():
+              source=pathlib.Path('.github/workflows/build-apk.yml').read_text()
+              match=re.search(r"cat << 'EOF' > app/google-services\.json\n(.*?)^          EOF$", source, re.M|re.S)
+              assert match, 'standard public Firebase client metadata missing'
+              data=json.loads(textwrap.dedent(match.group(1)))
+              assert any(client['client_info']['android_client_info']['package_name']=='com.aistudio.layalilounge.x9m4kp' for client in data['client'])
+              p.write_text(json.dumps(data))
+          PY
+      - name: Compile Android Kotlin without signing
+        run: |
+          gradle :app:compileDebugKotlin "-PLAYALI_API_URL=$LAYALI_API_URL" -PRELAXIA_UNSIGNED_BUILD=true -PRELAXIA_NATIVE_LIVE_POC=false --no-daemon --stacktrace
+      - name: Synthetic real Reels route and aspect-fit regressions
+        run: |
+          gradle :app:testDebugUnitTest --tests com.example.ui.screens.ReelProfileNavigationTest "-PLAYALI_API_URL=$LAYALI_API_URL" -PRELAXIA_UNSIGNED_BUILD=true -PRELAXIA_NATIVE_LIVE_POC=false --no-daemon --stacktrace
+      - name: Store regression results only
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: Relaxia-reels-profile-fit-regression-reports
+          path: app/build/test-results/testDebugUnitTest/*.xml
+          if-no-files-found: ignore
+          retention-days: 7

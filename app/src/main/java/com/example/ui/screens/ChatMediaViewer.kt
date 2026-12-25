@@ -33,7 +33,7 @@ import androidx.compose.ui.unit.dp
             if(video) AndroidView(modifier=Modifier.fillMaxWidth().fillMaxHeight(.85f).align(Alignment.Center),factory={context->VideoView(context).apply{
                 view=this;setMediaController(MediaController(context).also{it.setAnchorView(this)})
                 setOnPreparedListener{start()};setOnErrorListener{_,_,_->error=true;true};setVideoURI(Uri.parse(url))
-            }}) else coil.compose.AsyncImage(url,"صورة المحادثة",Modifier.fillMaxSize().padding(16.dp),contentScale=ContentScale.Fit)
+            }}) else coil.compose.AsyncImage(url,"صورة المحادثة",Modifier.fillMaxSize().padding(16.dp),contentScale=OpenedMediaScale)
             if(error)Text("تعذّر تشغيل الفيديو. أغلقه وحاول مجددًا.",Modifier.align(Alignment.Center).padding(24.dp),color=Color.White)
             IconButton(close,Modifier.align(Alignment.TopEnd).padding(8.dp)){Icon(Icons.Rounded.Close,"إغلاق الوسائط",tint=Color.White)}
         }
