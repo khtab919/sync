@@ -412,7 +412,7 @@ function giftSheet(preferredRecipientId=chosenRoomMember,selectedPerson=null){
     previewHint.textContent='معاينة الهدية · الصوت اختياري';
     const icon=document.createElement('img');
     icon.alt=selected.name;
-    icon.onerror=()=>previewArt.replaceChildren(document.createTextNode(selected.symbol));
+    icon.onerror=()=>previewArt.replaceChildren(document.createTextNode('الصورة غير متاحة'));
     icon.src=selected.icon_url;
     previewArt.append(icon);
    }

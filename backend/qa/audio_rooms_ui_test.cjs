@@ -292,8 +292,9 @@ const js=fs.readFileSync(path.join(root,'core/static/core/live-stage.js'),'utf8'
    const whaleCard=page.locator('.gift-card[data-gift-code="gift_blue_whale"]');
    assert.equal(await whaleCard.getAttribute('aria-label'),'الحوت الأزرق · 10000 كوين');
    assert.equal(await whaleCard.locator('canvas').count(),0,'catalog cards avoid animated canvases');
-   await page.waitForFunction(()=>document.querySelector('.gift-preview-art')?.textContent==='🦅');
-   await page.waitForFunction(()=>document.querySelector('[data-gift-code=gift_blue_whale] .gift-medallion')?.textContent==='🐋');
+   await page.waitForFunction(()=>document.querySelector('.gift-preview-art')?.textContent==='الصورة غير متاحة');
+   await page.waitForFunction(()=>document.querySelector('[data-gift-code=gift_blue_whale] .gift-medallion')?.textContent==='الصورة غير متاحة');
+    assert.equal(await whaleCard.locator('img').count(),0,'404 artwork uses neutral text, not a broken image or rejected emoji');
    await whaleCard.click();
    assert.equal(await whaleCard.getAttribute('aria-pressed'),'true','selected gift is highlighted');
    await page.getByRole('button',{name:'×10',exact:true}).click();

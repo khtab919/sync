@@ -75,7 +75,7 @@ class StageTests(TestCase):
         self.assertContains(page,'جارٍ تجهيز الصوت…')
         self.assertContains(page,'window.relaxiaStageLoaded')
         self.assertContains(page,'/static/core/live-stage.css?v=architecture-preview-3-end-confirmation')
-        self.assertContains(page,'/static/core/live-stage.js?v=architecture-preview-4-gift-chat')
+        self.assertContains(page,'/static/core/live-stage.js?v=architecture-preview-5-no-placeholder')
         self.assertContains(page,'/static/core/royal-room.css?v=architecture-preview-1')
         self.assertContains(page,'id="viewerCount">—</span>')
         self.assertContains(page,'id="liveElapsed" dir="ltr" aria-label="مدة البث">—</time>')
