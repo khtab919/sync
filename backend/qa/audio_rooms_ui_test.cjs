@@ -49,14 +49,20 @@ const js=fs.readFileSync(path.join(root,'core/static/core/live-stage.js'),'utf8'
     const bounds=grid.getBoundingClientRect();
     const columns=getComputedStyle(grid).gridTemplateColumns.trim().split(/\s+/).length;
     return {top:bounds.top,bottom:bounds.bottom,first:cards[0].top,second:cards[columns*2-1].bottom, columns,
-            screen:innerHeight,scroll:grid.scrollHeight-grid.clientHeight};
+            screen:innerHeight,scroll:grid.scrollHeight-grid.clientHeight,horizontalOverflow:grid.scrollWidth-grid.clientWidth,
+             cardsFit:cards.every(card=>card.left>=bounds.left-1&&card.right<=bounds.right+1&&card.width>0)};
    });
-   assert.equal(gridLayout.columns, width<=360 ? 2 : 3, 'gift columns adapt to available room width');
+   assert.equal(gridLayout.columns,4,'approved four-column illustration grid at each phone width');
+   assert.ok(gridLayout.horizontalOverflow<=1&&gridLayout.cardsFit,'all four columns fit without horizontal clipping '+JSON.stringify(gridLayout));
    const recipientBand=await page.locator('.gift-target-summary').boundingBox();
    assert.ok(recipientBand && recipientBand.y+recipientBand.height<=gridLayout.top,
              'recipient is visible before the gift catalogue');
    assert.ok(gridLayout.first>=gridLayout.top-1 && gridLayout.second<=gridLayout.bottom+1 &&
              gridLayout.second<=gridLayout.screen && gridLayout.scroll>0,'two complete gift rows and reachable overflow '+JSON.stringify(gridLayout));
+   await page.locator('.gift-send').scrollIntoViewIfNeeded();
+   const checkout=await page.locator('.gift-send').boundingBox();
+   assert.ok(checkout&&checkout.y>=0&&checkout.y+checkout.height<=height+1,'checkout remains reachable under four-column illustration grid');
+   assert.equal(await page.evaluate(()=>sent.filter(a=>a.action==='gift').length),0,'browsing or scrolling the gift sheet never sends a gift');
    await page.locator('#closeSheet').click();
    assert.equal(await page.locator('.empty-seat').count(),8);
    assert.equal(await page.locator('.empty-seat small').count(),0,'empty places have accessible numbers, not visually crowded labels');
