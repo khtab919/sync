@@ -5,6 +5,9 @@ import android.graphics.Canvas
 import android.view.View
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.test.*
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import com.example.data.api.LayaliApi
 import com.example.data.api.SessionStore
@@ -99,6 +102,21 @@ class StoreWalletVisualTest {
     @Test @Config(qualifiers="ar-rSA-w360dp-h800dp-port-mdpi") fun store360()=store("360")
     @Test @Config(qualifiers="ar-rSA-w430dp-h900dp-port-mdpi") fun store430()=store("430")
     @Test @Config(qualifiers="ar-rSA-w360dp-h800dp-port-mdpi") fun storeDark360()=store("dark-360",true)
+    @Test fun walletLargeFontUsesStackWithoutClipping(){
+        compose.setContent {
+            MyApplicationTheme {
+                val base=LocalDensity.current
+                CompositionLocalProvider(LocalDensity provides Density(base.density,1.6f)){
+                    RoyalWalletBalanceCard(3200,reserved=500,promotional=120)
+                }
+            }
+        }
+        val held=compose.onNodeWithText("المبلغ المحجوز").assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+        val promo=compose.onNodeWithText("نقاط ترويجية").assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+        assertTrue(promo.top>held.bottom)
+        compose.onNodeWithText("غير قابلة للسحب",substring=false).assertIsDisplayed()
+        snapshot("wallet-native-large-font-320")
+    }
     @Test fun wallet320(){
         // Use the actual authenticated notification-to-wallet navigation route,
         // not a mock layout. No real app session is read or written.
@@ -109,6 +127,10 @@ class StoreWalletVisualTest {
             compose.waitUntil(10000){compose.onAllNodesWithText("سحب الأرباح").fetchSemanticsNodes().isNotEmpty()}
             compose.onNodeWithText("الرصيد المتاح").assertIsDisplayed()
             compose.onNodeWithText("سحب الأرباح").assertIsDisplayed()
+            val held=compose.onNodeWithText("المبلغ المحجوز").assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+            val promo=compose.onNodeWithText("نقاط ترويجية").assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+            assertEquals(held.top,promo.top,1f)
+            compose.onNodeWithText("غير قابلة للسحب",substring=false).assertIsDisplayed()
             snapshot("wallet-native-320")
             assertTrue(financialWrites.isEmpty())
         }finally{NotificationRoutes.pending.value=null}

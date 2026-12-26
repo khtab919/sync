@@ -200,8 +200,8 @@ internal fun RoyalWalletBalanceCard(
             )
             BoxWithConstraints(Modifier.fillMaxWidth()){
                 val inline=metrics.size==2&&maxWidth>=270.dp&&androidx.compose.ui.platform.LocalDensity.current.fontScale<1.3f
-                if(inline)Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)){
-                    metrics.forEach{(label,value,subtitle)->Box(Modifier.weight(1f)){WalletMetric(label,value,subtitle)}}
+                if(inline)Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min),horizontalArrangement=Arrangement.spacedBy(8.dp)){
+                    metrics.forEach{(label,value,subtitle)->WalletMetric(label,value,subtitle,Modifier.weight(1f).fillMaxHeight())}
                 }else Column(verticalArrangement=Arrangement.spacedBy(6.dp)){
                     metrics.forEach{(label,value,subtitle)->WalletMetric(label,value,subtitle)}
                 }
@@ -211,9 +211,9 @@ internal fun RoyalWalletBalanceCard(
 }
 
 @Composable
-private fun WalletMetric(label:String,value:String,subtitle:String){
+private fun WalletMetric(label:String,value:String,subtitle:String,modifier:Modifier=Modifier){
     val colors=MaterialTheme.colorScheme
-    Surface(Modifier.fillMaxWidth(),shape=RoundedCornerShape(15.dp),color=colors.surface,
+    Surface(modifier.fillMaxWidth(),shape=RoundedCornerShape(15.dp),color=colors.surface,
         border=BorderStroke(1.dp,colors.outlineVariant)){
         Column(Modifier.padding(12.dp),verticalArrangement=Arrangement.spacedBy(3.dp)){
             Text(label,style=MaterialTheme.typography.labelMedium,color=colors.onSurfaceVariant)
