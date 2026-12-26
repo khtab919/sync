@@ -98,7 +98,7 @@ async function checkTranscript(browser,w,h,theme){
     scroll:log.scrollTop,max:log.scrollHeight-log.clientHeight,portrait:portraits,
     overflow:log.scrollWidth-log.clientWidth,
     row:rect(log.querySelector('[data-comment-id="112"]')),longRow:rect(log.querySelector('[data-comment-id="105"]')),
-    bg:getComputedStyle(footer).backgroundColor,seat:getComputedStyle($('audioStage')).display};
+    bg:getComputedStyle(footer).backgroundColor,seat:getComputedStyle($('audioStage')).display,seatBox:rect($('audioStage')),actionsBox:rect(document.querySelector('footer .quick-actions'))};
  });
  const check=(g,height)=>{
   assert.ok(g.log.bottom<=g.footer.y+1 && g.last.bottom<=g.log.bottom+1 && g.log.bottom<=g.composer.y+1,JSON.stringify(g));
@@ -128,7 +128,10 @@ async function checkTranscript(browser,w,h,theme){
  await page.locator('#text').focus();await page.setViewportSize({width:w,height:400});
  await page.waitForFunction(()=>document.body.classList.contains('ime-open'));
  await page.waitForFunction(()=>Math.abs($('messages').scrollHeight-$('messages').clientHeight-$('messages').scrollTop)<2);
- check(await inspect(),400);assert.equal((await inspect()).seat,'none');
+ const ime=await inspect();check(ime,400);
+ assert.equal(ime.seat,'grid','IME keeps compact seats accessible');
+ assert.ok(ime.seatBox.h>=48&&ime.seatBox.bottom<=ime.log.y+1,'IME seats stay visible above transcript '+JSON.stringify(ime));
+ assert.ok(ime.actionsBox.h>=44&&ime.actionsBox.bottom<=400+1&&ime.actionsBox.y>=ime.footer.y,'IME actions stay accessible inside footer '+JSON.stringify(ime));
  if(process.env.LIVE_PREVIEW_DIR)await page.screenshot({path:path.join(process.env.LIVE_PREVIEW_DIR,'transcript-ime-'+theme+'-'+w+'.png')});
  await page.locator('#text').blur();await page.setViewportSize({width:w,height:h});
  await page.waitForFunction(()=>!document.body.classList.contains('ime-open'));

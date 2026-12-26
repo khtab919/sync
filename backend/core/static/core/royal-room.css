@@ -275,9 +275,34 @@ html[data-theme] body.audio-mode #stage.royal-room #audioStage.seat-grid {
 html[data-theme] body.audio-mode.comments-hidden #stage.royal-room #audioStage.seat-grid {
   max-height:none!important;
 }
-html[data-theme] body.audio-mode.ime-open #stage.royal-room #audioStage.seat-grid,
+/* Under the IME retain the room's four working zones, with seats in a
+   compact independently scrollable strip and actual actions still tappable. */
+html[data-theme] body.audio-mode.ime-open #stage.royal-room #audioStage.seat-grid {
+  display:grid!important; flex:0 1 94px!important;
+  min-height:48px!important; max-height:min(110px,25%)!important; padding:2px 4px!important;
+  gap:3px 5px!important; overflow-y:auto!important; overscroll-behavior:contain;
+}
+html[data-theme] body.audio-mode.ime-open #stage.royal-room #audioStage .host-seat .room-portrait {
+  width:48px!important;height:48px!important;
+}
+html[data-theme] body.audio-mode.ime-open #stage.royal-room #audioStage :is(.room-portrait,.seat-plus) {
+  width:34px!important;height:34px!important;
+}
+html[data-theme] body.audio-mode.ime-open #stage.royal-room #audioStage .audio-seat .audio-name {
+  font-size:11px!important;line-height:14px!important;
+}
 html[data-theme] body.audio-mode.ime-open #stage.royal-room footer .bottom .quick-actions {
-  display:none!important;
+  display:grid!important; gap:2px!important; min-height:44px!important;
+}
+html[data-theme] body.audio-mode.ime-open #stage.royal-room footer .bottom .quick-actions button {
+  width:44px!important;min-width:44px!important;height:48px!important;min-height:44px!important;
+}
+html[data-theme] body.audio-mode.ime-open #stage.royal-room footer .quick-actions button svg {
+  width:18px!important;height:18px!important;padding:6px!important;
+}
+html[data-theme] body.audio-mode.ime-open #stage.royal-room footer .quick-actions #micQuick svg{width:18px!important;height:18px!important;padding:6px!important}
+html[data-theme] body.audio-mode.ime-open #stage.royal-room footer .quick-actions button::after {
+  font-size:9px!important;line-height:12px!important;
 }
 html[data-theme] body.audio-mode.ime-open #stage.royal-room footer #composer {
   min-height:48px!important;
@@ -321,5 +346,5 @@ html[data-theme] body.audio-mode #stage.royal-room footer .bottom .quick-actions
   max-height:none!important; margin:0!important;
 }
 html[data-theme] body.audio-mode.ime-open #stage.royal-room footer .bottom .quick-actions {
-  display:none!important;
+  display:grid!important;
 }
