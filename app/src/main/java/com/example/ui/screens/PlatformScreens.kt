@@ -219,7 +219,7 @@ internal fun ReportKindSelector(selected: String, onSelect: (String) -> Unit) {
                 PlatformListStatus(loading || unblockBusy,error,rows.isEmpty(),"لا توجد حسابات محظورة."){revision++}
             }
             items(rows,key={it.optInt("id")}) { row ->
-                BlockedAccountRow(row.optString("name"),enabled=!loading&&!unblockBusy) {
+                BlockedAccountRow(row.publicAccountName("name"),enabled=!loading&&!unblockBusy) {
                     if (!loading && !unblockBusy) {
                         unblockBusy=true; error=""
                         scope.launch {
