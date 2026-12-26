@@ -58,7 +58,8 @@ internal fun ConversationScreen(api: LayaliApi, peerId: Int, peerName: String, m
     var pending by remember { mutableStateOf(runCatching { outbox.read() }.getOrDefault(emptyList())) }
     var actualPeer by remember { mutableStateOf(peerName.takeUnless { it.startsWith("حساب #") }.orEmpty().ifBlank{cached.lastOrNull()?.let{if(it.optInt("sender_id")==myId)it.optString("recipient_name")else it.optString("sender_name")}.orEmpty()}) }
     var peerHandle by remember { mutableStateOf("") }
-    var peerAvatar by remember { mutableStateOf("") }
+    var peerAvatar by remember(peerId) { mutableStateOf("") }
+    var peerFrame by remember(peerId) { mutableIntStateOf(0) }
     var peerVerified by remember { mutableStateOf(false) }
     var peerPrice by remember { mutableLongStateOf(0L) }
     var peerOnline by remember { mutableStateOf(false) }
@@ -96,7 +97,7 @@ internal fun ConversationScreen(api: LayaliApi, peerId: Int, peerName: String, m
     suspend fun refresh() {
         val result=api.request("/api/messages/$peerId")
         loadError=""
-        result.optJSONObject("peer")?.let { actualPeer=it.optString("display_name",it.optString("username"));peerHandle=it.optString("username");peerAvatar=it.optString("avatar_url");peerVerified=it.optBoolean("creator");peerPrice=it.optLong("chat_price_cents");peerOnline=it.optBoolean("online");presenceKnown=it.has("online") }
+        result.optJSONObject("peer")?.let { actualPeer=it.optString("display_name",it.optString("username"));peerHandle=it.optString("username");peerAvatar=it.optString("avatar_url");peerFrame=it.optInt("selected_frame");peerVerified=it.optBoolean("identity_verified");peerPrice=it.optLong("chat_price_cents");peerOnline=it.optBoolean("online");presenceKnown=it.has("online") }
         val a=result.optJSONArray("items")
         val loaded=if(a==null)emptyList()else(0 until a.length()).map{a.getJSONObject(it)}.reversed()
         val acknowledged=loaded.map{it.optString("client_key")}.filter{it.isNotBlank()}.toSet()
@@ -217,7 +218,7 @@ internal fun ConversationScreen(api: LayaliApi, peerId: Int, peerName: String, m
     DisposableEffect(Unit) { onDispose { clearTemporary(stagedUri);runCatching { recorder?.stop() }; recorder?.release(); recordingFile?.delete(); voice.close() } }
     Scaffold(
         containerColor = conversationColors().background,
-        topBar = { ChatHeader(actualPeer.ifBlank { "المحادثة" }, { if(recording) finishRecording(false); back() }, { beginCall("audio") }, buy, !busy && !recording, peerHandle, peerAvatar, video = { beginCall("video") }, verified = peerVerified, priceCoins = peerPrice, online = peerOnline, presenceKnown = presenceKnown, block={blockConfirm=true}) },
+        topBar = { ChatHeader(actualPeer.ifBlank { "المحادثة" }, { if(recording) finishRecording(false); back() }, { beginCall("audio") }, buy, !busy && !recording, peerHandle, peerAvatar, video = { beginCall("video") }, verified = peerVerified, priceCoins = peerPrice, online = peerOnline, presenceKnown = presenceKnown, block={blockConfirm=true},frame=peerFrame) },
         bottomBar = {
             Surface(color = MaterialTheme.colorScheme.surface, tonalElevation = 3.dp) {
                 Column(Modifier.fillMaxWidth().navigationBarsPadding().imePadding()) {
@@ -319,7 +320,7 @@ internal fun ConversationScreen(api: LayaliApi, peerId: Int, peerName: String, m
                     when(date) { java.time.LocalDate.now() -> "اليوم"; java.time.LocalDate.now().minusDays(1) -> "أمس"; else -> date.format(java.time.format.DateTimeFormatter.ofPattern("d MMM", java.util.Locale.forLanguageTag("ar"))) }
                 }.getOrDefault(day))
                 CompositionLocalProvider(LocalVoicePlayback provides voice) {
-                    ChatBubble(message,mine,{}, {openCall(it)}, {key->scope.launch{val row=outbox.read().firstOrNull{it.optString("client_key")==key};if(row!=null){if(row.optString("failure_reason").contains("سعر")){retryKey=key;stagedCost=peerPrice;stagedText=row.optString("body");stagedUri=null;stagedKind="retry";mediaPriceInput="0";staged=true}else{row.remove("failed");withContext(Dispatchers.IO){outbox.update(row)};pending=outbox.read()}}}}, {key->scope.launch{withContext(Dispatchers.IO){outbox.remove(key)};pending=outbox.read()}}, peerName = actualPeer, peerAvatar = peerAvatar, unlock = { unlockTarget=message }, reply={replyTarget=message},delete={deleteTarget=message})
+                    ChatBubble(message,mine,{}, {openCall(it)}, {key->scope.launch{val row=outbox.read().firstOrNull{it.optString("client_key")==key};if(row!=null){if(row.optString("failure_reason").contains("سعر")){retryKey=key;stagedCost=peerPrice;stagedText=row.optString("body");stagedUri=null;stagedKind="retry";mediaPriceInput="0";staged=true}else{row.remove("failed");withContext(Dispatchers.IO){outbox.update(row)};pending=outbox.read()}}}}, {key->scope.launch{withContext(Dispatchers.IO){outbox.remove(key)};pending=outbox.read()}}, peerName = actualPeer, peerAvatar = peerAvatar, peerFrame=peerFrame, unlock = { unlockTarget=message }, reply={replyTarget=message},delete={deleteTarget=message})
                 }
             }
         }

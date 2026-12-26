@@ -46,19 +46,15 @@ private fun PlatformPageBar(title: String, refreshing: Boolean, back: () -> Unit
     CenterAlignedTopAppBar(
         title = { Text(title, maxLines = 2, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleMedium) },
         navigationIcon = { IconButton(back) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "رجوع") } },
-        actions = { IconButton(onClick = reload, enabled = !refreshing) { Icon(Icons.Rounded.Refresh, "تحديث") } }
+        actions = { IconButton(onClick = reload, enabled = !refreshing) { Icon(Icons.Rounded.Refresh, "تحديث") } },
+        colors=TopAppBarDefaults.centerAlignedTopAppBarColors(containerColor=MaterialTheme.colorScheme.surface,titleContentColor=MaterialTheme.colorScheme.onSurface)
     )
 }
 
 @Composable
 internal fun PlatformListStatus(loading: Boolean, error: String, empty: Boolean, emptyText: String, retry: () -> Unit) {
     when {
-        error.isNotBlank() -> Surface(shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.errorContainer) {
-            Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text(error, color = MaterialTheme.colorScheme.onErrorContainer)
-                TextButton(onClick = retry, enabled = !loading) { Text("إعادة المحاولة") }
-            }
-        }
+        error.isNotBlank() -> ReferenceStatusBanner(error,error=true,actionLabel="إعادة المحاولة",onAction=retry,actionEnabled=!loading)
         loading -> LuxuryLoadingStatus("جارٍ التحميل…")
         empty -> Text(emptyText, Modifier.padding(vertical = 12.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
     }

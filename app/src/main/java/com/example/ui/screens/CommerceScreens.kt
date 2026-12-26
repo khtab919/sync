@@ -650,7 +650,7 @@ private fun PublishInput(
         modifier = modifier,
         label = { Text(label, maxLines = 1) },
         placeholder = { if(hint.isNotBlank()) Text(hint) },
-        shape = RoundedCornerShape(18.dp),
+        shape = RoundedCornerShape(com.example.ui.theme.RelaxiaLayout.fieldRadius),
         minLines = lines, maxLines = if(lines == 1) 1 else 5,
         enabled = enabled,
         keyboardOptions = KeyboardOptions(
@@ -659,7 +659,7 @@ private fun PublishInput(
         colors = OutlinedTextFieldDefaults.colors(
             unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
             focusedContainerColor = MaterialTheme.colorScheme.surface,
-            unfocusedBorderColor = MaterialTheme.colorScheme.outline,
+            unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant,
             focusedBorderColor = MaterialTheme.colorScheme.primary
         )
     )
@@ -675,7 +675,7 @@ private fun PublishMediaDropzone(
         isReel -> "أضف الفيديو الخاص بك"
         else -> "أضف صورة لمحتواك"
     }
-    val shape = RoundedCornerShape(22.dp)
+    val shape = MaterialTheme.shapes.medium
     Row(
         modifier.clip(shape).background(androidx.compose.ui.graphics.Brush.linearGradient(
             listOf(Color(0xFF142F69), Color(0xFF234AAA), Color(0xFF325ECD))

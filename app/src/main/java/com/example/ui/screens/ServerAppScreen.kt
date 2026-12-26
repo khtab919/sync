@@ -1064,12 +1064,10 @@ internal fun ServerAppScreenContent(baseUrl: String, testApi: LayaliApi? = null)
         ) { padding ->
             Column(Modifier.fillMaxSize().padding(padding)) {
                 if (submitting) LuxuryLoadingStatus("جارٍ تنفيذ الطلب")
-                if (screen !in setOf("حسابي", "صفحة المذيعة") && (notice.isNotBlank() || contentError.isNotBlank())) Surface(color = MaterialTheme.colorScheme.surfaceVariant, modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp), shape = RoundedCornerShape(18.dp)) {
-                    Row(Modifier.padding(14.dp),verticalAlignment=Alignment.CenterVertically) {
-                        Text(notice.ifBlank { contentError }, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
-                        if (contentError.isNotBlank()) TextButton(onClick={revision++}, enabled=!loading) { Text("إعادة المحاولة") }
-                    }
-                }
+                if(screen !in setOf("حسابي","صفحة المذيعة")&&(notice.isNotBlank()||contentError.isNotBlank()))
+                    ReferenceStatusBanner(notice.ifBlank{contentError},error=notice.isBlank()&&contentError.isNotBlank(),
+                        modifier=Modifier.padding(horizontal=RelaxiaLayout.pageInset,vertical=4.dp),
+                        actionLabel=if(contentError.isNotBlank())"إعادة المحاولة"else null,onAction={revision++},actionEnabled=!loading)
                 if(searchLoading)LuxuryLoadingStatus("جارٍ البحث")
                 if (fullScreenReels) {
                     val reelRows = validRowsForReels
@@ -1630,7 +1628,7 @@ internal fun ServerAppScreenContent(baseUrl: String, testApi: LayaliApi? = null)
                                     "ستظهر هنا إشعاراتك ودعوات البث.")
                             }
                             items(rows) { row -> Box(Modifier.padding(horizontal = 18.dp)) {
-                                ReferenceCard { Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                ReferenceCard { Column(Modifier.padding(RelaxiaLayout.rowInset),verticalArrangement=Arrangement.spacedBy(RelaxiaLayout.tightGap)) {
                                     val target = row.optString("reference")
                                     val actor = row.optJSONObject("actor")?.takeIf {
                                         row.optString("kind")=="follow" && it.optInt("user_id")>0 &&
@@ -1641,7 +1639,10 @@ internal fun ServerAppScreenContent(baseUrl: String, testApi: LayaliApi? = null)
                                         if(actor!=null)ReferenceAvatar(actor.optString("name"),actor.optInt("selected_frame"),46,actor.optString("avatar_url"))
                                         Column(Modifier.weight(1f)){
                                             Text(row.optString("title"),style=MaterialTheme.typography.titleMedium,fontWeight=FontWeight.SemiBold)
-                                            Text(actor?.optString("name")?:row.optString("body"))
+                                            Text(actor?.optString("name")?:row.optString("body"),style=MaterialTheme.typography.bodyMedium,color=MaterialTheme.colorScheme.onSurfaceVariant)
+                                        }
+                                        if(row.has("read_at")&&row.isNull("read_at"))Surface(shape=MaterialTheme.shapes.small,color=MaterialTheme.colorScheme.primaryContainer,contentColor=MaterialTheme.colorScheme.onPrimaryContainer){
+                                            Text("جديد",Modifier.padding(horizontal=8.dp,vertical=3.dp),style=MaterialTheme.typography.labelSmall,fontWeight=FontWeight.Bold)
                                         }
                                     }
                                     when (row.optString("kind")) {
@@ -1840,15 +1841,15 @@ internal fun ServerAppScreenContent(baseUrl: String, testApi: LayaliApi? = null)
 
 @Composable
 private fun FormColumn(content: @Composable ColumnScope.() -> Unit) {
-    Column(Modifier.padding(horizontal = 22.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(12.dp), content = content)
+    Column(Modifier.fillMaxWidth().padding(horizontal=RelaxiaLayout.pageInset,vertical=8.dp),verticalArrangement=Arrangement.spacedBy(RelaxiaLayout.gap),content=content)
 }
 @Composable
 internal fun Field(value: String, change: (String) -> Unit, label: String, lines: Int = 1, numeric: Boolean = false) {
-    OutlinedTextField(value, change, label = { Text(label) }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(18.dp), minLines = lines, maxLines = if (lines == 1) 1 else 6, keyboardOptions = KeyboardOptions(keyboardType = if (numeric) KeyboardType.Decimal else KeyboardType.Text), colors = OutlinedTextFieldDefaults.colors(unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow, focusedContainerColor = MaterialTheme.colorScheme.surface, unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant, focusedBorderColor = MaterialTheme.colorScheme.primary))
+    OutlinedTextField(value, change, label = { Text(label) }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(RelaxiaLayout.fieldRadius), minLines = lines, maxLines = if (lines == 1) 1 else 6, keyboardOptions = KeyboardOptions(keyboardType = if (numeric) KeyboardType.Decimal else KeyboardType.Text), colors = OutlinedTextFieldDefaults.colors(unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow, focusedContainerColor = MaterialTheme.colorScheme.surface, unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant, focusedBorderColor = MaterialTheme.colorScheme.primary))
 }
 @Composable
 private fun SearchField(value: String, change: (String) -> Unit, hint: String) {
-    OutlinedTextField(value, change, placeholder = { Text(hint, style = MaterialTheme.typography.bodyMedium) }, leadingIcon = { Icon(Icons.Rounded.Search, null) }, modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp), singleLine = true, shape = RoundedCornerShape(18.dp), colors = OutlinedTextFieldDefaults.colors(unfocusedContainerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = .65f), focusedContainerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = .65f)))
+    OutlinedTextField(value, change, placeholder = { Text(hint, style = MaterialTheme.typography.bodyMedium) }, leadingIcon = { Icon(Icons.Rounded.Search, null) }, modifier = Modifier.fillMaxWidth().padding(horizontal=RelaxiaLayout.pageInset),singleLine=true,shape=RoundedCornerShape(RelaxiaLayout.fieldRadius),colors=OutlinedTextFieldDefaults.colors(unfocusedContainerColor=MaterialTheme.colorScheme.surfaceContainerLow,focusedContainerColor=MaterialTheme.colorScheme.surface,unfocusedBorderColor=MaterialTheme.colorScheme.outlineVariant))
 }
 @Composable
 private fun Story(name: String, frame: Int, imageUrl: String = "", click: () -> Unit) {
@@ -2056,7 +2057,7 @@ internal fun ReferenceLogin(register: Boolean, busy: Boolean, notice: String, us
     val validEmail=android.util.Patterns.EMAIL_ADDRESS.matcher(email.trim()).matches()
     val ready=!busy && validEmail && password.isNotBlank() && (!register||(username.trim().length>=2&&password.length>=8&&adultConfirmed&&gender in listOf("male","female")))
     Surface(Modifier.fillMaxSize(),color=MaterialTheme.colorScheme.background){
-        LazyColumn(Modifier.fillMaxSize().imePadding(),contentPadding=PaddingValues(bottom=24.dp),verticalArrangement=Arrangement.spacedBy(14.dp)){
+        LazyColumn(Modifier.fillMaxSize().imePadding(),contentPadding=PaddingValues(bottom=24.dp),verticalArrangement=Arrangement.spacedBy(RelaxiaLayout.gap)){
             item{Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(bottomStart=28.dp,bottomEnd=28.dp))
                 .background(Brush.linearGradient(listOf(WisalInk, Color(0xFF213F88))))
                 .statusBarsPadding().padding(horizontal=20.dp,vertical=14.dp),verticalArrangement=Arrangement.spacedBy(6.dp)){
@@ -2064,7 +2065,7 @@ internal fun ReferenceLogin(register: Boolean, busy: Boolean, notice: String, us
                 Text("Relaxia",color=Color.White,fontSize=30.sp,fontWeight=FontWeight.Bold)
                 Text("لحظات أقرب، بطريقتك.",color=Color.White.copy(alpha=.85f),fontSize=16.sp)
             }}
-            item{Column(Modifier.padding(horizontal=24.dp),verticalArrangement=Arrangement.spacedBy(14.dp)){
+            item{Column(Modifier.fillMaxWidth().padding(horizontal=RelaxiaLayout.pageInset),verticalArrangement=Arrangement.spacedBy(RelaxiaLayout.gap)){
                 Text(if(register)"مساحتك تبدأ هنا"else"أهلًا بعودتك",style=MaterialTheme.typography.headlineMedium,fontWeight=FontWeight.Bold)
                 Text(if(register)"أنشئ حسابك بخطوات بسيطة."else"ادخل ببريدك الإلكتروني وكلمة المرور.",color=MaterialTheme.colorScheme.onSurfaceVariant)
                 if (register) {
@@ -2083,10 +2084,10 @@ internal fun ReferenceLogin(register: Boolean, busy: Boolean, notice: String, us
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
-                if(notice.isNotBlank())Text(notice,color=MaterialTheme.colorScheme.error)
-                if(register)OutlinedTextField(username,onUsername,label={Text("الاسم الظاهر")},modifier=Modifier.fillMaxWidth(),singleLine=true,enabled=!busy,keyboardOptions=KeyboardOptions(imeAction=ImeAction.Next))
-                OutlinedTextField(email,onEmail,label={Text("البريد الإلكتروني")},modifier=Modifier.fillMaxWidth(),singleLine=true,enabled=!busy,keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Email,imeAction=ImeAction.Next))
-                OutlinedTextField(password,onPassword,label={Text("كلمة المرور")},visualTransformation=if(showPassword)VisualTransformation.None else PasswordVisualTransformation(),trailingIcon={IconButton({showPassword=!showPassword}){Icon(if(showPassword)Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,if(showPassword)"إخفاء كلمة المرور"else"إظهار كلمة المرور")}},modifier=Modifier.fillMaxWidth(),singleLine=true,enabled=!busy,keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Password,imeAction=ImeAction.Done),keyboardActions=KeyboardActions(onDone={if(ready)submit()}))
+                if(notice.isNotBlank())ReferenceStatusBanner(notice)
+                if(register)OutlinedTextField(username,onUsername,label={Text("الاسم الظاهر")},modifier=Modifier.fillMaxWidth(),singleLine=true,shape=RoundedCornerShape(RelaxiaLayout.fieldRadius),enabled=!busy,keyboardOptions=KeyboardOptions(imeAction=ImeAction.Next))
+                OutlinedTextField(email,onEmail,label={Text("البريد الإلكتروني")},modifier=Modifier.fillMaxWidth(),singleLine=true,shape=RoundedCornerShape(RelaxiaLayout.fieldRadius),enabled=!busy,keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Email,imeAction=ImeAction.Next))
+                OutlinedTextField(password,onPassword,label={Text("كلمة المرور")},visualTransformation=if(showPassword)VisualTransformation.None else PasswordVisualTransformation(),trailingIcon={IconButton({showPassword=!showPassword}){Icon(if(showPassword)Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,if(showPassword)"إخفاء كلمة المرور"else"إظهار كلمة المرور")}},modifier=Modifier.fillMaxWidth(),singleLine=true,shape=RoundedCornerShape(RelaxiaLayout.fieldRadius),enabled=!busy,keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Password,imeAction=ImeAction.Done),keyboardActions=KeyboardActions(onDone={if(ready)submit()}))
                 if(register){
                     GenderChoice(gender,onGender)
                     Text("8 خانات أو أكثر. يمكنك اختيار اسم المستخدم لاحقًا من ملفك.",style=MaterialTheme.typography.bodyMedium,color=MaterialTheme.colorScheme.onSurfaceVariant)

@@ -1,0 +1,71 @@
+name: Relaxia 11.7.32 native design review tests only
+on:
+  push:
+    branches: [review/relaxia-native-design-1132-20261226]
+  workflow_dispatch:
+permissions:
+  contents: read
+env:
+  LAYALI_API_URL: https://qa.invalid
+jobs:
+  source-review:
+    if: github.ref == 'refs/heads/review/relaxia-native-design-1132-20261226'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          java-version: '21'
+          distribution: temurin
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '9.3.1'
+      - name: Prepare standard Android SDK inputs (no signing credentials)
+        run: |
+          export ANDROID_SDK_ROOT="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+          mkdir -p "$ANDROID_SDK_ROOT/licenses"
+          if [ -x "$ANDROID_SDK_ROOT/cmdline-tools/latest/bin/sdkmanager" ]; then
+            yes | "$ANDROID_SDK_ROOT/cmdline-tools/latest/bin/sdkmanager" --licenses || true
+          fi
+          test -f .env || cp .env.example .env
+          python3 - <<'PY'
+          import json,pathlib,re,textwrap
+          p=pathlib.Path('app/google-services.json')
+          if not p.exists():
+              source=pathlib.Path('.github/workflows/build-apk.yml').read_text()
+              match=re.search(r"cat << 'EOF' > app/google-services\.json\n(.*?)^          EOF$",source,re.M|re.S)
+              assert match,'standard public Android client metadata missing'
+              p.write_text(json.dumps(json.loads(textwrap.dedent(match.group(1)))))
+          PY
+      - name: Compile Android debug Kotlin only
+        run: gradle :app:compileDebugKotlin "-PLAYALI_API_URL=$LAYALI_API_URL" -PRELAXIA_UNSIGNED_BUILD=true -PRELAXIA_NATIVE_LIVE_POC=false --no-daemon --stacktrace
+      - name: Existing 73-test regression and shared design fixture selection
+        run: |
+          gradle :app:testDebugUnitTest \
+            --tests com.example.ui.auth.AdultWelcomeScreenTest \
+            --tests com.example.ui.screens.ReferenceDesignTest \
+            --tests com.example.ui.screens.WithdrawalFormTest \
+            --tests com.example.ui.screens.PlatformPresentationTest \
+            --tests com.example.ui.screens.PrivateCallRecoveryTest \
+            --tests com.example.ui.screens.LiveRoomEndDialogTest \
+            --tests com.example.ui.screens.RoomAudioPickerTest \
+            --tests com.example.ui.screens.ReelProfileNavigationTest \
+            --tests com.example.media.RoomAudioShareTest \
+            --tests com.example.media.RoomAudioShareAndroidIntentTest \
+            --tests com.example.media.RoomAudioSharePromptTest \
+            --tests com.example.ui.screens.NativeStagePrototypeTest \
+            --tests com.example.ui.screens.NativeStagePreviewActivityTest \
+            --tests com.example.data.api.SecureSessionStoreTest \
+            "-PLAYALI_API_URL=$LAYALI_API_URL" -PRELAXIA_UNSIGNED_BUILD=true -PRELAXIA_NATIVE_LIVE_POC=false --no-daemon --stacktrace
+      - name: Upload only synthetic UI previews and test reports (no APK)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: Relaxia-native-design-synthetic-test-previews
+          path: |
+            app/build/reference-previews/*.png
+            app/build/test-results/testDebugUnitTest/*.xml
+          if-no-files-found: ignore
+          retention-days: 7

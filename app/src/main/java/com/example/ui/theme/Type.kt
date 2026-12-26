@@ -45,13 +45,13 @@ val Typography = Typography(
     ),
     titleLarge = TextStyle(
         fontFamily = CleanSansFontFamily,
-        fontWeight = FontWeight.Medium,
-        fontSize = 17.sp,
-        lineHeight = 24.sp
+        fontWeight = FontWeight.SemiBold,
+        fontSize = 19.sp,
+        lineHeight = 27.sp
     ),
     titleMedium = TextStyle(
         fontFamily = CleanSansFontFamily,
-        fontWeight = FontWeight.Medium,
+        fontWeight = FontWeight.SemiBold,
         fontSize = 15.sp,
         lineHeight = 24.sp
     ),
@@ -70,8 +70,8 @@ val Typography = Typography(
     bodyMedium = TextStyle(
         fontFamily = CleanSansFontFamily,
         fontWeight = FontWeight.Normal,
-        fontSize = 13.5.sp,
-        lineHeight = 23.sp
+        fontSize = 14.sp,
+        lineHeight = 21.sp
     ),
     labelLarge = TextStyle(
         fontFamily = CleanSansFontFamily,

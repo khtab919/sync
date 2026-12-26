@@ -33,56 +33,78 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import org.json.JSONObject
+import com.example.ui.theme.RelaxiaLayout
+import androidx.compose.ui.platform.LocalDensity
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 
 internal data class ConversationColors(val background: Color, val incoming: Color, val accent: Color, val soft: Color)
 @Composable
-internal fun conversationColors(): ConversationColors = if (MaterialTheme.colorScheme.background.luminance() < .5f)
-    ConversationColors(Color(0xFF09172D), Color(0xFF1D3050), Color(0xFF96BDF5), Color(0xFF273D5D))
-else ConversationColors(Color(0xFFF3F6FC), Color(0xFFE8EEF5), Color(0xFF1C4D93), Color(0xFFDDE8F8))
+internal fun conversationColors():ConversationColors {
+    val scheme=MaterialTheme.colorScheme
+    return ConversationColors(scheme.background,scheme.surfaceVariant,scheme.primary,scheme.secondaryContainer)
+}
 
 @Composable
-internal fun ChatAvatar(name:String, size:Int, url:String="", online:Boolean=false) {
-    Box(Modifier.size(size.dp)) {
-        Box(Modifier.fillMaxSize().clip(CircleShape).background(conversationColors().soft).border(1.dp,conversationColors().accent.copy(alpha=.35f),CircleShape),contentAlignment=Alignment.Center) {
-            Text(name.trim().take(1),fontSize=(size*.32f).sp,color=MaterialTheme.colorScheme.onSurface)
-            if(url.startsWith("https://"))coil.compose.AsyncImage(url,name,Modifier.fillMaxSize(),contentScale=androidx.compose.ui.layout.ContentScale.Crop)
+internal fun ChatAvatar(name:String,size:Int,url:String="",online:Boolean=false,frame:Int=0){
+    Box(Modifier.size(size.dp)){
+        ReferenceAvatar(name,frame,size,url)
+        if(online)Box(Modifier.align(Alignment.BottomEnd).size((size*.27f).dp)
+            .background(Color(0xFF20B679),CircleShape).border(2.dp,conversationColors().background,CircleShape))
+    }
+}
+
+internal fun compactChatHeader(widthDp:Float,fontScale:Float)=widthDp<390f || fontScale>=1.3f
+
+@Composable
+private fun ChatPeerLabel(name:String,handle:String,verified:Boolean,online:Boolean,presenceKnown:Boolean,modifier:Modifier=Modifier){
+    Column(modifier,verticalArrangement=Arrangement.spacedBy(2.dp)){
+        Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(5.dp)){
+            Text(name,color=MaterialTheme.colorScheme.onSurface,style=MaterialTheme.typography.titleMedium,
+                fontWeight=FontWeight.SemiBold,maxLines=1,overflow=androidx.compose.ui.text.style.TextOverflow.Ellipsis,modifier=Modifier.weight(1f,fill=false))
+            if(verified)Icon(Icons.Rounded.Verified,"حساب معتمد",Modifier.size(16.dp),tint=MaterialTheme.colorScheme.primary)
         }
-        if(online) Box(
-            Modifier.align(Alignment.BottomEnd).size((size*.27f).dp)
-                .background(Color(0xFF20B679),CircleShape).border(2.dp,conversationColors().background,CircleShape)
-        )
+        Text(buildString{
+            if(handle.isNotBlank()&&handle!=name)append("@").append(handle)
+            if(presenceKnown){if(isNotEmpty())append(" · ");append(if(online)"متصل الآن"else"غير متصل")}
+            if(isEmpty())append("محادثة خاصة")
+        },color=MaterialTheme.colorScheme.onSurfaceVariant,style=MaterialTheme.typography.bodySmall,maxLines=1,
+            overflow=androidx.compose.ui.text.style.TextOverflow.Ellipsis)
     }
 }
 
 @Composable
-internal fun ChatHeader(name: String, back: () -> Unit, call: () -> Unit, buy: () -> Unit, enabled: Boolean, handle: String = "", avatar: String = "", video: () -> Unit = call, verified: Boolean = false, priceCoins: Long = 0, online: Boolean = false, presenceKnown: Boolean = false, block: () -> Unit = {}) {
-    val colors = conversationColors()
-    Column(Modifier.background(colors.background).statusBarsPadding()) {
-        Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 5.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            ChatAvatar(name, 42, avatar, online=presenceKnown && online)
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                    Text(name, color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Bold, fontSize = 18.sp, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
-                    if (verified) Icon(Icons.Rounded.Verified, "حساب معتمد", Modifier.size(18.dp), tint = colors.accent)
-                }
-                Text(buildString {
-                    if(handle.isNotBlank() && handle != name) append("@").append(handle)
-                    if(presenceKnown) {
-                        if(isNotEmpty()) append(" · ")
-                        append(if(online) "متصل الآن" else "غير متصل")
+internal fun ChatHeader(name:String,back:()->Unit,call:()->Unit,buy:()->Unit,enabled:Boolean,handle:String="",avatar:String="",
+    video:()->Unit=call,verified:Boolean=false,priceCoins:Long=0,online:Boolean=false,presenceKnown:Boolean=false,block:()->Unit={},frame:Int=0){
+    val colors=conversationColors()
+    Column(Modifier.background(MaterialTheme.colorScheme.surface).statusBarsPadding()){
+        BoxWithConstraints(Modifier.fillMaxWidth()){
+            val compact=compactChatHeader(maxWidth.value,LocalDensity.current.fontScale)
+            Column{
+                Row(Modifier.fillMaxWidth().padding(horizontal=8.dp,vertical=4.dp),verticalAlignment=Alignment.CenterVertically,
+                    horizontalArrangement=Arrangement.spacedBy(RelaxiaLayout.tightGap)){
+                    IconButton(back,modifier=Modifier.size(RelaxiaLayout.controlMin)){Icon(Icons.Rounded.ArrowForward,"رجوع")}
+                    ChatAvatar(name,42,avatar,online=presenceKnown&&online,frame=frame)
+                    ChatPeerLabel(name,handle,verified,online,presenceKnown,Modifier.weight(1f))
+                    if(!compact){
+                        FilledTonalIconButton(video,enabled=enabled,modifier=Modifier.size(RelaxiaLayout.controlMin)){Icon(Icons.Rounded.Videocam,"اتصال فيديو")}
+                        FilledTonalIconButton(call,enabled=enabled,modifier=Modifier.size(RelaxiaLayout.controlMin)){Icon(Icons.Rounded.Call,"بدء اتصال")}
                     }
-                    if(isEmpty()) append("محادثة خاصة")
-                }, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp,
-                    maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                    IconButton(block,modifier=Modifier.size(RelaxiaLayout.controlMin)){Icon(Icons.Rounded.MoreVert,"خيارات الخصوصية")}
+                }
+                if(compact)Row(Modifier.fillMaxWidth().padding(horizontal=RelaxiaLayout.pageInset,vertical=4.dp),
+                    horizontalArrangement=Arrangement.spacedBy(RelaxiaLayout.gap)){
+                    OutlinedButton(video,enabled=enabled,modifier=Modifier.weight(1f).heightIn(min=RelaxiaLayout.controlMin),shape=MaterialTheme.shapes.small){
+                        Icon(Icons.Rounded.Videocam,"اتصال فيديو",Modifier.size(20.dp));Spacer(Modifier.width(6.dp));Text("فيديو",maxLines=1)
+                    }
+                    OutlinedButton(call,enabled=enabled,modifier=Modifier.weight(1f).heightIn(min=RelaxiaLayout.controlMin),shape=MaterialTheme.shapes.small){
+                        Icon(Icons.Rounded.Call,"بدء اتصال",Modifier.size(20.dp));Spacer(Modifier.width(6.dp));Text("صوت",maxLines=1)
+                    }
+                }
             }
-            FilledIconButton(video, enabled = enabled, modifier = Modifier.size(44.dp), shape = RoundedCornerShape(16.dp), colors = IconButtonDefaults.filledIconButtonColors(containerColor = colors.soft, contentColor = MaterialTheme.colorScheme.onSurface)) { Icon(Icons.Rounded.Videocam, "اتصال فيديو") }
-            FilledIconButton(call, enabled = enabled, modifier = Modifier.size(44.dp), shape = RoundedCornerShape(16.dp), colors = IconButtonDefaults.filledIconButtonColors(containerColor = colors.soft, contentColor = MaterialTheme.colorScheme.onSurface)) { Icon(Icons.Rounded.Call, "بدء اتصال") }
-            IconButton(block, modifier = Modifier.size(44.dp)) { Icon(Icons.Rounded.MoreVert, "خيارات الخصوصية", tint = MaterialTheme.colorScheme.onSurfaceVariant) }
-            IconButton(back, modifier = Modifier.size(44.dp)) { Icon(Icons.Rounded.ArrowForward, "رجوع", tint = MaterialTheme.colorScheme.onSurface) }
         }
+        HorizontalDivider(color=MaterialTheme.colorScheme.outlineVariant)
         if(priceCoins > 0) Surface(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp), shape = RoundedCornerShape(25.dp), color = colors.soft) {
             Row(Modifier.padding(horizontal = 14.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 Icon(if(priceCoins > 0) Icons.Rounded.Lock else Icons.Rounded.ChatBubbleOutline, null, Modifier.size(24.dp), tint = colors.accent)
@@ -90,7 +112,7 @@ internal fun ChatHeader(name: String, back: () -> Unit, call: () -> Unit, buy: (
                     Text(if(priceCoins > 0) "مساحتكما الخاصة · رسائل مدفوعة" else "مساحتكما الخاصة", color = MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                     Text(if(priceCoins > 0) "$priceCoins رصيد لكل رسالة · بتأكيدك قبل الإرسال" else "رسائل وصور وتسجيلات صوتية", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
-                Button(buy, enabled = enabled, contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp), colors = ButtonDefaults.buttonColors(containerColor = colors.accent, contentColor = Color.White), shape = RoundedCornerShape(20.dp)) { Text("شراء رصيد", fontSize = 12.sp) }
+                Button(buy, enabled = enabled, contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp), colors = ButtonDefaults.buttonColors(containerColor = colors.accent, contentColor = MaterialTheme.colorScheme.onPrimary), shape = RoundedCornerShape(20.dp)) { Text("شراء رصيد", fontSize = 12.sp) }
             }
         }
 
@@ -134,9 +156,10 @@ internal fun ChatDayLabel(label: String) {
 
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
-internal fun ChatBubble(message: JSONObject, mine: Boolean, play: (String) -> Unit, join: (String) -> Unit, retry: (String) -> Unit = {}, remove: (String) -> Unit = {}, peerName: String = "", peerAvatar: String = "", unlock: () -> Unit = {}, reply: () -> Unit = {}, delete: () -> Unit = {}) {
+internal fun ChatBubble(message: JSONObject, mine: Boolean, play: (String) -> Unit, join: (String) -> Unit, retry: (String) -> Unit = {}, remove: (String) -> Unit = {}, peerName: String = "", peerAvatar: String = "", unlock: () -> Unit = {}, reply: () -> Unit = {}, delete: () -> Unit = {}, peerFrame:Int=0) {
     val colors = conversationColors()
-    val outgoing = Color(0xFF163E74)
+    val outgoing = MaterialTheme.colorScheme.primary
+    val outgoingInk=MaterialTheme.colorScheme.onPrimary
     val bubbleColor by animateColorAsState(if(mine)outgoing else colors.incoming,animationSpec=androidx.compose.animation.core.tween(150),label="messageColor")
     val clipboard=LocalClipboardManager.current
     var showActions by remember{mutableStateOf(false)}
@@ -146,12 +169,12 @@ internal fun ChatBubble(message: JSONObject, mine: Boolean, play: (String) -> Un
     val time = runCatching { Instant.parse(message.optString("created_at")).atZone(ZoneId.systemDefault()).format(DateTimeFormatter.ofPattern("HH:mm")) }.getOrDefault("")
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = if(mine) Arrangement.End else Arrangement.Start, verticalAlignment = Alignment.Bottom) {
-            if(!mine && peerName.isNotBlank()) { ChatAvatar(peerName, 28, peerAvatar); Spacer(Modifier.width(6.dp)) }
+            if(!mine && peerName.isNotBlank()) { ChatAvatar(peerName, 34, peerAvatar,frame=peerFrame); Spacer(Modifier.width(6.dp)) }
             CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
-                Surface(Modifier.widthIn(max = 300.dp).weight(1f, fill = false).combinedClickable(onClick={showActions=true},onLongClick={showActions=true}), shape = RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp, bottomStart = if(mine) 22.dp else 5.dp, bottomEnd = if(mine) 5.dp else 22.dp), shadowElevation = 0.dp, color = bubbleColor, contentColor = if(mine) Color.White else MaterialTheme.colorScheme.onSurface) {
+                Surface(Modifier.widthIn(max = 300.dp).weight(1f, fill = false).combinedClickable(onClick={showActions=true},onLongClick={showActions=true}), shape = RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp, bottomStart = if(mine) 22.dp else 5.dp, bottomEnd = if(mine) 5.dp else 22.dp), shadowElevation = 0.dp, color = bubbleColor, contentColor = if(mine) outgoingInk else MaterialTheme.colorScheme.onSurface) {
                     Column(Modifier.padding(horizontal = 14.dp, vertical = 7.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         if(message.has("reply_to")&&!message.isNull("reply_to"))Text("رد: "+message.optString("reply_preview").ifBlank{"مرفق"},fontSize=12.sp,color=LocalContentColor.current.copy(alpha=.65f),maxLines=2)
-                        if(message.optString("body").isNotBlank() && message.optString("call_id").isBlank()) Text(message.optString("body"), fontSize = 16.sp, lineHeight = 23.sp)
+                        if(message.optString("body").isNotBlank() && message.optString("call_id").isBlank()) Text(message.optString("body"), style=MaterialTheme.typography.bodyLarge)
                         if(message.optBoolean("media_locked")) Surface(onClick=unlock,shape=RoundedCornerShape(16.dp),color=colors.soft) {
                             Column(Modifier.widthIn(min=180.dp).padding(20.dp),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(8.dp)) {
                                 Icon(Icons.Rounded.Lock,"مرفق مدفوع",tint=MaterialTheme.colorScheme.onSurface)
@@ -166,7 +189,7 @@ internal fun ChatBubble(message: JSONObject, mine: Boolean, play: (String) -> Un
                         }
                         if(media.isNotBlank() && message.optString("attachment_mime").startsWith("audio/")) VoiceMessage(media,message.optString("client_key").ifBlank{"message-${message.optInt("id")}"})
                         if(message.optBoolean("failed")&&message.optString("failure_reason").isNotBlank())Text(message.optString("failure_reason"),fontSize=12.sp)
-                        if(message.optBoolean("failed")) Row { TextButton({retry(message.optString("client_key"))},colors=ButtonDefaults.textButtonColors(contentColor=if(mine)Color.White else MaterialTheme.colorScheme.primary)){Text("إعادة المحاولة")};TextButton({remove(message.optString("client_key"))},colors=ButtonDefaults.textButtonColors(contentColor=if(mine)Color.White else MaterialTheme.colorScheme.primary)){Text("حذف")}}
+                        if(message.optBoolean("failed")) Row { TextButton({retry(message.optString("client_key"))},colors=ButtonDefaults.textButtonColors(contentColor=if(mine)outgoingInk else MaterialTheme.colorScheme.primary)){Text("إعادة المحاولة")};TextButton({remove(message.optString("client_key"))},colors=ButtonDefaults.textButtonColors(contentColor=if(mine)outgoingInk else MaterialTheme.colorScheme.primary)){Text("حذف")}}
                         if(message.optString("call_id").isNotBlank()) {
                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                                 Icon(if(message.optString("call_mode") == "video") Icons.Rounded.Videocam else Icons.Rounded.Call, null, Modifier.size(22.dp))
@@ -178,8 +201,8 @@ internal fun ChatBubble(message: JSONObject, mine: Boolean, play: (String) -> Un
                             if(message.optString("call_status") in listOf("ringing", "accepted")) TextButton(onClick = { join(message.optString("call_id")) }, colors = ButtonDefaults.textButtonColors(contentColor = if(mine) Color.White else colors.accent)) { Text("فتح المكالمة") }
                         }
                         Row(Modifier.align(Alignment.End), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Text(time, fontSize = 11.sp, color = if(mine) Color.White.copy(alpha=.65f) else MaterialTheme.colorScheme.onSurfaceVariant)
-                            if(mine) Icon(when {message.optBoolean("failed")->Icons.Rounded.ErrorOutline;message.optBoolean("pending")->Icons.Rounded.Schedule;!message.isNull("read_at")->Icons.Rounded.DoneAll;!message.isNull("delivered_at")->Icons.Rounded.DoneAll;else->Icons.Rounded.Check},when{message.optBoolean("failed")->"تعذّر الإرسال";message.optBoolean("pending")->"بانتظار الإرسال";!message.isNull("read_at")->"قرأها المستلم";!message.isNull("delivered_at")->"وصلت إلى جهاز المستلم";else->"تم إرسال الرسالة"},Modifier.size(14.dp),tint=if(!message.isNull("read_at"))Color(0xFFD7AD72)else Color.White.copy(alpha=.7f))
+                            Text(time, fontSize = 11.sp, color = if(mine) outgoingInk.copy(alpha=.8f) else MaterialTheme.colorScheme.onSurfaceVariant)
+                            if(mine) Icon(when {message.optBoolean("failed")->Icons.Rounded.ErrorOutline;message.optBoolean("pending")->Icons.Rounded.Schedule;!message.isNull("read_at")->Icons.Rounded.DoneAll;!message.isNull("delivered_at")->Icons.Rounded.DoneAll;else->Icons.Rounded.Check},when{message.optBoolean("failed")->"تعذّر الإرسال";message.optBoolean("pending")->"بانتظار الإرسال";!message.isNull("read_at")->"قرأها المستلم";!message.isNull("delivered_at")->"وصلت إلى جهاز المستلم";else->"تم إرسال الرسالة"},Modifier.size(14.dp),tint=if(!message.isNull("read_at"))outgoingInk else outgoingInk.copy(alpha=.7f))
                         }
                     }
                 }
@@ -195,9 +218,9 @@ internal fun ConversationTile(person: JSONObject, open: () -> Unit) {
     val isMine = person.optBoolean("is_mine")
     val delivered = person.optString("delivered_at").isNotBlank() && !person.isNull("delivered_at")
     val read = person.optString("read_at").isNotBlank() && !person.isNull("read_at")
-    Surface(onClick = open, modifier = Modifier.fillMaxWidth(), color = MaterialTheme.colorScheme.surface, shape = RoundedCornerShape(23.dp), shadowElevation = 1.dp) {
-        Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(13.dp)) {
-            RelaxiaAvatar(person.optString("display_name"), person.optInt("selected_frame"), 54, person.optString("avatar_url"))
+    Surface(onClick = open, modifier = Modifier.fillMaxWidth(), color = MaterialTheme.colorScheme.surface, shape = MaterialTheme.shapes.medium, shadowElevation = RelaxiaLayout.cardElevation) {
+        Row(Modifier.padding(horizontal=RelaxiaLayout.rowInset,vertical=10.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(RelaxiaLayout.gap)) {
+            RelaxiaAvatar(person.optString("display_name"), person.optInt("selected_frame"), 48, person.optString("avatar_url"))
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text(person.optString("display_name"), fontSize = 17.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
                 Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(5.dp)){
