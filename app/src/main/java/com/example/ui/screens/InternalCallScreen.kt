@@ -11,6 +11,19 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Call
+import androidx.compose.material.icons.rounded.CallEnd
+import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.Videocam
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -218,10 +231,11 @@ internal fun InternalCallScreen(api: LayaliApi, baseUrl: String, callId: String,
         } else {
             val caller=if(call.has("own_caller"))call.optBoolean("own_caller")else call.optInt("caller_id")==myId
             val peer=if(caller)"callee" else "caller"
-            CallWaitingCard(call.optString(peer+"_name"),call.optString(peer+"_avatar"),call.optInt(peer+"_frame"),
+            CallWaitingCard(if(call.has(peer+"_id"))call.publicAccountName(peer+"_name") else "",call.optString(peer+"_avatar"),call.optInt(peer+"_frame"),
                 call.optString("mode")=="video",status,!call.isNull("ringing_at"),error,
                 error.isNotBlank()&&!terminal&&bootstrap==null&&api.token!=null,
-                {error="";permissionRequested=false;attempt++},finish)
+                {error="";permissionRequested=false;attempt++},finish,
+                publicId=publicAccountId(call.optString(peer+"_public_id")))
         }
     } }
 }
@@ -249,29 +263,133 @@ private fun changeCallSpeaker(audio:AudioManager,enabled:Boolean):Boolean=runCat
     }else{audio.isSpeakerphoneOn=enabled;audio.isSpeakerphoneOn==enabled}
 }.getOrDefault(false)
 
+/** Presentation-only: native waiting states must never announce a connected
+ * media session. The existing authorized WebView owns actual in-call mute,
+ * camera, speaker, reconnection, and media state after bootstrap. */
 @Composable
-internal fun CallWaitingCard(name:String,avatar:String,frame:Int,video:Boolean,status:String,ringing:Boolean,error:String,canRetry:Boolean,onRetry:()->Unit,onEnd:()->Unit){
+internal fun CallWaitingCard(name:String,avatar:String,frame:Int,video:Boolean,status:String,ringing:Boolean,error:String,canRetry:Boolean,onRetry:()->Unit,onEnd:()->Unit,publicId:String=""){
     val colors=MaterialTheme.colorScheme
     val terminal=status in setOf("rejected","missed","ended")
     Box(Modifier.fillMaxSize().safeDrawingPadding(),contentAlignment=Alignment.Center){
-        Column(Modifier.widthIn(max=440.dp).fillMaxWidth().verticalScroll(rememberScrollState()).padding(24.dp),
-            horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(18.dp)){
-            Text(if(video)"مكالمة فيديو خاصة" else "مكالمة صوتية خاصة",style=MaterialTheme.typography.labelLarge)
-            Surface(Modifier.fillMaxWidth(),shape=MaterialTheme.shapes.large,color=colors.surface,shadowElevation=com.example.ui.theme.RelaxiaLayout.cardElevation){
-                Column(Modifier.padding(24.dp),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(14.dp)){
-                    if(name.isNotBlank()){
-                        ReferenceAvatar(name,frame,104,avatar)
-                        Text(name,style=MaterialTheme.typography.headlineSmall,fontWeight=FontWeight.Bold,textAlign=TextAlign.Center)
+        Column(Modifier.widthIn(max=440.dp).fillMaxWidth().verticalScroll(rememberScrollState()).padding(18.dp),
+            horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(14.dp)){
+            CallTypeBadge(video,false)
+            Surface(Modifier.fillMaxWidth(),shape=MaterialTheme.shapes.extraLarge,color=colors.surface,
+                shadowElevation=com.example.ui.theme.RelaxiaLayout.cardElevation){
+                Column(Modifier.padding(20.dp),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(12.dp)){
+                    CallPeerIdentity(name,avatar,frame,publicId)
+                    CallStateBadge(if(error.isNotBlank()&&!terminal)"تعذّر الاتصال"else callStateLabel(status,ringing),terminal,error.isNotBlank())
+                    if(!terminal&&error.isBlank()) {
+                        LinearProgressIndicator(Modifier.fillMaxWidth(.38f).height(3.dp),color=colors.primary,trackColor=colors.surfaceVariant)
                     }
-                    Text(callStateLabel(status,ringing),style=MaterialTheme.typography.titleLarge,fontWeight=FontWeight.SemiBold,textAlign=TextAlign.Center)
-                    Text(error.ifBlank{if(status=="ringing")"لا يُشغّل الميكروفون أو الكاميرا حتى قبول المكالمة." else if(terminal)"يمكنك العودة إلى المحادثة." else "ننتظر التحقق من الوسائط."},
-                        color=if(error.isNotBlank())colors.error else colors.onSurfaceVariant,textAlign=TextAlign.Center)
-                    if(canRetry)Button(onRetry,Modifier.fillMaxWidth().heightIn(min=52.dp)){Text("إعادة المحاولة")}
-                    Button(onEnd,Modifier.fillMaxWidth().heightIn(min=52.dp),colors=ButtonDefaults.buttonColors(containerColor=if(terminal)colors.primary else colors.error,contentColor=if(terminal)colors.onPrimary else colors.onError)){
-                        Text(if(terminal)"العودة إلى المحادثة" else "إنهاء المكالمة")
-                    }
+                    if(error.isNotBlank()) ReferenceStatusBanner(error,true)
+                    else Text(when{
+                        status=="ringing"->"لا يُشغّل الميكروفون أو الكاميرا حتى قبول المكالمة."
+                        terminal->"يمكنك العودة إلى المحادثة."
+                        status=="accepted"->"تم قبول الطلب. جارٍ تجهيز الوسائط؛ الاتصال لم يتأكد بعد."
+                        else->"ننتظر التحقق من حالة المكالمة."
+                    },color=colors.onSurfaceVariant,textAlign=TextAlign.Center,style=MaterialTheme.typography.bodyMedium)
+                }
+            }
+            if(canRetry)OutlinedButton(onRetry,Modifier.fillMaxWidth().heightIn(min=52.dp),shape=MaterialTheme.shapes.medium){Text("إعادة المحاولة")}
+            Button(onEnd,Modifier.fillMaxWidth().heightIn(min=54.dp),shape=MaterialTheme.shapes.medium,
+                colors=ButtonDefaults.buttonColors(containerColor=if(terminal)colors.primary else colors.error,contentColor=if(terminal)colors.onPrimary else colors.onError)){
+                if(!terminal){Icon(Icons.Rounded.CallEnd,null,Modifier.size(22.dp));Spacer(Modifier.width(10.dp))}
+                Text(if(terminal)"العودة إلى المحادثة" else "إنهاء المكالمة",textAlign=TextAlign.Center)
+            }
+        }
+    }
+}
+
+@Composable
+private fun CallTypeBadge(video:Boolean,incoming:Boolean){
+    val colors=MaterialTheme.colorScheme
+    Surface(shape=CircleShape,color=colors.primaryContainer,contentColor=colors.onPrimaryContainer){
+        Row(Modifier.padding(horizontal=14.dp,vertical=9.dp),horizontalArrangement=Arrangement.spacedBy(8.dp),verticalAlignment=Alignment.CenterVertically){
+            Icon(if(video)Icons.Rounded.Videocam else Icons.Rounded.Call,null,Modifier.size(18.dp))
+            Text(if(video)(if(incoming)"مكالمة فيديو واردة"else"مكالمة فيديو خاصة")else(if(incoming)"مكالمة صوتية واردة"else"مكالمة صوتية خاصة"),style=MaterialTheme.typography.labelLarge)
+        }
+    }
+}
+
+@Composable
+private fun CallPeerIdentity(name:String,avatar:String,frame:Int,publicId:String){
+    val colors=MaterialTheme.colorScheme
+    if(name.isNotBlank()){
+        val genuineId=publicAccountId(publicId)
+        val displayName=publicAccountName(name,genuineId)
+        ReferenceAvatar(displayName,frame,92,avatar)
+        Text(displayName,style=MaterialTheme.typography.headlineSmall,fontWeight=FontWeight.Bold,textAlign=TextAlign.Center)
+        if(genuineId.isNotBlank()&&displayName!="ID: $genuineId")Text("ID: $genuineId",style=MaterialTheme.typography.labelMedium,color=colors.onSurfaceVariant)
+    } else Surface(Modifier.size(88.dp),shape=CircleShape,color=colors.surfaceVariant,contentColor=colors.onSurfaceVariant){
+        Box(contentAlignment=Alignment.Center){Icon(Icons.Rounded.Call,null,Modifier.size(38.dp))}
+    }
+}
+
+@Composable
+private fun CallStateBadge(label:String,terminal:Boolean,error:Boolean){
+    val colors=MaterialTheme.colorScheme
+    val background=if(error)colors.errorContainer else if(terminal)colors.surfaceVariant else colors.primaryContainer
+    val foreground=if(error)colors.onErrorContainer else if(terminal)colors.onSurfaceVariant else colors.onPrimaryContainer
+    Surface(color=background,contentColor=foreground,shape=MaterialTheme.shapes.medium){
+        Text(label,Modifier.padding(horizontal=14.dp,vertical=9.dp).semantics{liveRegion=LiveRegionMode.Polite},
+            style=MaterialTheme.typography.titleMedium,fontWeight=FontWeight.SemiBold,textAlign=TextAlign.Center)
+    }
+}
+
+/** Confirm the same real account/call/action; never optimistically open a media session. */
+internal fun incomingCallAcknowledged(result:JSONObject,id:String,account:Int,action:String):Boolean =
+    account>0 && id.isNotBlank() && result.optString("id")==id && result.optInt("callee_id")==account &&
+        action in setOf("accept","reject") && result.optString("status")== (if(action=="accept")"accepted"else"rejected")
+
+/** No camera preview, media controls or optimistic accept on an unanswered call. */
+@Composable
+internal fun IncomingCallPresentation(incoming:JSONObject,busy:Boolean,onAccept:()->Unit,onReject:()->Unit,error:String=""){
+    Dialog(onDismissRequest={},properties=DialogProperties(dismissOnBackPress=false,dismissOnClickOutside=false,usePlatformDefaultWidth=false)){
+        IncomingCallPanel(incoming,busy,onAccept,onReject,error)
+    }
+}
+
+@Composable
+internal fun IncomingCallPanel(incoming:JSONObject,busy:Boolean,onAccept:()->Unit,onReject:()->Unit,error:String=""){
+    val colors=MaterialTheme.colorScheme
+    Surface(Modifier.widthIn(max=440.dp).fillMaxWidth().padding(horizontal=16.dp,vertical=12.dp).testTag("incoming-call-panel"),
+        shape=MaterialTheme.shapes.extraLarge,color=colors.surface,contentColor=colors.onSurface,shadowElevation=6.dp){
+        Column(Modifier.verticalScroll(rememberScrollState()).padding(20.dp),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(12.dp)){
+            CallTypeBadge(incoming.optString("mode")=="video",true)
+            CallPeerIdentity(incoming.publicAccountName("caller_name"),incoming.optString("caller_avatar"),
+                incoming.optInt("caller_frame"),incoming.optString("caller_public_id"))
+            CallStateBadge(if(busy)"جارٍ التحقق من الطلب"else"ينتظر ردّك",false,false)
+            if(error.isNotBlank())ReferenceStatusBanner(error,true)
+            Row(horizontalArrangement=Arrangement.spacedBy(8.dp),verticalAlignment=Alignment.CenterVertically){
+                Icon(Icons.Rounded.Lock,null,Modifier.size(18.dp),tint=colors.onSurfaceVariant)
+                Text("لن تعمل الوسائط قبل قبولك ومنح الإذن.",style=MaterialTheme.typography.bodySmall,color=colors.onSurfaceVariant,textAlign=TextAlign.Center)
+            }
+            BoxWithConstraints(Modifier.fillMaxWidth()){
+                val stacked=maxWidth<250.dp||LocalDensity.current.fontScale>=1.4f
+                if(stacked)Column(verticalArrangement=Arrangement.spacedBy(8.dp)){
+                    IncomingAcceptButton(busy,Modifier.fillMaxWidth(),onAccept)
+                    IncomingRejectButton(busy,Modifier.fillMaxWidth(),onReject)
+                }else Row(horizontalArrangement=Arrangement.spacedBy(10.dp)){
+                    IncomingAcceptButton(busy,Modifier.weight(1f),onAccept)
+                    IncomingRejectButton(busy,Modifier.weight(1f),onReject)
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun IncomingAcceptButton(busy:Boolean,modifier:Modifier,onAccept:()->Unit){
+    Button(onAccept,modifier.heightIn(min=54.dp),enabled=!busy,shape=MaterialTheme.shapes.medium,
+        contentPadding=PaddingValues(horizontal=10.dp,vertical=8.dp)){
+        Icon(Icons.Rounded.Call,null,Modifier.size(20.dp)); Spacer(Modifier.width(7.dp)); Text("قبول",textAlign=TextAlign.Center)
+    }
+}
+@Composable
+private fun IncomingRejectButton(busy:Boolean,modifier:Modifier,onReject:()->Unit){
+    OutlinedButton(onReject,modifier.heightIn(min=54.dp),enabled=!busy,shape=MaterialTheme.shapes.medium,
+        colors=ButtonDefaults.outlinedButtonColors(contentColor=MaterialTheme.colorScheme.error),contentPadding=PaddingValues(horizontal=10.dp,vertical=8.dp)){
+        Icon(Icons.Rounded.CallEnd,null,Modifier.size(20.dp)); Spacer(Modifier.width(7.dp)); Text("رفض",textAlign=TextAlign.Center)
     }
 }

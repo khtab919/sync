@@ -102,6 +102,7 @@ internal fun ServerAppScreenContent(baseUrl: String, testApi: LayaliApi? = null)
     var foreground by remember { mutableStateOf(lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) }
     var activeCall by rememberSaveable { mutableStateOf("") }
     var incomingCall by remember { mutableStateOf<JSONObject?>(null) }
+    var incomingActionError by remember { mutableStateOf<Pair<String,String>?>(null) }
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, _ -> foreground = lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) }
         lifecycleOwner.lifecycle.addObserver(observer)
@@ -297,6 +298,31 @@ internal fun ServerAppScreenContent(baseUrl: String, testApi: LayaliApi? = null)
         if (row.optString("status") in listOf("ringing", "accepted")) { incomingCall = null; activeCall = id }
         else notice = "هذه المكالمة انتهت بالفعل. يمكنك بدء مكالمة جديدة."
     } }
+    // The visible popup may outlive another device accepting or ending the call.
+    // Use the same expected-status contract as the system CallStyle action.
+    fun respondIncomingCall(row:JSONObject,action:String) {
+        val target=row.optString("id")
+        val account=profile.optInt("id")
+        val session=api.token
+        if(target.isBlank()||account<=0||session==null||submitting||row.optInt("callee_id")!=account||
+            row.optString("status")!="ringing"||action !in setOf("accept","reject"))return
+        incomingActionError=null
+        perform {
+            try {
+                val result=api.request("/api/calls/$target","POST",JSONObject().put("action",action).put("expected_status","ringing"))
+                if(api.token!=session||!signedIn||profile.optInt("id")!=account)return@perform
+                if(incomingCallAcknowledged(result,target,account,action)){
+                    if(incomingCall?.optString("id")==target)incomingCall=null
+                    if(action=="accept")activeCall=target
+                }else incomingActionError=target to "لم يتم تأكيد الإجراء. تحقق من حالة المكالمة."
+            }catch(e:CancellationException){throw e}
+            catch(e:Exception){
+                if(api.token==session&&signedIn&&profile.optInt("id")==account){
+                    incomingActionError=target to if(e.message=="call_finished")"تغيّرت حالة المكالمة. جارٍ تحديثها." else "تعذّر تنفيذ الإجراء. تحقق من الاتصال."
+                }
+            }
+        }
+    }
     fun startChat(id: Int, name: String) {
         if(id<=0 || id==profile.optInt("id"))return
         if(page=="صفحة المذيعة" && routeHistory.lastOrNull()=="محادثة" && peerId.toIntOrNull()==id){
@@ -1125,17 +1151,12 @@ internal fun ServerAppScreenContent(baseUrl: String, testApi: LayaliApi? = null)
             InternalCallScreen(api, baseUrl, activeCall, profile.optInt("id")) { finishInternalCall() }
             return@MyApplicationTheme
         }
-        incomingCall?.let { incoming -> AlertDialog(onDismissRequest = {}, title = { Text(if(incoming.optString("mode") == "video") "مكالمة فيديو واردة" else "مكالمة صوتية واردة") }, text = {
-            Column(Modifier.fillMaxWidth(),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(12.dp)){
-                ReferenceAvatar(incoming.publicAccountName("caller_name"),incoming.optInt("caller_frame"),88,incoming.optString("caller_avatar"))
-                Text(incoming.publicAccountName("caller_name"),style=MaterialTheme.typography.titleLarge,fontWeight=FontWeight.Bold)
-                Text("لن تعمل الوسائط قبل قبولك ومنح الإذن.",style=MaterialTheme.typography.bodyMedium)
-            }
-        }, confirmButton = {
-            TextButton(onClick = { openInternalCall(incoming.getString("id")) }, enabled = !submitting) { Text("قبول") }
-        }, dismissButton = {
-            TextButton(onClick = { perform { api.request("/api/calls/${incoming.getString("id")}", "POST", JSONObject().put("action", "reject")); incomingCall = null } }, enabled = !submitting) { Text("رفض") }
-        }) }
+        incomingCall?.let { incoming ->
+            IncomingCallPresentation(incoming,submitting,
+                onAccept={respondIncomingCall(incoming,"accept")},
+                onReject={respondIncomingCall(incoming,"reject")},
+                error=incomingActionError?.takeIf{it.first==incoming.optString("id")}?.second.orEmpty())
+        }
         if (screen=="لوحة الإدارة" && profile.optBoolean("is_admin")) {
             AdminCentre(api,profile.publicAccountName(),profile.optInt("id"),dark=dark,onThemeChange={ selected -> dark=selected; prefs.edit().putBoolean("dark",selected).apply() }){back()}
             return@MyApplicationTheme
