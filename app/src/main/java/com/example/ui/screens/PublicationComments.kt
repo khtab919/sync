@@ -60,7 +60,7 @@ internal fun PublicationComments(
                 response.optLong("comment_count",-1).takeIf{it>=0}?.let{total=it;onCount(it)}
                 rows=(0 until list.length()).map{list.getJSONObject(it)}.distinctBy{it.optInt("id")}
                 loaded=true
-                if(send){if(text.trim()==draft)text="";if(rows.isNotEmpty())listState.scrollToItem(0)}
+                if(send){if(text.trim()==draft)text="";if(rows.isNotEmpty())listState.requestScrollToItem(0)}
             }catch(e:CancellationException){throw e}catch(e:Exception){error=if(e.message=="comments_closed")"التعليقات مغلقة" else "تعذّر تحديث التعليقات. لم يُمسح نصك."}
             finally{busy=false;sending=false}
         }
