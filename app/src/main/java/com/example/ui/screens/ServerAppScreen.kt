@@ -1240,6 +1240,14 @@ internal fun ServerAppScreenContent(baseUrl: String, testApi: LayaliApi? = null)
             floatingActionButtonPosition = FabPosition.Start,
             floatingActionButton = {
                 when {
+                    page.isBlank() && screen == "تصفح" && !fullScreenReels -> {
+                        // Both launchers remain above the bottom navigation on the
+                        // main feed; never start a room/capture or publish on tap.
+                        Row(horizontalArrangement=Arrangement.spacedBy(8.dp),verticalAlignment=Alignment.CenterVertically){
+                            HomeStartBroadcastButton{selectedHomeRoomId="";open(HomeBroadcastSetupRoute)}
+                            HomePublishingPencil{showCreationSheet=true}
+                        }
+                    }
                     page.isBlank() && screen == "العرض" -> {
                         SmallFloatingActionButton(
                             onClick = { showCreationSheet = true },
@@ -1460,7 +1468,7 @@ internal fun ServerAppScreenContent(baseUrl: String, testApi: LayaliApi? = null)
                         ) { Icon(Icons.Rounded.ArrowForward, "رجوع", tint=Color.White) }
                     }
                 } else PullToRefreshBox(isRefreshing = loading || (screen=="تصفح" && homePhotosLoading), onRefresh = { if (!loading && (screen!="تصفح" || !homePhotosLoading)) revision++ }, modifier = Modifier.weight(1f)) {
-                LazyColumn(Modifier.fillMaxSize().then(if (screen == "المحفظة") Modifier.imePadding() else Modifier), state=mainListState, contentPadding = PaddingValues(top = if(screen=="تصفح") 2.dp else 6.dp, bottom = when(screen) {"العرض"->68.dp;"تصفح"->12.dp;else->24.dp}), verticalArrangement = Arrangement.spacedBy(if (screen == "تصفح") 4.dp else 12.dp)) {
+                LazyColumn(Modifier.fillMaxSize().then(if (screen == "المحفظة") Modifier.imePadding() else Modifier), state=mainListState, contentPadding = PaddingValues(top = if(screen=="تصفح") 2.dp else 6.dp, bottom = when(screen) {"العرض"->68.dp;"تصفح"->84.dp;else->24.dp}), verticalArrangement = Arrangement.spacedBy(if (screen == "تصفح") 4.dp else 12.dp)) {
                     if ((loading && rows.isEmpty() && screen in listOf("دردشة", "الحجوزات", "المحفوظات", "ريلز")) || (loading && services.isEmpty() && screen == "العرض") || (loading&&notificationRows.isEmpty()&&screen=="الإشعارات")) item { LuxurySkeletonCards() }
                     when (screen) {
                         "تصفح" -> {

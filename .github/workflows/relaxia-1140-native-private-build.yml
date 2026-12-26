@@ -66,6 +66,11 @@ jobs:
         run: |
           gradle :app:testDebugUnitTest \
             --tests com.example.ui.screens.PublishingStudioFlowTest \
+            --tests 'com.example.ui.screens.RoyalHomeReferenceTest.home320' \
+            --tests 'com.example.ui.screens.RoyalHomeReferenceTest.home360' \
+            --tests 'com.example.ui.screens.RoyalHomeReferenceTest.home430' \
+            --tests 'com.example.ui.screens.RoyalHomeReferenceTest.homeDark360' \
+            --tests 'com.example.ui.screens.RoyalHomeReferenceTest.largeDay320' \
             --tests com.example.ui.screens.PublicationLayoutTest \
             --tests com.example.ui.screens.ReelProfileNavigationTest \
             --tests com.example.ui.screens.PublicationCommentsSheetTest \
@@ -195,6 +200,10 @@ jobs:
           test -s "$RUNNER_TEMP/relaxia-private-candidate.cms"
           shots="app/build/publishing-studio-synthetic-previews"
           if [ -d "$shots" ]; then
+            for name in home-reference-320 home-reference-360 home-reference-430 home-reference-dark-360 home-engineered-large-day-320; do
+              test -s "app/build/reference-previews/$name.png"
+              cp "app/build/reference-previews/$name.png" "$shots/$name.png"
+            done
             tar -C "$shots" -czf "$RUNNER_TEMP/relaxia-studio-preview.tar.gz" .
             openssl cms -encrypt -binary -aes256 -outform DER -in "$RUNNER_TEMP/relaxia-studio-preview.tar.gz" -out "$RUNNER_TEMP/relaxia-studio-preview.cms" "$pub"
             rm -f "$RUNNER_TEMP/relaxia-studio-preview.tar.gz"

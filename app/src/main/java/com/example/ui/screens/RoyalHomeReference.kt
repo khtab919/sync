@@ -25,7 +25,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import org.json.JSONObject
 
-/** Real account, notification and route state; no fixed broadcast FAB in the home feed. */
+/** Real account, notification and route state; home launchers are provided by the main scaffold. */
 @Composable
 internal fun RoyalHomeHeader(
     profile:JSONObject, unread:Int, onNotices:()->Unit, onExplore:()->Unit, onProfile:()->Unit,

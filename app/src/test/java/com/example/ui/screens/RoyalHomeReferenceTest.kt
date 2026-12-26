@@ -158,7 +158,8 @@ class RoyalHomeReferenceTest {
         org.junit.Assert.assertTrue("community photo frame must be 2.0:1: $photoBounds",
             kotlin.math.abs(photoBounds.height-photoBounds.width/2.0f)<=1f)
         compose.onAllNodesWithContentDescription("مشاركة",substring=true).onFirst().assertIsDisplayed()
-        compose.onNodeWithText("ابدأ بث").assertDoesNotExist()
+        compose.onNodeWithTag("home-live-fab").assertIsDisplayed().assertHasClickAction()
+        compose.onNodeWithTag("home-publish-fab").assertIsDisplayed().assertHasClickAction()
         compose.onNodeWithText("البث والغرف").assertDoesNotExist()
         compose.onNodeWithContentDescription("خيارات التصفح").performClick()
         compose.onNodeWithText("أتابعهم").assertIsDisplayed().performClick()
@@ -168,7 +169,7 @@ class RoyalHomeReferenceTest {
     @Test fun home320(){
         fixture();snapshot("home-reference-320");assertHome()
         compose.onNodeWithContentDescription("خيارات التصفح").performClick()
-        compose.onNodeWithText("ابدأ بث").assertIsDisplayed()
+        compose.onNode(hasText("ابدأ بث") and !hasContentDescription("ابدأ بث")).assertExists()
         compose.onNodeWithText("إنشاء محتوى").assertIsDisplayed()
     }
     @Test @Config(qualifiers="ar-rSA-w360dp-h800dp-port-mdpi") fun home360(){
@@ -208,6 +209,8 @@ class RoyalHomeReferenceTest {
             fixture(fontScale=1.3f)
             compose.onNodeWithText("Relaxia").assertIsDisplayed()
             compose.onNodeWithText("استكشف").assertIsDisplayed()
+            compose.onNodeWithTag("home-live-fab").assertIsDisplayed()
+            compose.onNodeWithTag("home-publish-fab").assertIsDisplayed()
             for(label in listOf("خيارات التصفح","الإشعارات")){
                 val bounds=compose.onNodeWithContentDescription(label).assertIsDisplayed().fetchSemanticsNode().boundsInRoot
                 assertTrue("48dp header target: "+bounds,bounds.width>=47f&&bounds.height>=47f)

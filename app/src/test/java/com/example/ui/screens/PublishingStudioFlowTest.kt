@@ -324,6 +324,46 @@ class PublishingStudioFlowTest {
         capture("06-entry-reel-empty")
     }
 
+    @Test fun homeFloatingLiveAndPencilOpenExistingRoutesWithoutCreatingAnything(){
+        val account=180059
+        val session=object:SessionStore{
+            override fun read()="synthetic-not-a-real-session"
+            override fun write(token:String)=Unit
+            override fun clear()=Unit
+        }
+        val writes=CopyOnWriteArrayList<String>()
+        val origin="https://fixture.invalid"
+        val api=LayaliApi(origin,session,fixtureRequest={path,method,_->
+            if(method=="POST"&&path in setOf("/api/reels","/api/paid-posts","/api/services","/api/live"))writes.add(path)
+            when{
+                path=="/api/me"->JSONObject().put("id",account).put("public_id","12345").put("display_name","حساب تجريبي").put("publishing_allowed",true)
+                path=="/api/wallet"->JSONObject().put("available_cents",0)
+                path.startsWith("/api/live")->JSONObject().put("items",JSONArray()).put("allowed",true).put("available",true)
+                else->JSONObject().put("items",JSONArray())
+            }
+        })
+        compose.setContent{ServerAppScreenContent(origin,testApi=api)}
+        compose.waitUntil(10_000){compose.onAllNodesWithTag("home-publish-fab").fetchSemanticsNodes().isNotEmpty()}
+        compose.onNodeWithTag("home-live-fab").assertIsDisplayed().assertHasClickAction()
+        compose.onNodeWithTag("home-publish-fab").assertIsDisplayed().assertHasClickAction()
+        capture("07-home-visible-actions")
+        compose.onNodeWithTag("home-publish-fab").performSemanticsAction(SemanticsActions.OnClick)
+        compose.mainClock.advanceTimeBy(1000)
+        compose.waitUntil(10_000){compose.onAllNodesWithText("نشر ريلز").fetchSemanticsNodes().isNotEmpty()}
+        compose.onNodeWithText("نشر ريلز").performSemanticsAction(SemanticsActions.OnClick)
+        compose.waitUntil(10_000){compose.onAllNodesWithText("إضافة المحتوى").fetchSemanticsNodes().isNotEmpty()}
+        compose.onNodeWithTag("home-live-fab").assertDoesNotExist()
+        compose.onNodeWithTag("home-publish-fab").assertDoesNotExist()
+        compose.onNodeWithContentDescription("رجوع").performSemanticsAction(SemanticsActions.OnClick)
+        compose.waitUntil(10_000){compose.onAllNodesWithTag("home-live-fab").fetchSemanticsNodes().isNotEmpty()}
+        compose.onNodeWithTag("home-live-fab").performSemanticsAction(SemanticsActions.OnClick)
+        compose.waitUntil(10_000){compose.onAllNodesWithText("إعداد البث").fetchSemanticsNodes().isNotEmpty()}
+        compose.onNodeWithText("إعداد البث").assertIsDisplayed()
+        compose.onNodeWithTag("home-publish-fab").assertDoesNotExist()
+        assertTrue(writes.isEmpty())
+        capture("08-live-setup-from-home")
+    }
+
     @Test fun trimCoverAndRetryGuardsMatchServerContract(){
         assertEquals(0 to 0,studioTrimSeconds(900,0,0))
         assertEquals(12 to 39,studioTrimSeconds(60,12,39))

@@ -8,6 +8,8 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.platform.testTag
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
@@ -43,7 +45,7 @@ internal const val HomeBroadcastSetupRoute = "إعداد البث"
 internal fun HomeStartBroadcastButton(onOpenSetup: () -> Unit) {
     ExtendedFloatingActionButton(
         onClick = onOpenSetup,
-        modifier = Modifier.semantics { contentDescription = "ابدأ بث" },
+        modifier = Modifier.testTag("home-live-fab").semantics { contentDescription = "ابدأ بث" },
         icon = { Icon(Icons.Rounded.Sensors, null, Modifier.size(21.dp)) },
         text = { Text("ابدأ بث", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold) },
         shape = MaterialTheme.shapes.large,
@@ -51,6 +53,16 @@ internal fun HomeStartBroadcastButton(onOpenSetup: () -> Unit) {
         contentColor = MaterialTheme.colorScheme.onPrimary,
         elevation = FloatingActionButtonDefaults.elevation(defaultElevation = 4.dp)
     )
+}
+
+/** Always visible on the home feed; opens the existing creation chooser, not a publish request. */
+@Composable
+internal fun HomePublishingPencil(onCreate:()->Unit){
+    SmallFloatingActionButton(
+        onClick=onCreate,modifier=Modifier.size(48.dp).testTag("home-publish-fab"),
+        shape=CircleShape,containerColor=MaterialTheme.colorScheme.primary,
+        contentColor=MaterialTheme.colorScheme.onPrimary
+    ){Icon(Icons.Rounded.Edit,"القلم العائم · إنشاء محتوى")}
 }
 
 @Composable
