@@ -7,7 +7,7 @@ from .paging import visible_owners
 
 @endpoint(['POST'])
 def reel_action(request,reel_id):
-    reel=Reel.objects.filter(pk=reel_id,approved=True,owner__is_active=True).exclude(owner_id__in=visible_owners(request.actor)).first()
+    reel=Reel.objects.filter(pk=reel_id,approved=True,active=True,owner_only=False,owner__is_active=True).exclude(owner_id__in=visible_owners(request.actor)).first()
     if not reel:raise ApiError('reel_unavailable',404)
     with transaction.atomic():
         row,_=ReelPreference.objects.get_or_create(user=request.actor,reel=reel)

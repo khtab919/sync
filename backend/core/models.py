@@ -31,6 +31,8 @@ class Profile(models.Model):
     legacy_frames=models.BooleanField(default=False)
 
 class Service(models.Model):
+    # Empty means no moderator-verified nonsexual booking eligibility.
+    reel_booking_review_digest = models.CharField(max_length=64, blank=True, default="", editable=False)
     publish_key=models.UUIDField(null=True,blank=True,unique=True)
     owner_only=models.BooleanField(default=False)
     comments_allowed=models.BooleanField(default=True)
@@ -155,6 +157,7 @@ class MessageRequest(models.Model):
 
 
 class Reel(models.Model):
+    booking_service = models.ForeignKey("Service", null=True, blank=True, on_delete=models.SET_NULL, related_name="booking_reels")
     owner_only=models.BooleanField(default=False)
     comments_allowed=models.BooleanField(default=True)
     caption=models.CharField(max_length=500,blank=True)

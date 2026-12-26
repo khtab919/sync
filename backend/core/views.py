@@ -512,11 +512,34 @@ def bookings(request):
     from .platform_features import blocked
     service=Service.objects.select_related('owner').filter(pk=amount(request.payload,'service_id'),approved=True,active=True,owner__is_active=True).exclude(category__in=['تعليم','كورس']).first()
     if not service or service.owner_id==request.actor.pk or blocked(request.actor,service.owner):raise ApiError('service_unavailable',404)
+    has_reel_source = "source_reel_id" in request.payload
+    reel_id = request.payload.get("source_reel_id")
+    if has_reel_source and (type(reel_id) is not int or reel_id <= 0):
+        raise ApiError("service_unavailable", 404)
+    # Reel-origin bookings must use the same explicit confirmed flow; never
+    # create an unpaid pending transaction just from tapping a CTA.
+    if has_reel_source and request.payload.get("confirmed") is not True:
+        raise ApiError("booking_confirmation_required",400)
     paid=request.payload.get('confirmed') is True
     if paid and (type(request.payload.get('price_cents')) is not int or request.payload['price_cents']!=service.price_cents):raise ApiError('paid_price_changed',409)
     key=uuid.UUID(text(request.payload,'request_key',36,36)) if paid else None
     with transaction.atomic():
         list(User.objects.select_for_update().filter(pk__in=sorted([request.actor.pk,service.owner_id])).order_by('pk'))
+        if has_reel_source:
+            from .reel_booking_review import eligible_reel_service
+            # Lock the service then exact reel. Changes to review digest,
+            # visibility, terms/price, and link now cannot race reservation.
+            locked_service = Service.objects.select_for_update().select_related("owner").filter(pk=service.pk, owner_id=service.owner_id).first()
+            reel = Reel.objects.select_for_update().filter(pk=reel_id, booking_service_id=service.pk).first()
+            if reel is None or locked_service is None:
+                raise ApiError("service_unavailable",404)
+            reel.booking_service = locked_service
+            candidate = eligible_reel_service(reel, request.actor)
+            if candidate is None or candidate.pk != service.pk:
+                raise ApiError("service_unavailable",404)
+            service = locked_service
+            if type(request.payload.get("price_cents")) is not int or request.payload["price_cents"] != service.price_cents:
+                raise ApiError("paid_price_changed",409)
         if key:
             previous=Booking.objects.filter(buyer=request.actor,request_key=key).first()
             if previous:
@@ -614,6 +637,17 @@ def delivered(request, peer_id):
 @endpoint(['GET', 'POST'])
 def reels(request):
     from .models import UploadedMedia
+    from .reel_booking_review import feature_enabled, eligible_creator_service
+    if request.method == 'GET' and request.GET.get('booking_choices') == '1':
+        enabled = bool(feature_enabled() and Profile.objects.filter(user=request.actor,publishing_allowed=True).exists())
+        choices = []
+        if enabled:
+            candidates=Service.objects.filter(owner=request.actor, approved=True, active=True,
+                owner_only=False, category__in=('خدمة','جلسة')).exclude(reel_booking_review_digest='').select_related('owner').order_by('-pk')[:100]
+            choices=[{'id':service.pk,'owner_id':service.owner_id,'title':service.title,'category':service.category,
+                'price_cents':service.price_cents,'duration_minutes':service.duration_minutes}
+                for service in candidates if eligible_creator_service(service,request.actor)]
+        return JsonResponse({'booking_choices_version':1,'enabled':enabled,'items':choices})
     if request.method == 'POST':
         if not Profile.objects.filter(user=request.actor, publishing_allowed=True).exists():
             raise ApiError('creator_account_required', 403)
@@ -626,18 +660,33 @@ def reels(request):
             raise ApiError('invalid_price_cents')
         caption=request.payload.get('caption','')
         if not isinstance(caption,str) or len(caption)>500:raise ApiError('invalid_caption')
+        booking_service_id=request.payload.get('booking_service_id')
+        if 'booking_service_id' in request.payload and (
+            type(booking_service_id) is not int or booking_service_id <= 0 or not feature_enabled()
+            or price != 0 or request.payload.get('owner_only',False) is not False
+        ):
+            raise ApiError('reel_booking_service_unavailable',400)
         with transaction.atomic():
             type(media).objects.select_for_update().get(pk=media.pk)
+            booking_service=None
+            if booking_service_id is not None:
+                # Publication is explicit creator choice and locks the exact reviewed service
+                # before persisting. Never attach or modify an old reel by inference.
+                booking_service=Service.objects.select_for_update().select_related('owner').filter(
+                    pk=booking_service_id,owner=request.actor).first()
+                if not eligible_creator_service(booking_service,request.actor):
+                    raise ApiError('reel_booking_service_unavailable',404)
+
             existing=Reel.objects.filter(media=media).first()
             if existing:
-                if existing.price_cents!=price or existing.caption!=caption:
+                if existing.price_cents!=price or existing.caption!=caption or existing.booking_service_id!=booking_service_id:
                     raise ApiError('media_already_published',409)
                 return JsonResponse({'id':existing.pk,'status':'published'})
             from .publication import options,notify,cover
             selected_cover=cover(request.payload,request.actor)
             preview=(_photo_preview(selected_cover or media) if price>0 else selected_cover)
             reel=Reel.objects.create(
-                owner=request.actor,media=media,
+                owner=request.actor,media=media,booking_service=booking_service,
                 video_url=request.build_absolute_uri(f'/api/media/{media.pk}'),
                 approved=not request.payload.get("owner_only",False),caption=caption,price_cents=price,preview=preview,**options(request.payload)
             )
@@ -645,7 +694,7 @@ def reels(request):
         return JsonResponse({'id': reel.pk, 'status': 'published'}, status=201)
     from .feed_ranking import rank_feed
     from .models import ReelPreference
-    queryset=Reel.objects.filter(approved=True,active=True,owner__is_active=True).exclude(owner_id__in=visible_owners(request.actor)).select_related('owner','owner__profile','preview')
+    queryset=Reel.objects.filter(approved=True,active=True,owner__is_active=True).exclude(owner_id__in=visible_owners(request.actor)).select_related('owner','owner__profile','preview','booking_service__owner')
     queryset=queryset.exclude(pk__in=ReelPreference.objects.filter(user=request.actor,hidden=True).values('reel_id'))
     if request.GET.get('owner'):queryset=queryset.filter(owner_id=int(request.GET['owner']))
     if request.GET.get('saved')=='1':queryset=queryset.filter(pk__in=ReelPreference.objects.filter(user=request.actor,saved=True).values('reel_id'))
@@ -758,6 +807,13 @@ def reports(request):
     queryset = model.objects.filter(pk=target_id)
     if model is Message:
         queryset = queryset.filter(Q(sender=request.actor) | Q(recipient=request.actor))
+    elif model is Reel:
+        # A new report entry point from the reel viewer must not turn
+        # arbitrary IDs into an existence oracle for private/hidden reels.
+        from .models import ReelPreference
+        queryset = queryset.filter(active=True,approved=True,owner_only=False,owner__is_active=True)
+        queryset = queryset.exclude(owner=request.actor).exclude(owner_id__in=visible_owners(request.actor))
+        queryset = queryset.exclude(pk__in=ReelPreference.objects.filter(user=request.actor,hidden=True).values('reel_id'))
     if not queryset.exists():
         raise ApiError('target_unavailable', 404)
     report = Report.objects.create(reporter=request.actor, target_type=kind, target_id=target_id, reason=text(p, 'reason', 3, 500))
