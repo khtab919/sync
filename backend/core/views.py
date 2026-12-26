@@ -614,7 +614,13 @@ def delivered(request, peer_id):
 @endpoint(['GET', 'POST'])
 def reels(request):
     from .models import UploadedMedia
+    # 40 clients can inquire about service reels, but the schema rollout is
+    # deliberately disabled. Do not accept a booking link as an ordinary post.
+    if request.method == 'GET' and request.GET.get('booking_choices') == '1':
+        return JsonResponse({'booking_choices_version':1,'enabled':False,'items':[]})
     if request.method == 'POST':
+        if 'booking_service_id' in request.payload:
+            raise ApiError('reel_booking_service_unavailable',503)
         if not Profile.objects.filter(user=request.actor, publishing_allowed=True).exists():
             raise ApiError('creator_account_required', 403)
         media = UploadedMedia.objects.filter(pk=uuid.UUID(text(request.payload, 'media_id', 36, 36)), owner=request.actor, purpose='reel').first()
@@ -645,7 +651,7 @@ def reels(request):
         return JsonResponse({'id': reel.pk, 'status': 'published'}, status=201)
     from .feed_ranking import rank_feed
     from .models import ReelPreference
-    queryset=Reel.objects.filter(approved=True,active=True,owner__is_active=True).exclude(owner_id__in=visible_owners(request.actor)).select_related('owner','owner__profile','preview')
+    queryset=Reel.objects.filter(approved=True,active=True,owner_only=False,owner__is_active=True).exclude(owner_id__in=visible_owners(request.actor)).select_related('owner','owner__profile','preview')
     queryset=queryset.exclude(pk__in=ReelPreference.objects.filter(user=request.actor,hidden=True).values('reel_id'))
     if request.GET.get('owner'):queryset=queryset.filter(owner_id=int(request.GET['owner']))
     if request.GET.get('saved')=='1':queryset=queryset.filter(pk__in=ReelPreference.objects.filter(user=request.actor,saved=True).values('reel_id'))
@@ -672,6 +678,10 @@ def reels(request):
     viewer_counts=dict(ReelPreference.objects.filter(reel_id__in=reel_ids,user__is_active=True,watch_seconds__gte=3)
         .exclude(user_id=F('reel__owner_id')).exclude(user_id__in=visible_owners(request.actor))
         .values('reel_id').annotate(n=Count('user_id',distinct=True)).values_list('reel_id','n'))
+    # Count only the same actual visible comments returned by the existing comment endpoint.
+    from .models import PublicationComment
+    comment_counts=dict(PublicationComment.objects.filter(kind='reel',item_id__in=reel_ids,user__is_active=True)
+        .exclude(user_id__in=visible_owners(request.actor)).values('item_id').annotate(n=Count('id')).values_list('item_id','n'))
     # Real reaction records only; no fabricated metrics.
     items = []
     from .public_presence import public_presence_bulk
@@ -679,7 +689,7 @@ def reels(request):
     for reel in reels:
         identity = identities[reel.owner_id]
         items.append({
-            'saved':reel.pk in saved_ids, 'share_url':request.build_absolute_uri('/s/reel/'+str(reel.pk)), 'caption':reel.caption, 'id': reel.pk, 'owner_id': reel.owner_id,
+            'saved':reel.pk in saved_ids, 'share_url':request.build_absolute_uri('/s/reel/'+str(reel.pk)) if reel.approved and reel.active and not reel.owner_only and reel.price_cents==0 else '', 'caption':reel.caption, 'id': reel.pk, 'owner_id': reel.owner_id,
             **__import__('core.paid_content',fromlist=['reel_json']).reel_json(reel,request),
             'owner_name': identity['name'],
             'owner_username': '',
@@ -691,6 +701,7 @@ def reels(request):
             'created_at': reel.created_at.isoformat(),
             'liked': reel.pk in liked_ids,
             'like_count': likes.get(reel.pk, 0),
+            'comment_count': comment_counts.get(reel.pk,0) if reel.comments_allowed else None,
             'view_count': viewer_counts.get(reel.pk,0),
             'view_count_kind':'signed_in_watch_3s'
         })
@@ -699,7 +710,7 @@ def reels(request):
 @endpoint(['POST'])
 def reel_like(request, reel_id):
     reel = Reel.objects.filter(
-        pk=reel_id, approved=True, active=True, owner__is_active=True
+        pk=reel_id, approved=True, active=True, owner_only=False, owner__is_active=True
     ).first()
     if reel is None or reel.owner_id in visible_owners(request.actor):
         raise ApiError('reel_unavailable', 404)
@@ -758,6 +769,11 @@ def reports(request):
     queryset = model.objects.filter(pk=target_id)
     if model is Message:
         queryset = queryset.filter(Q(sender=request.actor) | Q(recipient=request.actor))
+    elif model is Reel:
+        from .models import ReelPreference
+        queryset = queryset.filter(active=True,approved=True,owner_only=False,owner__is_active=True)
+        queryset = queryset.exclude(owner=request.actor).exclude(owner_id__in=visible_owners(request.actor))
+        queryset = queryset.exclude(pk__in=ReelPreference.objects.filter(user=request.actor,hidden=True).values('reel_id'))
     if not queryset.exists():
         raise ApiError('target_unavailable', 404)
     report = Report.objects.create(reporter=request.actor, target_type=kind, target_id=target_id, reason=text(p, 'reason', 3, 500))

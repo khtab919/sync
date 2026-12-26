@@ -67,12 +67,12 @@ def media_file(request, media_id):
     # blurred cover is public; paid originals require a short signed viewer grant.
     public = media.owner.is_active and (
         (media.purpose=='avatar' and Profile.objects.filter(user=media.owner,avatar_url__endswith=f'/api/media/{media.pk}').exists())
-        or Service.objects.filter(image=media,active=True,approved=True).exists()
+        or Service.objects.filter(image=media,active=True,approved=True,owner_only=False).exists()
         or Reel.objects.filter(preview=media,active=True,approved=True,owner_only=False,price_cents=0).exists()
         or (media.purpose=='paid_preview' and (
-            PaidPost.objects.filter(preview=media,active=True).exists()
+            PaidPost.objects.filter(preview=media,active=True,owner_only=False).exists()
             or Reel.objects.filter(preview=media,approved=True,active=True,owner_only=False).exists()))
-        or Reel.objects.filter(media=media,approved=True,active=True,price_cents=0).exists()
+        or Reel.objects.filter(media=media,approved=True,active=True,owner_only=False,price_cents=0).exists()
     )
     if not public:
         try:
@@ -95,11 +95,14 @@ def stream_media(request, media):
     """After caller has independently authorized this exact media for this viewer."""
     # Android video players request byte ranges to read MP4 metadata and seek.
     # Keep media authorization above this block; partial responses never bypass it.
-    size = media.file.size
+    try:
+        size = media.file.size
+    except (OSError,ValueError):
+        return HttpResponse(status=404)
     requested_range = request.headers.get('Range', '').strip()
     start, end = 0, size - 1
     if requested_range:
-        match = re.fullmatch(r'bytes=(\d*)-(\d*)', requested_range)
+        match = re.fullmatch(r'bytes=([0-9]{0,20})-([0-9]{0,20})', requested_range)
         if not match or (not match.group(1) and not match.group(2)):
             response = HttpResponse(status=416)
             response['Content-Range'] = f'bytes */{size}'
@@ -139,7 +142,8 @@ def stream_media(request, media):
             response = HttpResponse(content_type=media.mime)
             response['Content-Length'] = str(size)
         else:
-            response = FileResponse(media.file.open('rb'), content_type=media.mime)
+            try:response = FileResponse(media.file.open('rb'), content_type=media.mime)
+            except (OSError,ValueError):return HttpResponse(status=404)
     response['Accept-Ranges'] = 'bytes'
     response['Cache-Control'] = 'private, no-store'
     response['X-Content-Type-Options'] = 'nosniff'
