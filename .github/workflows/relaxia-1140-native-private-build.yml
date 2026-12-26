@@ -1,4 +1,4 @@
-name: Relaxia 11.7.41 — native review and encrypted unsigned candidate
+name: Relaxia 11.7.42 — native review and encrypted unsigned candidate
 on:
   push:
     branches: [review/relaxia-1140-native-private-unsigned-20261226]
@@ -65,6 +65,7 @@ jobs:
       - name: Run native UI, publication and navigation regression tests
         run: |
           gradle :app:testDebugUnitTest \
+            --tests com.example.ui.screens.PublishingStudioFlowTest \
             --tests com.example.ui.screens.PublicationLayoutTest \
             --tests com.example.ui.screens.ReelProfileNavigationTest \
             --tests com.example.ui.screens.PublicationCommentsSheetTest \
@@ -99,7 +100,7 @@ jobs:
           root=pathlib.Path('app/build/outputs/apk/release')
           meta=json.loads((root/'output-metadata.json').read_text()); element=meta['elements'][0]
           assert meta['applicationId']=='com.aistudio.layalilounge.x9m4kp'
-          assert element['versionCode']==82 and element['versionName']=='11.7.41'
+          assert element['versionCode']==83 and element['versionName']=='11.7.42'
           apk=root/'app-release-unsigned.apk'
           assert apk.is_file() and apk.stat().st_size>1000000
           with zipfile.ZipFile(apk) as z:
@@ -114,7 +115,7 @@ jobs:
           assert 'RELAXIA_API_DOMAIN_VERIFIED = false' in text
           assert 'RELAXIA_WEBSITE_VERIFIED = false' in text
           assert 'LAYALI_API_URL = "https://relaxia-mobile-production.up.railway.app"' in text
-          print('Verified 11.7.41/code82, exact production package, API alias gate OFF, website gate OFF')
+          print('Verified 11.7.42/code83, exact production package, API alias gate OFF, website gate OFF')
           PY
       - name: Verify unsigned candidate and collect SDK verification tools
         run: |
@@ -129,11 +130,11 @@ jobs:
           if "$tools_dir/apksigner" verify "$unsigned" > /dev/null 2>&1; then
             echo 'Unexpected signature in unsigned build'; exit 1
           fi
-          cp "$unsigned" "$root/Relaxia-11.7.41-API-REVIEW-UNSIGNED.apk"
+          cp "$unsigned" "$root/Relaxia-11.7.42-API-REVIEW-UNSIGNED.apk"
           "$tools_dir/aapt" dump badging "$unsigned" > "$RUNNER_TEMP/relaxia-badging.txt"
           head -1 "$RUNNER_TEMP/relaxia-badging.txt" > "$root/manifest-badging.txt"
           rm "$RUNNER_TEMP/relaxia-badging.txt"
-          grep -F "package: name='com.aistudio.layalilounge.x9m4kp' versionCode='82' versionName='11.7.41'" "$root/manifest-badging.txt"
+          grep -F "package: name='com.aistudio.layalilounge.x9m4kp' versionCode='83' versionName='11.7.42'" "$root/manifest-badging.txt"
           cp "$tools_dir/lib/apksigner.jar" "$root/apksigner.jar"
           cp "$tools_dir/aapt" "$root/aapt"
           cp "$tools_dir/zipalign" "$root/zipalign"
@@ -142,7 +143,7 @@ jobs:
           import pathlib,os,json,hashlib
           root=pathlib.Path(os.environ['CANDIDATE_DIR'])
           apk,=root.glob('*.apk')
-          info={'package':'com.aistudio.layalilounge.x9m4kp','version':'11.7.41','version_code':82,'revision':os.environ['GITHUB_SHA'],'api_origin':'https://relaxia-mobile-production.up.railway.app','api_gate':False,'website_gate':False,'signed':False,'apk_name':apk.name,'apk_bytes':apk.stat().st_size,'apk_sha256':hashlib.sha256(apk.read_bytes()).hexdigest()}
+          info={'package':'com.aistudio.layalilounge.x9m4kp','version':'11.7.42','version_code':83,'revision':os.environ['GITHUB_SHA'],'api_origin':'https://relaxia-mobile-production.up.railway.app','api_gate':False,'website_gate':False,'signed':False,'apk_name':apk.name,'apk_bytes':apk.stat().st_size,'apk_sha256':hashlib.sha256(apk.read_bytes()).hexdigest()}
           (root/'candidate-verification.json').write_text(json.dumps(info,indent=2)+'\n')
           print('Unsigned candidate APK SHA256:',info['apk_sha256'])
           PY
@@ -154,44 +155,56 @@ jobs:
           pub="$RUNNER_TEMP/relaxia-transport.crt"
           cat > "$pub" <<'EOF'
           -----BEGIN CERTIFICATE-----
-          MIIESzCCArOgAwIBAgIUCTvbzgciFFccUkKQgh8FyHMonOAwDQYJKoZIhvcNAQEL
-          BQAwNTEzMDEGA1UEAwwqUmVsYXhpYSAxMTQxIGVuY3J5cHRlZCBjYW5kaWRhdGUg
-          dHJhbnNwb3J0MB4XDTI2MTIyNjIwMDgyOFoXDTI2MTIyOTIwMDgyOFowNTEzMDEG
-          A1UEAwwqUmVsYXhpYSAxMTQxIGVuY3J5cHRlZCBjYW5kaWRhdGUgdHJhbnNwb3J0
-          MIIBojANBgkqhkiG9w0BAQEFAAOCAY8AMIIBigKCAYEAyEALd8cLXbe8ghTGnkXc
-          soqi5mS9Cm2SSpP3BZroHpyncnFqZlStE/j69QzZVsllIcFFaG1mImEQzoIWWnQz
-          L1sOjnZeZJ27bif3eXe+0PqqpoLOOOOSGokLgl7gxigX4JoN7ieGCAEPg4dFjyxl
-          bd0EIk9v88Tx50hg1MAid/Z9kA0UnZXuIRvtfTIEuQn+jGAr6XUjQkYNKf3wRq/e
-          fOq+VVpjx35r8rWroJpI+AC0ObMxl+U2ukP1dONB64EzWOWhfEn4PXvxM5DGs8vJ
-          YbYh/w4yeOQB3eYgZe6uW+wDiEJOhDnD0i7fygpLUhYiT5DcYd9nHKH6MUYUP6d6
-          LdqyYwGXzSkeS3SJxi8sxUcKkVoEN/24+oiNMliybg9apxkVxqbdlKAptsVfj0Jl
-          n2Gq1v5FkEBfgmj7VMvFRwwnyHuAihumu8ixRnjAdQkwq1IajC61+YZ707bvD/Od
-          HhYCK3mQiGj6sew4OrtC1eO7JhGQoRO7nvs0PxXafM7ZAgMBAAGjUzBRMB0GA1Ud
-          DgQWBBQM752tiQq0vKeS+Fq3+d1L95cuNDAfBgNVHSMEGDAWgBQM752tiQq0vKeS
-          +Fq3+d1L95cuNDAPBgNVHRMBAf8EBTADAQH/MA0GCSqGSIb3DQEBCwUAA4IBgQAU
-          Buy02A08yP8hFNFM/JpXRl5gSD0Mi3vNfZco2Xx/z6ULIDQrWEo/peM8V2mxDZvd
-          Ucklm+xXqP9K4OVHfM/gFQWfhF5v4EFu2Jwe5MXwoqFOY69N41ZHsLYfJmpD/Zm3
-          zBcauQdsJi6C047oGW6QKPXgZ/MPFDh1cqX0p0btrfmyHKWW/pdIbDrU8msFJfQg
-          rwHiWCZpRSnyDIeXjUoeDR4l6al+vzwI1cVs5o74+bV2og9pZdWAbkMUYN06TEZZ
-          3EpFnBfOhIa4qMtj3q4bfci1A+v+Y1ZyPllXbMYa+CXv5S11XyW24NGKAHIv+pQy
-          hIBgWEphDaTxvCnKrdA3RlpkG6OIPNqc03FY36kdwfN63xwWXCOTbyIKx2loFuPr
-          Wso/yz/r1Xoz1qros9BpEGOLdVKno9qAjiHc/guBJiKuCzERv5sYYdKS9YN29LMJ
-          8UMn6dy6cAaTOKXz/sNRnZnTfgMZ7oa5JV7xrxRk29iYrpjQ2nx0FzLFt8BZCzc=
+          MIIESzCCArOgAwIBAgIUeaVbLWXYBK517j+mx2QBaR7IujwwDQYJKoZIhvcNAQEL
+          BQAwNTEzMDEGA1UEAwwqUmVsYXhpYSAxMTQyIGVuY3J5cHRlZCBjYW5kaWRhdGUg
+          dHJhbnNwb3J0MB4XDTI2MTIyNjIyMTYzOVoXDTI2MTIyOTIyMTYzOVowNTEzMDEG
+          A1UEAwwqUmVsYXhpYSAxMTQyIGVuY3J5cHRlZCBjYW5kaWRhdGUgdHJhbnNwb3J0
+          MIIBojANBgkqhkiG9w0BAQEFAAOCAY8AMIIBigKCAYEA3v51MCUHaxyz7CpHIItH
+          twfCUGUU53uVP8z4aO18iwBKF9lGJP9hTUj9XzkmSNmZBI4qB0Jy4a/jSKbdwgIu
+          y25IPKWyVHCwjnBfaMBgX26xM+AwUeX3iALzXLns/qtY1fsb0MrbIUm38S7bQDxF
+          qerfP7yGAlw1QD7YBkI73dOyp0iFrzoK3SSPWt24ux8WuKeuCKoNhFsc/knHRgPO
+          vFv+O03rLRKE2oo8zxVF3IyeQqT5szrd0YXrrsJWYPJNRGxn5ePd/M3ZLimWSRHS
+          OioVEZD+dCx9s57Ds0ol1OKeBBGR5AF18CQz7kbexY5HVzeeMydNJc8abbkyV26t
+          N7DSmQL45sRh2ittHljtzfg5T4+zUzDlMTJ480pV5vTuX3k5lvnOcsUmfjFYU2yX
+          UEU2WtcdHRCPTQLXZ3k2Gaiu1Tsgud1a17ZHDGt2pOMuRILpHbc4+ykL9fAchaMd
+          LDw8z5Uov5+R6GoYPsMTVqbmhJh6dc4pEOKCdYIdwyGxAgMBAAGjUzBRMB0GA1Ud
+          DgQWBBTcgJYjMBwLTCnPVQmlz/ts9W6SvTAfBgNVHSMEGDAWgBTcgJYjMBwLTCnP
+          VQmlz/ts9W6SvTAPBgNVHRMBAf8EBTADAQH/MA0GCSqGSIb3DQEBCwUAA4IBgQAg
+          SEsOFkOUQe46UC3NqYGZApsrI73VO26oDMzeHkp5Fsdt109GeIkiDdbLEPtZXE+c
+          GJzYCqfL0+nU07XLAHv6i4O78FVeJuI83TqXp6n31vhVq2rBFM4zgFRKoyJ84KOK
+          Pq8sFQXNHYAc3u45ZfCoEKDBgtL5jJtwGZ6kMYHSDbadjJUbUTMheCt9g/tmHR8C
+          ffok58B/blQQMRxuMryzrvE2oVlpgfq4My/u96thYUUgvtQpn3MdUe318jtWtggD
+          rWGuVYLnnzEVlQMr+4du0TDp68OgXTzG/D0LxJh/CFR0FeUB42+JMPmQn8f7u/zH
+          Sy2F7JlqKYFk8iiU4I1nCvq0r5jctICVbw6ijeXweXTWHQtSvtbbt6sanrM2i9dL
+          FNC/gGERw+x/6DeObcMDhV51y5Ki6jd0BY5Jfd+CzDl1YDgZYVUlXXXAlWjb0xZC
+          ti98YHbGn1mBu1kCLtRIx/D3J6eMXS6lJb2TTkf1sH7KlcN1hFqG5ZYJ+9Ys/h0=
           -----END CERTIFICATE-----
           EOF
           tar -C "$root" -czf "$RUNNER_TEMP/relaxia-private-candidate.tar.gz" .
           openssl cms -encrypt -binary -aes256 -outform DER -in "$RUNNER_TEMP/relaxia-private-candidate.tar.gz" -out "$RUNNER_TEMP/relaxia-private-candidate.cms" "$pub"
           test -s "$RUNNER_TEMP/relaxia-private-candidate.cms"
+          shots="app/build/publishing-studio-synthetic-previews"
+          if [ -d "$shots" ]; then
+            tar -C "$shots" -czf "$RUNNER_TEMP/relaxia-studio-preview.tar.gz" .
+            openssl cms -encrypt -binary -aes256 -outform DER -in "$RUNNER_TEMP/relaxia-studio-preview.tar.gz" -out "$RUNNER_TEMP/relaxia-studio-preview.cms" "$pub"
+            rm -f "$RUNNER_TEMP/relaxia-studio-preview.tar.gz"
+          fi
           rm -rf "$root" "$RUNNER_TEMP/relaxia-private-candidate.tar.gz" "$pub"
       - name: Store encrypted review delivery only — never publish plaintext APK
         uses: actions/upload-artifact@v4
         with:
-          name: Relaxia-11.7.41-encrypted-unsigned-local-signing
+          name: Relaxia-11.7.42-encrypted-unsigned-local-signing
           path: ${{ runner.temp }}/relaxia-private-candidate.cms
+          if-no-files-found: error
+          retention-days: 1
+      - name: Store encrypted synthetic native studio screenshots
+        uses: actions/upload-artifact@v4
+        with:
+          name: Relaxia-11.7.42-encrypted-studio-preview
+          path: ${{ runner.temp }}/relaxia-studio-preview.cms
           if-no-files-found: error
           retention-days: 1
       - name: Clean isolated runner delivery files
         if: always()
         run: |
-          rm -rf "$RUNNER_TEMP/relaxia-private-candidate" "$RUNNER_TEMP"/relaxia-signing.* "$RUNNER_TEMP/relaxia-private-candidate.cms" "$RUNNER_TEMP/relaxia-private-candidate.tar.gz" "$RUNNER_TEMP/relaxia-transport.crt" app/build/outputs/apk/release
-
+          rm -rf "$RUNNER_TEMP/relaxia-private-candidate" "$RUNNER_TEMP"/relaxia-signing.* "$RUNNER_TEMP/relaxia-private-candidate.cms" "$RUNNER_TEMP/relaxia-private-candidate.tar.gz" "$RUNNER_TEMP/relaxia-transport.crt" "$RUNNER_TEMP/relaxia-studio-preview.cms" app/build/outputs/apk/release

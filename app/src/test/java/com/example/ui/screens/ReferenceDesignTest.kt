@@ -322,18 +322,18 @@ class ReferenceDesignTest {
     @Test fun sellerUploadsUsePhonePickerInsteadOfUrlField() {
         compose.setContent { MyApplicationTheme { SellerPublishScreen(com.example.data.api.LayaliApi("https://example.invalid"), back = {}) } }
         compose.onNodeWithText("إنشاء محتوى").assertExists()
-        compose.onNodeWithText("خدمة أو منتج").assertExists()
-        compose.onNodeWithText("المدة (دقيقة)").assertExists()
-        compose.onNodeWithText("السعر بالكوينز").assertExists()
+        compose.onNodeWithText("عرض").assertExists()
+        compose.onNodeWithText("المدة (دقيقة)").assertDoesNotExist()
+        compose.onNodeWithText("السعر بالكوينز").assertDoesNotExist()
         compose.onNodeWithText("أضف صورة لمحتواك").performScrollTo().assertExists()
         compose.onNodeWithText("رابط صورة HTTPS · اختياري").assertDoesNotExist()
-        compose.onNodeWithText("نشر الآن").assertIsNotEnabled()
+        compose.onNodeWithText("متابعة").assertIsNotEnabled()
         screenshot("06-seller-upload")
         compose.onNodeWithText("ريلز").performClick()
         compose.onNodeWithText("إنشاء محتوى").assertExists()
         compose.onNodeWithText("أضف الفيديو الخاص بك").performScrollTo().assertIsDisplayed()
-        compose.onNodeWithText("وصف المحتوى").performScrollTo().assertExists()
-        compose.onNodeWithText("نشر الآن").assertIsNotEnabled()
+        compose.onNodeWithText("وصف المحتوى").assertDoesNotExist()
+        compose.onNodeWithText("متابعة").assertIsNotEnabled()
         screenshot("07-reel-upload")
     }
 

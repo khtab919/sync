@@ -36,18 +36,18 @@ class PublicationLayoutTest {
         }
         compose.onNodeWithTag("publicationSubmit").assertIsDisplayed().assertIsNotEnabled()
         compose.onNodeWithText("الكاميرا").performScrollTo().assertIsDisplayed()
-        compose.onNodeWithText("وصف المحتوى").performScrollTo().performTextInput("اختبار")
-        compose.onNodeWithText("6 / 500").assertExists()
-        compose.onNodeWithText("اختيار صورة الغلاف").performScrollTo().assertIsDisplayed()
-        compose.onNodeWithText("أنا فقط").performScrollTo().performClick().assertIsSelected()
-        compose.onNodeWithText("السماح بالتعليقات").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("إضافة المحتوى").assertIsDisplayed()
+        compose.onNodeWithText("وصف المحتوى").assertDoesNotExist()
+        compose.onNodeWithText("تجهيز الفيديو للنشر").assertDoesNotExist()
         compose.onNodeWithText("صورة").performClick()
         compose.onNodeWithText("أضف صورة لمحتواك").performScrollTo().assertIsDisplayed()
-        compose.onNodeWithText("اختيار صورة الغلاف").assertDoesNotExist()
+        compose.onNodeWithText("الغلاف").assertDoesNotExist()
         compose.onNodeWithTag("publicationSubmit").assertIsNotEnabled()
     }
 
     @Test fun serviceFieldsAndMediaAccessibleDayWithoutSubmitting() {
+        compose.activity.getSharedPreferences("publish_draft_180013_service",0).edit()
+            .putString("offerJson","""{"id":"acb30f43-ae36-49b9-bc1f-ad156ff5c939"}""").commit()
         compose.setContent {
             val density=LocalDensity.current
             CompositionLocalProvider(LocalDensity provides Density(density.density,1.3f)) {
@@ -56,7 +56,7 @@ class PublicationLayoutTest {
                 }
             }
         }
-        compose.onNodeWithText("أضف صورة لمحتواك").performScrollTo().assertExists()
+        compose.onNodeWithText("متابعة").assertIsEnabled().performClick()
         compose.onNodeWithText("عنوان العرض").performScrollTo().performTextInput("عرض تجريبي")
         compose.onNodeWithText("شروط الخدمة والإلغاء").performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("السماح بالتعليقات").performScrollTo().assertExists()
@@ -99,6 +99,7 @@ class PublicationLayoutTest {
         compose.setContent { MyApplicationTheme(darkTheme=true) {
             SellerPublishScreen(api,initialReel=true,accountId=account,back={})
         }}
+        compose.onNodeWithText("متابعة").assertIsEnabled().performClick()
     }
     private fun choice(id:Int,owner:Int,title:String)=JSONObject().put("id",id).put("owner_id",owner)
         .put("title",title).put("category","خدمة").put("price_cents",100).put("duration_minutes",30)
