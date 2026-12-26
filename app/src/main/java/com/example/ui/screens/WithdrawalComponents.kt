@@ -11,6 +11,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
@@ -84,7 +85,7 @@ internal fun WithdrawalForm(
     var review by remember { mutableStateOf<WithdrawalDraft?>(null) }
 
     ReferenceCard {
-        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 Icon(Icons.Rounded.AccountBalanceWallet, null, tint = colors.primary, modifier = Modifier.size(28.dp))
                 Column(Modifier.weight(1f)) {
@@ -95,7 +96,7 @@ internal fun WithdrawalForm(
             Surface(shape = MaterialTheme.shapes.medium, color = colors.primaryContainer) {
                 Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text("الأرباح المتاحة للسحب", style = MaterialTheme.typography.labelLarge)
-                    Text(withdrawable?.let { "$it كوين" } ?: "غير متاح الآن",
+                    Text(withdrawable?.let { java.text.NumberFormat.getIntegerInstance(java.util.Locale.US).format(it)+" كوين" } ?: "غير متاح الآن",
                         style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold,
                         color = colors.onPrimaryContainer,
                         modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
@@ -112,11 +113,18 @@ internal fun WithdrawalForm(
                 Text("السحب متاح للحسابات التي لديها صلاحية النشر.", color = colors.onSurfaceVariant)
             }
             Text("1 · شبكة التحويل", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
-            Column(Modifier.fillMaxWidth().padding(bottom = 2.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                listOf("usdttrc20", "usdtbsc").forEach { id ->
-                    FilterChip(selected = network == id, onClick = { if (id != network) onNetworkChange(id) },
-                        enabled = !busy, label = { Text(withdrawalNetworkLabel(id)) },
-                        modifier = Modifier.fillMaxWidth())
+            BoxWithConstraints(Modifier.fillMaxWidth()){
+                val inline=maxWidth>=244.dp&&LocalDensity.current.fontScale<1.25f
+                if(inline) Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(7.dp)){
+                    listOf("usdttrc20","usdtbsc").forEach{id->
+                        FilterChip(selected=network==id,onClick={if(id!=network)onNetworkChange(id)},
+                            enabled=!busy,label={Text(withdrawalNetworkLabel(id),maxLines=1)},modifier=Modifier.weight(1f))
+                    }
+                }else Column(verticalArrangement=Arrangement.spacedBy(2.dp)){
+                    listOf("usdttrc20","usdtbsc").forEach{id->
+                        FilterChip(selected=network==id,onClick={if(id!=network)onNetworkChange(id)},
+                            enabled=!busy,label={Text(withdrawalNetworkLabel(id))},modifier=Modifier.fillMaxWidth())
+                    }
                 }
             }
             Text("2 · مبلغ التحويل", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
@@ -210,9 +218,9 @@ internal fun WithdrawalHistoryCard(row: JSONObject) {
             Text(if (cents >= 0) withdrawalUsdt(cents) else "المبلغ غير متاح",
                 style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
             Text(withdrawalNetworkLabel(row.optString("network")), style = MaterialTheme.typography.bodySmall)
-            Surface(shape = MaterialTheme.shapes.small, color = container) {
-                Text(withdrawalStatusLabel(status), Modifier.padding(10.dp), color = foreground,
-                    style = MaterialTheme.typography.bodyMedium)
+            Surface(shape = MaterialTheme.shapes.medium, color = container) {
+                Text(withdrawalStatusLabel(status), Modifier.padding(horizontal=10.dp,vertical=7.dp), color = foreground,
+                    style = MaterialTheme.typography.labelLarge,fontWeight=FontWeight.SemiBold)
             }
             val address = row.optString("destination").takeUnless { it == "null" }.orEmpty()
             if (address.isNotBlank()) Text(address, style = MaterialTheme.typography.bodySmall.copy(textDirection = TextDirection.Ltr))

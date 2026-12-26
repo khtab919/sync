@@ -1768,16 +1768,13 @@ internal fun ServerAppScreenContent(baseUrl: String, testApi: LayaliApi? = null)
                                 val ownWallet = walletAccountId == withdrawalAccountId && withdrawalAccountId > 0
                                 val balanceReady = ownWallet && !walletLoading && walletError.isBlank() &&
                                     wallet.has("withdrawable_coins") && !wallet.isNull("withdrawable_coins")
-                                ReferenceCard { Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    Text("الرصيد المتاح", color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                    Text(if (ownWallet && wallet.has("available_cents") && !wallet.isNull("available_cents")) usd(wallet.optLong("available_cents")) else "غير متاح",
-                                        style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-                                    if (ownWallet && wallet.has("reserved_cents") && !wallet.isNull("reserved_cents"))
-                                        Text("المبلغ المحجوز: ${usd(wallet.optLong("reserved_cents"))}", color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                    if (ownWallet && wallet.has("promotional_points") && !wallet.isNull("promotional_points"))
-                                        Text("نقاط ترويجية: ${wallet.optLong("promotional_points")} · غير قابلة للسحب",
-                                            style = MaterialTheme.typography.bodySmall)
-                                } }
+                                val walletValuesReady=ownWallet && !walletLoading && walletError.isBlank()
+                                RoyalWalletBalanceCard(
+                                    available=if(walletValuesReady)wallet.optLong("available_cents",-1).takeIf{it>=0}else null,
+                                    reserved=if(walletValuesReady)wallet.optLong("reserved_cents",-1).takeIf{it>=0}else null,
+                                    promotional=if(walletValuesReady)wallet.optLong("promotional_points",-1).takeIf{it>=0}else null,
+                                    loading=walletLoading
+                                )
                                 WithdrawalForm(
                                     withdrawable = if (balanceReady) wallet.optLong("withdrawable_coins") else null,
                                     balanceReady = balanceReady,
