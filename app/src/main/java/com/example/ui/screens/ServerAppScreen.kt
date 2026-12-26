@@ -119,6 +119,8 @@ internal fun ServerAppScreenContent(baseUrl: String, testApi: LayaliApi? = null)
     var insights by remember { mutableStateOf<JSONObject?>(null) }
     var nextReels by remember { mutableStateOf("") }
     var directReel by remember { mutableStateOf("") }
+    var sharedPhoto by remember { mutableStateOf<JSONObject?>(null) }
+    var sharedPhotoAccount by remember { mutableIntStateOf(0) }
     var savedReels by remember { mutableStateOf(false) }
     var reelOriginTab by rememberSaveable { mutableIntStateOf(0) }
     var reelOriginPage by rememberSaveable { mutableStateOf("") }
@@ -175,6 +177,9 @@ internal fun ServerAppScreenContent(baseUrl: String, testApi: LayaliApi? = null)
     var moreAccountActions by rememberSaveable { mutableStateOf(false) }
     var query by rememberSaveable { mutableStateOf("") }
     var conversationSearch by rememberSaveable(profile.optInt("id")) { mutableStateOf("") }
+    var conversationInbox by rememberSaveable(profile.optInt("id")) { mutableStateOf("main") }
+    var requestsSupported by remember(profile.optInt("id")) { mutableStateOf(false) }
+    var requestsUnread by remember(profile.optInt("id")) { mutableIntStateOf(0) }
     var category by rememberSaveable { mutableStateOf("الكل") }
     var searchCategory by rememberSaveable { mutableStateOf("الكل") }
     var followingOnly by rememberSaveable { mutableStateOf(false) }
@@ -424,9 +429,26 @@ internal fun ServerAppScreenContent(baseUrl: String, testApi: LayaliApi? = null)
     LaunchedEffect(pushRoute,signedIn) {
         val route=pushRoute
         if(signedIn && route!=null){
-            if(route["account_id"]==profile.optInt("id").toString() || route["category"] in listOf("reel","profile","live_link")){
+            if(route["account_id"]==profile.optInt("id").toString() || route["category"] in listOf("reel","profile","live_link","photo")){
                 when(route["category"]){
                     "reel" -> enterReels(route["target"])
+                    "photo" -> {
+                        val id=route["target"]?.toIntOrNull()?.takeIf{it>0}
+                        val account=profile.optInt("id")
+                        val session=api.token
+                        if(id!=null && activeCall.isBlank() && page !in listOf("البث المباشر","الغرف الصوتية",HomeBroadcastSetupRoute,"بدء غرفة صوتية","بدء بث فيديو")){
+                            try{
+                                val item=api.request("/api/paid-posts/$id").optJSONObject("item")
+                                if(api.token==session && profile.optInt("id")==account && item!=null &&
+                                    item.positiveServerId("id")==id && !item.optBoolean("owner_only",true) &&
+                                    item.optInt("price_cents",-1)==0 && !item.optBoolean("locked",true)){
+                                    sharedPhoto=JSONObject(item.toString()).put("kind","photo"); sharedPhotoAccount=account
+                                    open("المنشور")
+                                }else notice="المنشور غير متاح حاليًا."
+                            }catch(e:CancellationException){throw e}
+                            catch(_:Exception){if(api.token==session)notice="المنشور غير متاح حاليًا."}
+                        }else notice="أنه الجلسة الحالية أولًا لعرض المنشور."
+                    }
                     "profile", "follow" -> route["target"]?.toIntOrNull()?.let{showCreator(it)}
                     "live_link" -> open("البث المباشر")
                     "messages" -> route["target"]?.toIntOrNull()?.let{startChat(it,"")}
@@ -530,7 +552,7 @@ internal fun ServerAppScreenContent(baseUrl: String, testApi: LayaliApi? = null)
     }
     if(securityDialog)AccountSecurityDialog(api,!signedIn,{securityDialog=false}){signedIn=false;remembered=false;profile=JSONObject();page=""}
     val screen = page.ifBlank { destinations[tab] }
-    var homeReels by remember(profile.optInt("id")){mutableStateOf(emptyList<JSONObject>())}
+    var homeReels by remember(profile.optInt("id"), followingOnly){mutableStateOf(emptyList<JSONObject>())}
     var homePhotos by remember(profile.optInt("id"), followingOnly) { mutableStateOf(emptyList<JSONObject>()) }
     var homePhotosCursor by remember(profile.optInt("id"), followingOnly) { mutableStateOf("") }
     var homePhotosLoading by remember(profile.optInt("id"), followingOnly) { mutableStateOf(true) }
@@ -552,9 +574,9 @@ internal fun ServerAppScreenContent(baseUrl: String, testApi: LayaliApi? = null)
         catch(_:Exception) { homePhotosFailed=true }
         finally { homePhotosLoading=false }
     }
-    LaunchedEffect(screen,signedIn,revision){
+    LaunchedEffect(screen,signedIn,revision,followingOnly){
         if(screen=="تصفح" && signedIn){
-            try{homeReels=api.request("/api/reels").rows().take(8)}
+            try{homeReels=api.request("/api/reels"+(if(followingOnly) "?following=1" else "")).rows().take(20)}
             catch(cancel:kotlinx.coroutines.CancellationException){throw cancel}
             catch(_:Exception){homeReels=emptyList()}
         }
@@ -581,7 +603,7 @@ internal fun ServerAppScreenContent(baseUrl: String, testApi: LayaliApi? = null)
                 if(response.optInt("stage_version")<3 || !response.optBoolean("available")){
                     livePreviewError=true
                 }else{
-                    livePreview=response.rows().take(30)
+                    livePreview=response.rows().filter { it.optString("status") == "active" }.take(30)
                     livePreviewError=false
                 }
             }catch(e:CancellationException){throw e}
@@ -657,6 +679,7 @@ internal fun ServerAppScreenContent(baseUrl: String, testApi: LayaliApi? = null)
     }
     var loadedRowsScreen by remember { mutableStateOf("") }
     var conversationRowsOwner by remember { mutableIntStateOf(0) }
+    var conversationRowsInbox by remember { mutableStateOf("") }
     val validRowsForReels = remember(rows, loadedRowsScreen) {
         if (loadedRowsScreen == "ريلز") validReelRows(rows) else emptyList()
     }
@@ -688,7 +711,7 @@ internal fun ServerAppScreenContent(baseUrl: String, testApi: LayaliApi? = null)
         }
     }
     val notificationLoadAccount = if(screen=="الإشعارات")profile.optInt("id") else 0
-    LaunchedEffect(screen, signedIn, revision,notificationLoadAccount,if(screen=="دردشة")profile.optInt("id") else 0) {
+    LaunchedEffect(screen, signedIn, revision,notificationLoadAccount,if(screen=="دردشة")profile.optInt("id") else 0,if(screen=="دردشة")conversationInbox else "") {
         if (!signedIn) return@LaunchedEffect
         loading = true; contentError = ""
         if (loadedRowsScreen != screen) { rows = emptyList(); loadedRowsScreen = screen }
@@ -704,6 +727,20 @@ internal fun ServerAppScreenContent(baseUrl: String, testApi: LayaliApi? = null)
                     }
                     creators = api.request("/api/creators").rows()
 
+                }
+                "المنشور" -> {
+                    val id=sharedPhoto?.positiveServerId("id")
+                    val account=profile.optInt("id")
+                    if(id==null || sharedPhotoAccount!=account){sharedPhoto=null}
+                    else{
+                        val session=api.token
+                        val result=api.request("/api/paid-posts/$id").optJSONObject("item")
+                        if(api.token!=session || profile.optInt("id")!=account || result==null || result.positiveServerId("id")!=id ||
+                            result.optBoolean("locked",true)||result.optBoolean("owner_only",true)||
+                            result.optInt("price_cents",-1)!=0){
+                            sharedPhoto=null;contentError="المنشور غير متاح حاليًا."
+                        }else sharedPhoto=JSONObject(result.toString()).put("kind","photo")
+                    }
                 }
                 "حسابي" -> {
                     profile = api.request("/api/me")
@@ -736,11 +773,15 @@ internal fun ServerAppScreenContent(baseUrl: String, testApi: LayaliApi? = null)
                     val owner=profile.optInt("id")
                     val session=api.token
                     if(owner<=0||session==null)return@LaunchedEffect
-                    if(conversationRowsOwner!=owner){rows=emptyList();nextConversations=""}
-                    val result=api.request("/api/conversations")
-                    if(api.token!=session||profile.optInt("id")!=owner)return@LaunchedEffect
+                    val inboxMode=conversationInbox
+                    if(conversationRowsOwner!=owner||conversationRowsInbox!=inboxMode){rows=emptyList();nextConversations=""}
+                    val result=api.request("/api/conversations?inbox=$inboxMode")
+                    if(api.token!=session||profile.optInt("id")!=owner||conversationInbox!=inboxMode)return@LaunchedEffect
+                    requestsSupported=result.has("requests_unread")
+                    if(!requestsSupported&&inboxMode!="main"){conversationInbox="main";return@LaunchedEffect}
+                    requestsUnread=result.optInt("requests_unread").coerceAtLeast(0)
                     rows=result.rows();nextConversations=result.optString("next_cursor").takeUnless{it=="null"}.orEmpty()
-                    conversationRowsOwner=owner
+                    conversationRowsOwner=owner;conversationRowsInbox=inboxMode
                 }
                 "محادثة جديدة" -> creators = api.request("/api/creators").rows()
                 "محادثة" -> rows = api.request("/api/messages/$peerId").rows()
@@ -800,6 +841,7 @@ internal fun ServerAppScreenContent(baseUrl: String, testApi: LayaliApi? = null)
             }
         } catch (e: CancellationException) { throw e }
         catch (e: Exception) {
+            if(screen=="المنشور")sharedPhoto=null
             contentError = if (screen == "دردشة" && e.message == "server_unavailable")
                 "تعذّر تحميل المحادثات من الخادم. اضغط «إعادة المحاولة»."
                 else friendlyError(e.message)
@@ -808,6 +850,25 @@ internal fun ServerAppScreenContent(baseUrl: String, testApi: LayaliApi? = null)
         finally { loading = false }
     }
 
+    LaunchedEffect(screen,foreground,signedIn,profile.optInt("id"),requestsSupported) {
+        if(screen!="دردشة"||!foreground||!signedIn||!requestsSupported)return@LaunchedEffect
+        val owner=profile.optInt("id")
+        val session=api.token ?: return@LaunchedEffect
+        while(true){
+            delay(12000)
+            try{
+                val result=api.request("/api/message-requests/count")
+                if(api.token!=session||profile.optInt("id")!=owner)return@LaunchedEffect
+                if(result.has("requests_unread")){
+                    val latest=result.optInt("requests_unread").coerceAtLeast(0)
+                    if(latest!=requestsUnread){
+                        requestsUnread=latest
+                        if(conversationInbox=="requests"&&!pagingBusy)revision++
+                    }
+                }
+            }catch(e:CancellationException){throw e}catch(_:Exception){ /* Next poll retries. */ }
+        }
+    }
     val identityItems = when(screen) {
         "تصفح", "العرض" -> services
         "ريلز", "دردشة" -> rows
@@ -1096,16 +1157,11 @@ internal fun ServerAppScreenContent(baseUrl: String, testApi: LayaliApi? = null)
             }
             return@MyApplicationTheme
         }
-        val showHomeBroadcast = page.isBlank() && screen == "تصفح" && heldRoom.isBlank()
         Scaffold(
             contentWindowInsets = WindowInsets.safeDrawing,
-            floatingActionButtonPosition = if (showHomeBroadcast) FabPosition.Center else FabPosition.Start,
+            floatingActionButtonPosition = FabPosition.Start,
             floatingActionButton = {
                 when {
-                    showHomeBroadcast -> HomeStartBroadcastButton {
-                        selectedHomeRoomId = ""
-                        open(HomeBroadcastSetupRoute)
-                    }
                     page.isBlank() && screen == "العرض" -> {
                         SmallFloatingActionButton(
                             onClick = { showCreationSheet = true },
@@ -1118,7 +1174,15 @@ internal fun ServerAppScreenContent(baseUrl: String, testApi: LayaliApi? = null)
             },
             containerColor = MaterialTheme.colorScheme.background,
             topBar = {
-                if (screen != "حسابي" && screen != "صفحة المذيعة" && !fullScreenReels) TopAppBar(
+                if (screen == "تصفح") {
+                    RoyalHomeHeader(profile, unreadNotifications,
+                        onNotices={open("الإشعارات")}, onExplore={selectedHomeRoomId="";open("البث المباشر")},
+                        onProfile={page="";tab=4},
+                        onBroadcast={selectedHomeRoomId="";open(HomeBroadcastSetupRoute)},
+                        onCreate={showCreationSheet=true}, onWallet={buyCredits()},
+                        onSaved={open("المحفوظات")}, onRefresh={revision++},
+                        onSupport={open("الدعم وخدمة العملاء")})
+                } else if (screen != "حسابي" && screen != "صفحة المذيعة" && !fullScreenReels) TopAppBar(
                     title = {
                         if (screen == "تصفح") Text("Relaxia", fontSize = 23.sp, fontWeight = FontWeight.Bold)
                         else Text(if (screen == "محادثة") peerName.ifBlank { "محادثة" } else if(screen=="العرض") "السوق" else if(screen=="دردشة") "الرسائل" else screen, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -1309,48 +1373,35 @@ internal fun ServerAppScreenContent(baseUrl: String, testApi: LayaliApi? = null)
                                 .background(Color(0xDC101D37), CircleShape)
                         ) { Icon(Icons.Rounded.ArrowForward, "رجوع", tint=Color.White) }
                     }
-                } else PullToRefreshBox(isRefreshing = loading, onRefresh = { if (!loading) revision++ }, modifier = Modifier.weight(1f)) {
-                LazyColumn(Modifier.fillMaxSize().then(if (screen == "المحفظة") Modifier.imePadding() else Modifier), state=mainListState, contentPadding = PaddingValues(top = 6.dp, bottom = if(screen in listOf("تصفح", "العرض")) 68.dp else 24.dp), verticalArrangement = Arrangement.spacedBy(if (screen == "تصفح") 8.dp else 12.dp)) {
+                } else PullToRefreshBox(isRefreshing = loading || (screen=="تصفح" && homePhotosLoading), onRefresh = { if (!loading && (screen!="تصفح" || !homePhotosLoading)) revision++ }, modifier = Modifier.weight(1f)) {
+                LazyColumn(Modifier.fillMaxSize().then(if (screen == "المحفظة") Modifier.imePadding() else Modifier), state=mainListState, contentPadding = PaddingValues(top = 6.dp, bottom = when(screen) {"العرض"->68.dp;"تصفح"->12.dp;else->24.dp}), verticalArrangement = Arrangement.spacedBy(if (screen == "تصفح") 8.dp else 12.dp)) {
                     if ((loading && rows.isEmpty() && screen in listOf("دردشة", "الحجوزات", "المحفوظات", "ريلز")) || (loading && services.isEmpty() && screen == "العرض")) item { LuxurySkeletonCards() }
                     when (screen) {
                         "تصفح" -> {
-                            item(key = "home_greeting") {
-                                RelaxiaHomeGreeting(profile, onProfile = { page = ""; tab = 4 })
-                            }
-                            item(key = "home_live_preview") {
+                            if (!livePreviewError && livePreview.isNotEmpty()) item(key = "home_live_preview") {
                                 RelaxiaActiveHomeStreams(
-                                    rooms = livePreview,
-                                    loading = livePreviewLoading,
-                                    unavailable = livePreviewError,
+                                    rooms = livePreview, loading = livePreviewLoading, unavailable = livePreviewError,
                                     onOpenRoom = { room ->
                                         selectedHomeRoomId = room.optString("id")
                                         open("البث المباشر")
                                     },
-                                    onBrowse = {
-                                        selectedHomeRoomId = ""
-                                        open("البث المباشر")
-                                    }
+                                    onBrowse = { selectedHomeRoomId = ""; open("البث المباشر") }
                                 )
                             }
-                            if(homeReels.isNotEmpty()) item(key="suggested_reels"){
-                                ServerHomeReelCovers(homeReels, onOpenReel={enterReels(preview=it)},
-                                    onOpenAll={enterReels()})
+                            item(key="suggested_reels"){
+                                ServerHomeReelCovers(homeReels, onOpenReel={enterReels(target=if(followingOnly)it.toString() else null,preview=it)},
+                                    onOpenAll={enterReels()}, following=followingOnly,
+                                    onFollowing={followingOnly=it},
+                                    onCreator={showCreator(it)})
                             }
                             item(key = "home_feed_heading") {
-                                Row(
-                                    Modifier.fillMaxWidth().padding(horizontal = 18.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                                ) {
-                                    Text("المجتمع", Modifier.weight(1f),
-                                        style = MaterialTheme.typography.titleMedium,
-                                        fontWeight = FontWeight.Bold, maxLines = 1)
-                                    FilterChip(!followingOnly, { followingOnly = false }, label = { Text("لك") })
-                                    FilterChip(followingOnly, { followingOnly = true }, label = { Text("أتابعهم") })
+                                Row(Modifier.fillMaxWidth().padding(horizontal=14.dp,vertical=4.dp),verticalAlignment=Alignment.CenterVertically){
+                                    Icon(Icons.Rounded.Groups,null,Modifier.size(26.dp),tint=MaterialTheme.colorScheme.primary)
+                                    Spacer(Modifier.width(5.dp))
+                                    Text("المجتمع",style=MaterialTheme.typography.titleMedium,fontWeight=FontWeight.Bold)
                                 }
                             }
-                            val visible = services
-                            if (visible.isEmpty() && homePhotos.isEmpty() && !homePhotosLoading && !homePhotosFailed && !loading && contentError.isBlank()) item(key = "home_empty") {
+                            if (homePhotos.isEmpty() && !homePhotosLoading && !homePhotosFailed && !loading && contentError.isBlank()) item(key = "home_empty") {
                                 CompactHomeEmpty { showCreationSheet = true }
                             }
                             items(homePhotos,key={ "feed-photo-"+it.optInt("id") }) { photo ->
@@ -1363,7 +1414,8 @@ internal fun ServerAppScreenContent(baseUrl: String, testApi: LayaliApi? = null)
                                         }},
                                         onDeleted={homePhotos=homePhotos.filterNot { it.optInt("id")==id }},
                                         onPlayReel={ reelId->enterReels(reelId.toString()) },
-                                        onOpenService={ offer->showService(offer) })
+                                        onOpenService={ offer->showService(offer) }, homePresentation=true,
+                                        onOwner={ photo.positiveServerId("owner_id")?.let { showCreator(it) } })
                                 }
                             }
                             if (homePhotosFailed || homePhotosCursor.isNotBlank()) item(key="more-home-photos") {
@@ -1371,12 +1423,18 @@ internal fun ServerAppScreenContent(baseUrl: String, testApi: LayaliApi? = null)
                                     if(homePhotosFailed) revision++ else homePhotosBefore=homePhotosCursor
                                 }) { Text(if(homePhotosFailed) "إعادة تحميل الصور" else "تحميل صور أقدم") }
                             }
-                            visible.forEach { service ->
-                                item(key = "feed-service-${service.optInt("id")}") {
-                                    FeedCard(service, { showCreator(service.optInt("owner_id")) }, { showService(service) }, { kind -> perform {
-                                        val updated = api.request("/api/services/${service.optInt("id")}/reaction", "POST", JSONObject().put("kind", kind).put("enabled", !service.optBoolean(if (kind == "like") "liked" else "saved")))
-                                        services = services.map { if (it.optInt("id") == updated.optInt("id")) updated else it }
-                                    } }, { startChat(service.optInt("owner_id"), service.publicAccountName("owner_name")) })
+                        }
+                        "المنشور" -> {
+                            sharedPhoto?.takeIf{sharedPhotoAccount==profile.optInt("id")}?.let { photo ->
+                                item(key="shared-photo-${photo.optInt("id")}") {
+                                    Column(Modifier.fillMaxWidth().padding(horizontal=14.dp)){
+                                        CreatorContentCard(api,photo,photo.optInt("owner_id")==profile.optInt("id"),
+                                            onChanged={sharedPhoto=JSONObject(it.toString()).put("kind","photo")},
+                                            onDeleted={sharedPhoto=null;back();revision++},
+                                            onPlayReel={enterReels(target=it.toString())},
+                                            onOpenService={showService(it)},homePresentation=true,
+                                            onOwner={photo.positiveServerId("owner_id")?.let{showCreator(it)}})
+                                    }
                                 }
                             }
                         }
@@ -1405,8 +1463,13 @@ internal fun ServerAppScreenContent(baseUrl: String, testApi: LayaliApi? = null)
                             } }
                         }
                         "دردشة" -> {
-                            val authorizedConversations = rows.takeIf { loadedRowsScreen=="دردشة" && conversationRowsOwner>0 && conversationRowsOwner==profile.optInt("id") }.orEmpty()
+                            val authorizedConversations = rows.takeIf { loadedRowsScreen=="دردشة" && conversationRowsOwner>0 && conversationRowsOwner==profile.optInt("id") && conversationRowsInbox==conversationInbox }.orEmpty()
                             val matchingConversations = authorizedConversations.filter { conversationMatches(it, conversationSearch) }
+                            if(requestsSupported)item(key="conversation-inboxes"){
+                                ConversationInboxSelector(conversationInbox, requestsUnread) {
+                                    if(it!=conversationInbox){conversationInbox=it;conversationSearch=""}
+                                }
+                            }
                             item {
                                 ConversationSearchField(conversationSearch, {conversationSearch=it.take(120)})
                                 if(conversationSearch.isNotBlank() && nextConversations.isNotBlank())
@@ -1420,7 +1483,10 @@ internal fun ServerAppScreenContent(baseUrl: String, testApi: LayaliApi? = null)
                                 Button(onClick = { open("محادثة جديدة") }, modifier = Modifier.weight(1f), shape = RoundedCornerShape(16.dp)) { Icon(Icons.Rounded.AddComment, null, Modifier.size(19.dp)); Spacer(Modifier.width(6.dp)); Text("محادثة جديدة") }
                                 OutlinedButton(onClick = { message = ""; open("الدعم وخدمة العملاء") }, shape = RoundedCornerShape(16.dp)) { Text("الدعم") }
                             } }
-                            if (authorizedConversations.isEmpty() && conversationSearch.isBlank() && !loading && contentError.isBlank()) item { ReferenceEmpty(Icons.Rounded.ChatBubbleOutline, "ابدأ حديثًا جديدًا", "اختر حسابًا وابدأ برسالة أو صورة أو تسجيل صوتي.") }
+                            if (authorizedConversations.isEmpty() && conversationSearch.isBlank() && !loading && contentError.isBlank())
+                                item { ReferenceEmpty(Icons.Rounded.ChatBubbleOutline,
+                                    when(conversationInbox){"requests"->"لا توجد طلبات رسائل";"ignored"->"لا توجد طلبات مخفية";else->"ابدأ حديثًا جديدًا"},
+                                    when(conversationInbox){"requests"->"الرسائل من أشخاص جدد تظهر هنا بهدوء."; "ignored"->"يمكنك مراجعة ما تجاهلته أو رفضته.";else->"اختر حسابًا وابدأ برسالة أو صورة أو تسجيل صوتي."}) }
                             if(conversationSearch.isNotBlank() && matchingConversations.isEmpty() && !loading && contentError.isBlank())
                                 item { ReferenceEmpty(Icons.Rounded.Search, "لا توجد نتائج مطابقة",
                                     if(nextConversations.isNotBlank()) "البحث في المحادثات المحمّلة. اضغط تحميل المزيد للبحث في الأقدم." else "جرّب اسمًا ظاهرًا أو رقم الحساب.") }
@@ -1867,16 +1933,17 @@ internal fun ServerAppScreenContent(baseUrl: String, testApi: LayaliApi? = null)
                         } }
                         "ريلز" -> if (!loading && contentError.isBlank()) item { ReferenceEmpty(Icons.Rounded.SmartDisplay, "شاهد اللحظات", "الريلز المنشورة ستظهر هنا فور رفعها.") }
                     }
-                        if(screen in listOf("تصفح","العرض","دردشة") && (if(screen=="دردشة")nextConversations.takeIf{conversationRowsOwner>0&&conversationRowsOwner==profile.optInt("id")}.orEmpty() else nextServices).isNotBlank())item(key="more-content"){
+                        if(screen in listOf("تصفح","العرض","دردشة") && (if(screen=="دردشة")nextConversations.takeIf{conversationRowsOwner>0&&conversationRowsOwner==profile.optInt("id")&&conversationRowsInbox==conversationInbox}.orEmpty() else nextServices).isNotBlank())item(key="more-content"){
                         TextButton(enabled=!pagingBusy,onClick={scope.launch{
                             pagingBusy=true
                             try{
                                 if(screen=="دردشة"){
                                     val owner=profile.optInt("id");val session=api.token
-                                    val cursor=nextConversations
-                                    if(session==null||owner<=0||conversationRowsOwner!=owner)return@launch
-                                    val result=api.request("/api/conversations?before=$cursor")
-                                    if(api.token!=session||profile.optInt("id")!=owner||loadedRowsScreen!="دردشة"||conversationRowsOwner!=owner)return@launch
+                                    val cursor=nextConversations;val inboxMode=conversationInbox
+                                    if(session==null||owner<=0||conversationRowsOwner!=owner||conversationRowsInbox!=inboxMode)return@launch
+                                    val result=api.request("/api/conversations?inbox=$inboxMode&before=$cursor")
+                                    if(api.token!=session||profile.optInt("id")!=owner||loadedRowsScreen!="دردشة"||conversationRowsOwner!=owner||conversationInbox!=inboxMode||conversationRowsInbox!=inboxMode)return@launch
+                                    requestsUnread=result.optInt("requests_unread",requestsUnread).coerceAtLeast(0)
                                     rows=(rows+result.rows()).distinctBy{it.optInt("id")}
                                     nextConversations=result.optString("next_cursor").takeUnless{it=="null"}.orEmpty()
                                 }
@@ -2529,10 +2596,10 @@ private fun ReelItemView(
             )
         })
 
-        if(locked){
+        if(locked || (buffering && row.optInt("price_cents", -1) == 0)){
             val cover=row.optString("preview_url")
-            if(cover.startsWith("https://"))ReferenceImage(cover,Modifier.fillMaxSize(),OpenedMediaScale)
-            Box(Modifier.fillMaxSize().background(Color(0x77051530)))
+            if(cover.startsWith("https://") && (!locked || row.optBoolean("preview_safe")))ReferenceImage(cover,Modifier.fillMaxSize(),OpenedMediaScale)
+            if(locked) Box(Modifier.fillMaxSize().background(Color(0x77051530)))
         }
         // Gradient scrims
         Box(
@@ -2935,44 +3002,6 @@ internal fun RelaxiaQuickShortcuts(
                 ){
                     Icon(icon,title,Modifier.size(18.dp),tint=MaterialTheme.colorScheme.primary)
                     Text(title,fontSize=13.sp,fontWeight=FontWeight.SemiBold,maxLines=1)
-                }
-            }
-        }
-    }
-}
-
-@Composable
-internal fun ServerHomeReelCovers(
-    rows: List<JSONObject>,
-    onOpenReel: (Int) -> Unit,
-    onOpenAll: () -> Unit,
-    image: @Composable (String, Modifier) -> Unit = { url, modifier -> ReferenceImage(url,modifier) }
-) {
-    val covered=rows.filter {
-        !it.optBoolean("owner_only") && it.optString("preview_url").startsWith("https://") &&
-            it.positiveServerId("id") != null
-    }.distinctBy { it.optInt("id") }
-    Column(Modifier.fillMaxWidth().padding(horizontal=14.dp)){
-        Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
-            Text("ريلز مقترحة",Modifier.weight(1f),style=MaterialTheme.typography.titleMedium,maxLines=1)
-            TextButton(onClick=onOpenAll){Text("عرض الكل",maxLines=1)}
-        }
-        if(covered.isNotEmpty()) LazyRow(horizontalArrangement=Arrangement.spacedBy(8.dp)){
-            items(covered,key={it.optInt("id")}){clip->
-                Surface(onClick={onOpenReel(clip.getInt("id"))},
-                    shape=RoundedCornerShape(14.dp),color=MaterialTheme.colorScheme.surfaceVariant){
-                    Column(Modifier.width(112.dp).padding(8.dp)){
-                        Box(Modifier.fillMaxWidth().height(118.dp)) {
-                            image(clip.optString("preview_url"),Modifier.matchParentSize())
-                            val locked=clip.optBoolean("locked")
-                            Icon(if(locked) Icons.Rounded.Lock else Icons.Rounded.PlayArrow,
-                                if(locked) "ريلز مدفوع" else "تشغيل",
-                                Modifier.align(Alignment.BottomEnd).padding(6.dp).size(24.dp)
-                                    .background(Color(0xAA101D37),CircleShape),tint=Color.White)
-                        }
-                        Text(clip.optString("caption").ifBlank{clip.publicAccountName("owner_name")},
-                            maxLines=1,overflow=TextOverflow.Ellipsis)
-                    }
                 }
             }
         }

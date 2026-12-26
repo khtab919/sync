@@ -1,6 +1,16 @@
 package com.example.ui.screens
 
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.clickable
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.material.icons.rounded.Verified
+import androidx.compose.material.icons.rounded.Favorite
+import androidx.compose.material.icons.rounded.FavoriteBorder
+import androidx.compose.material.icons.rounded.Share
+import androidx.compose.ui.platform.LocalContext
+import android.content.Intent
+import android.net.Uri
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Lock
@@ -23,9 +33,11 @@ import java.util.UUID
 internal fun CreatorContentCard(
     api:LayaliApi,item:JSONObject,mine:Boolean,
     onChanged:(JSONObject)->Unit,onDeleted:()->Unit,
-    onPlayReel:(Int)->Unit,onOpenService:(JSONObject)->Unit
+    onPlayReel:(Int)->Unit,onOpenService:(JSONObject)->Unit,
+    homePresentation:Boolean=false,onOwner:()->Unit={}
 ){
     val scope=rememberCoroutineScope()
+    val context=LocalContext.current
     val type=item.optString("kind")
     val id=item.optInt("id")
     val label=when(type){"photo"->"صورة مدفوعة";"reel"->"ريلز";else->item.optString("category","خدمة")}
@@ -37,6 +49,11 @@ internal fun CreatorContentCard(
         else->item.optString("image_url")
     }
     val endpoint=when(type){"photo"->"/api/paid-posts/"+id;"reel"->"/api/reels/"+id;else->"/api/services/"+id}
+    var photoAspect by remember(image){mutableFloatStateOf(16f/9f)}
+    var liked by remember(id,item.optBoolean("liked")) { mutableStateOf(item.optBoolean("liked")) }
+    var likeCount by remember(id,item.optLong("like_count",-1)) { mutableLongStateOf(item.optLong("like_count",-1)) }
+    var commentCount by remember(id,item.optLong("comment_count",-1)) { mutableLongStateOf(item.optLong("comment_count",-1)) }
+    var likeBusy by remember(id){mutableStateOf(false)}
     var busy by remember(id,type){mutableStateOf(false)}
     var error by remember(id,type){mutableStateOf("")}
     var purchase by remember(id,type){mutableStateOf(false)}
@@ -55,11 +72,31 @@ internal fun CreatorContentCard(
             finally{busy=false}
         }
     }
-    Card(Modifier.fillMaxWidth(),shape=RoundedCornerShape(20.dp)){
-        Column(Modifier.fillMaxWidth().padding(14.dp),verticalArrangement=Arrangement.spacedBy(9.dp)){
+    Card(Modifier.fillMaxWidth(),shape=RoundedCornerShape(if(homePresentation) 14.dp else 20.dp),
+        colors=CardDefaults.cardColors(containerColor=MaterialTheme.colorScheme.surface)){
+        Column(Modifier.fillMaxWidth().padding(if(homePresentation) 10.dp else 14.dp),verticalArrangement=Arrangement.spacedBy(if(homePresentation) 5.dp else 9.dp)){
             Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
-                Text(label,color=MaterialTheme.colorScheme.primary)
-                Spacer(Modifier.weight(1f))
+                if(homePresentation){
+                    val name=item.publicAccountName("owner_name")
+                    Row(Modifier.weight(1f).clickable(onClick=onOwner),verticalAlignment=Alignment.CenterVertically,
+                        horizontalArrangement=Arrangement.spacedBy(7.dp)){
+                        ReferenceAvatar(name,item.optInt("owner_frame"),38,item.optString("owner_avatar_url"))
+                        Column(Modifier.weight(1f)){
+                            Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(4.dp)){
+                                Text(name,style=MaterialTheme.typography.titleSmall,fontWeight=FontWeight.Bold,
+                                    maxLines=1,overflow=TextOverflow.Ellipsis,modifier=Modifier.weight(1f,false))
+                                if(item.optBoolean("identity_verified"))Icon(Icons.Rounded.Verified,"حساب موثق",Modifier.size(14.dp),tint=MaterialTheme.colorScheme.primary)
+                            }
+                            val id=publicAccountId(item.optString("owner_public_id"))
+                            val time=item.optString("created_at").takeIf{it.length>=16}?.take(16)?.replace('T',' ').orEmpty()
+                            val detail=listOf(if(id.isNotBlank())"ID: $id" else "",time).filter{it.isNotBlank()}.joinToString(" · ")
+                            if(detail.isNotBlank())Text(detail,style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.onSurfaceVariant,maxLines=1,overflow=TextOverflow.Ellipsis)
+                        }
+                    }
+                }else {
+                    Text(if(type=="photo"&&item.optInt("price_cents")==0)"صورة" else label,color=MaterialTheme.colorScheme.primary)
+                    Spacer(Modifier.weight(1f))
+                }
                 if(locked){
                     Icon(Icons.Rounded.Lock,null,Modifier.size(16.dp))
                     Text(" "+item.optInt("price_cents")+" كوين")
@@ -72,11 +109,11 @@ internal fun CreatorContentCard(
                     }
                 }
             }
-            Text(title,style=MaterialTheme.typography.titleMedium,fontWeight=FontWeight.Bold)
+            if(!homePresentation || item.optString("caption").isNotBlank()) Text(if(homePresentation)item.optString("caption") else title,style=if(homePresentation)MaterialTheme.typography.bodyMedium else MaterialTheme.typography.titleMedium,fontWeight=FontWeight.Bold)
             if(image.startsWith("https://")){
-                Box(Modifier.fillMaxWidth().height(210.dp)){
-                    if (!locked && type == "photo") OpenableFittedPhoto(image,Modifier.fillMaxSize())
-                    else ReferenceImage(image,Modifier.fillMaxSize())
+                Box(Modifier.fillMaxWidth().then(if(homePresentation)Modifier.aspectRatio(photoAspect.coerceIn(1f,3f)) else Modifier.height(210.dp))){
+                    if (!locked && type == "photo") OpenableFittedPhoto(image,Modifier.fillMaxSize(),fittedInline=homePresentation,onNaturalAspect={if(homePresentation&&it.isFinite()&&it>0)photoAspect=it})
+                    else ReferenceImage(image,Modifier.fillMaxSize(),if(homePresentation) ContentScale.Fit else ContentScale.Crop,onNaturalAspect={if(homePresentation&&it.isFinite()&&it>0)photoAspect=it})
                     if(locked)Surface(
                         color=Color(0xB20F2342),shape=RoundedCornerShape(16.dp),
                         modifier=Modifier.align(Alignment.Center)){
@@ -99,6 +136,45 @@ internal fun CreatorContentCard(
                 }
                 type=="reel"->OutlinedButton(onClick={onPlayReel(id)},
                     modifier=Modifier.fillMaxWidth()){Text("تشغيل الريلز")}
+            }
+            if(homePresentation && type=="photo"){
+                val share=photoShareReference(item,api.origin)
+                val canLike=item.optInt("engagement_version")>=1 && item.optBoolean("can_like") && !locked && !mine
+                HorizontalDivider(color=MaterialTheme.colorScheme.outlineVariant)
+                Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(2.dp)){
+                    if(canLike) TextButton(enabled=!likeBusy,onClick={
+                        likeBusy=true;error=""
+                        scope.launch{
+                            try{
+                                val result=api.request("/api/paid-posts/$id/like","POST",JSONObject().put("enabled",!liked))
+                                if(!result.has("liked")||result.optLong("like_count",-1)<0)throw IllegalStateException("reaction unconfirmed")
+                                liked=result.getBoolean("liked");likeCount=result.getLong("like_count")
+                            }catch(e:CancellationException){throw e}
+                            catch(_:Exception){error="تعذّر تسجيل الإعجاب. جرّب مجددًا."}
+                            finally{likeBusy=false}
+                        }
+                    },modifier=Modifier.weight(1f),contentPadding=PaddingValues(horizontal=2.dp)){
+                        Icon(if(liked) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
+                            if(liked)"إلغاء الإعجاب" else "إعجاب",Modifier.size(18.dp),
+                            tint=if(liked) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary)
+                        Spacer(Modifier.width(4.dp))
+                        Text(if(likeCount>=0)"إعجاب $likeCount" else "إعجاب",style=MaterialTheme.typography.labelSmall,maxLines=1)
+                    }
+                    if(!canLike && item.optInt("engagement_version")>=1 && likeCount>=0) Text("إعجاب $likeCount",Modifier.weight(1f),style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.onSurfaceVariant,maxLines=1)
+                    if(item.optBoolean("comments_allowed"))Box(Modifier.weight(1f),contentAlignment=Alignment.Center){
+                        PublicationComments(api,"photo",id, count=commentCount.takeIf{it>=0},onCount={commentCount=it})
+                    }
+                    if(share!=null)TextButton(onClick={
+                        try{
+                            val intent=Intent(Intent.ACTION_SEND).setType("text/plain")
+                                .putExtra(Intent.EXTRA_TEXT,share)
+                            context.startActivity(Intent.createChooser(intent,"مشاركة الصورة"))
+                        }catch(_:Exception){error="تعذّرت مشاركة الرابط."}
+                    },modifier=Modifier.weight(1f),contentPadding=PaddingValues(horizontal=2.dp)){
+                        Icon(Icons.Rounded.Share,"مشاركة",Modifier.size(18.dp))
+                        Spacer(Modifier.width(4.dp));Text("مشاركة",maxLines=1)
+                    }
+                }
             }
             if(error.isNotBlank())Text(error,color=MaterialTheme.colorScheme.error)
             if(busy)LinearProgressIndicator(Modifier.fillMaxWidth())
@@ -147,4 +223,17 @@ internal fun CreatorContentCard(
             }}
         ){Text("حفظ")}},
         dismissButton={TextButton(onClick={editing=false}){Text("إلغاء")}})
+}
+
+/** Only the exact same-origin canonical public photo link can enter Android's Sharesheet.
+ * Do not share signed media grants, captions, private or paid references. */
+internal fun photoShareReference(item:JSONObject,origin:String):String? {
+    if(item.optInt("engagement_version")<1 || item.optBoolean("owner_only",true) ||
+        item.optBoolean("locked",true) || item.optInt("price_cents",-1)!=0) return null
+    val id=item.positiveServerId("id")?:return null
+    val base=Uri.parse(origin)
+    if(base.scheme!="https" || base.host.isNullOrBlank() || base.userInfo!=null ||
+        !base.query.isNullOrEmpty() || base.fragment!=null) return null
+    val expected=origin.trimEnd('/')+"/s/photo/$id"
+    return item.optString("share_url").takeIf{ it==expected }
 }

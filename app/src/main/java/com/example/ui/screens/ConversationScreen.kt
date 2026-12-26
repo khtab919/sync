@@ -59,6 +59,7 @@ internal fun ConversationScreen(api: LayaliApi, peerId: Int, peerName: String, m
     var actualPeer by remember { mutableStateOf(peerName.takeUnless { it.startsWith("حساب #") }.orEmpty().ifBlank{cached.lastOrNull()?.let{if(it.optInt("sender_id")==myId)it.publicAccountName("recipient_name")else it.publicAccountName("sender_name")}.orEmpty()}) }
     var peerPublicId by remember { mutableStateOf("") }
     var confirmedPeerId by remember(api.token,myId,peerId) { mutableStateOf<Int?>(null) }
+    var requestState by remember(api.token,myId,peerId) { mutableStateOf(ConversationRequestState()) }
     var peerAvatar by remember(peerId) { mutableStateOf("") }
     var peerFrame by remember(peerId) { mutableIntStateOf(0) }
     var peerVerified by remember { mutableStateOf(false) }
@@ -100,6 +101,7 @@ internal fun ConversationScreen(api: LayaliApi, peerId: Int, peerName: String, m
         val result=api.request("/api/messages/$peerId")
         if(api.token!=originalSession||originalSession==null)return
         confirmedPeerId = confirmedConversationPeer(result.optJSONObject("peer"), peerId, myId)
+        requestState = conversationRequestState(result.optJSONObject("request"))
         loadError=""
         result.optJSONObject("peer")?.let { actualPeer=it.publicAccountName();peerPublicId=publicAccountId(it.optString("public_id"));peerAvatar=it.optString("avatar_url");peerFrame=it.optInt("selected_frame");peerVerified=it.optBoolean("identity_verified");peerPrice=it.optLong("chat_price_cents");peerOnline=it.optBoolean("online");presenceKnown=it.has("online") }
         val a=result.optJSONArray("items")
@@ -114,11 +116,13 @@ internal fun ConversationScreen(api: LayaliApi, peerId: Int, peerName: String, m
     }
     fun clearTemporary(source:Uri?) { if(source?.scheme=="file")source.path?.let{File(it)}?.takeIf{it.parentFile==context.cacheDir && it.name.startsWith("relaxia-voice-")}?.delete() }
     fun queueActual(source:Uri?,kind:String,text:String,cost:Long,mediaPrice:Long) {
+        if(!requestState.canSend){error="انتظر قبول طلب الرسالة.";clearTemporary(source);return}
         val replyId=replyTarget?.optInt("id")?.takeIf{it>0};replyTarget=null
         if(source==null){try{outbox.text(text,cost,replyId);pending=outbox.read();if(body.trim()==text)changeBody("");error=""}catch(e:Exception){error="تعذّر حفظ الرسالة للإرسال."};return}
         scope.launch { try{withContext(Dispatchers.IO){outbox.file(source,kind,cost,mediaPrice,replyId)};pending=withContext(Dispatchers.IO){outbox.read()};error=""}catch(e:Exception){error="تعذّر حفظ الملف. الحد الأقصى 8MB."}finally{clearTemporary(source)} }
     }
     fun enqueue(source:Uri?,kind:String) {
+        if(!requestState.canSend){error="انتظر قبول طلب الرسالة.";clearTemporary(source);return}
         if(peerPrice>0 || (isSeller && kind in listOf("chat_image","chat_video"))) {
             stagedUri=source;stagedKind=kind;stagedText=body.trim();stagedCost=peerPrice;mediaPriceInput="0";staged=true
         } else queueActual(source,kind,body.trim(),0,0)
@@ -129,6 +133,7 @@ internal fun ConversationScreen(api: LayaliApi, peerId: Int, peerName: String, m
         scope.launch { try { block(); refresh() } catch(e: CancellationException) { throw e } catch(e: Exception) { error = if(e.message == "calls_setup_required") "خدمة المكالمات غير مهيأة على الخادم مؤقتًا. الرسائل لا تتأثر." else if(e.message == "call_busy") "أحد الطرفين مشغول بمكالمة أخرى." else if(e.message == "recipient_unavailable") "لا يمكن بدء مكالمة مع هذا الحساب حاليًا." else if(e.message == "too_many_calls") "تم إرسال عدة طلبات اتصال. انتظر قليلًا ثم حاول مجددًا." else if(e.message == "paid_booking_required") "هذه المكالمة تتطلب حجزًا مقبولًا." else if(e.message == "paid_chat_requires_verified_payment") "هذه المحادثة مدفوعة؛ لم تُرسل الرسالة ولم يُخصم رصيد." else commerceError(e) } finally { busy = false } }
     }
     fun beginCall(mode:String){
+        if(!requestState.canCall){error="اقبل طلب المراسلة أولًا قبل الاتصال.";return}
         if(peerPrice>0)perform{
             val result=api.request("/api/bookings").optJSONArray("items")
             val choices=if(result==null)emptyList()else(0 until result.length()).map{result.getJSONObject(it)}.filter{it.optInt("owner_id")==peerId&&it.optString("status")=="accepted"}
@@ -144,7 +149,7 @@ internal fun ConversationScreen(api: LayaliApi, peerId: Int, peerName: String, m
         if(send&&valid&&file!=null) enqueue(Uri.fromFile(file),"chat_audio") else file?.delete()
     }
     val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        if(granted && !busy && !recording) {
+        if(granted && !busy && !recording && requestState.canSend) {
             runCatching {
                 voice.pause()
                 val file = File.createTempFile("relaxia-voice-", ".m4a", context.cacheDir)
@@ -186,7 +191,7 @@ internal fun ConversationScreen(api: LayaliApi, peerId: Int, peerName: String, m
                     if(first.has("reply_to"))payload.put("reply_to",first.getInt("reply_to"))
                     if(first.has("attachment_id"))payload.put("attachment_id",first.getString("attachment_id"))
                     try{val sent=api.request("/api/messages/$peerId","POST",payload);rows=rows.filterNot{it.optString("client_key")==first.optString("client_key")}+sent;withContext(Dispatchers.IO){outbox.remove(first.getString("client_key"))};error=""}
-                    catch(e:Exception){if(e.message in listOf("paid_chat_requires_verified_payment","recipient_unavailable","invalid_body","invalid_attachment","message_request_conflict","paid_price_changed","insufficient_balance","creator_account_required","invalid_media_price")){first.put("failed",true).put("failure_reason",if(e.message=="insufficient_balance")"الرصيد غير كافٍ"else if(e.message=="paid_price_changed")"تغيّر سعر الرسالة. أعد تأكيد السعر."else"تعذّر الإرسال");withContext(Dispatchers.IO){outbox.update(first)}}else throw e}
+                    catch(e:Exception){if(e.message in listOf("paid_chat_requires_verified_payment","recipient_unavailable","invalid_body","invalid_attachment","message_request_conflict","message_request_waiting","paid_price_changed","insufficient_balance","creator_account_required","invalid_media_price")){first.put("failed",true).put("failure_reason",if(e.message=="insufficient_balance")"الرصيد غير كافٍ"else if(e.message=="paid_price_changed")"تغيّر سعر الرسالة. أعد تأكيد السعر."else if(e.message=="message_request_waiting")"بلغت حد الرسائل. انتظر موافقة الطرف الآخر."else"تعذّر الإرسال");withContext(Dispatchers.IO){outbox.update(first)}}else throw e}
                     pending=withContext(Dispatchers.IO){outbox.read()}
                 } else if(first!=null&&!reliable) error=if(versionKnown)"حدّث الخادم لتفعيل الإرسال الموثوق وحالات تسليم الرسائل."else"بانتظار الاتصال لإرسال الرسائل…"
             }catch(e:CancellationException){throw e}catch(e:Exception){error="بانتظار الاتصال لإرسال الرسائل…"}
@@ -224,11 +229,19 @@ internal fun ConversationScreen(api: LayaliApi, peerId: Int, peerName: String, m
         containerColor = conversationColors().background,
         topBar = { ChatHeader(actualPeer.ifBlank { "المحادثة" }, { if(recording) finishRecording(false); back() }, { beginCall("audio") }, buy, !busy && !recording, peerPublicId, peerAvatar, video = { beginCall("video") }, verified = peerVerified, priceCoins = peerPrice, online = peerOnline, presenceKnown = presenceKnown, block={blockConfirm=true},frame=peerFrame,
             openProfile=if(openPeerProfile!=null&&confirmedPeerId==peerId&&!busy&&!recording&&!staged)
-                ({ voice.pause(); openPeerProfile(peerId) { error=it } }) else null) },
+                ({ voice.pause(); openPeerProfile(peerId) { error=it } }) else null, callEnabled=!busy&&!recording&&requestState.canCall) },
         bottomBar = {
             Surface(color = MaterialTheme.colorScheme.surface, tonalElevation = 3.dp) {
                 Column(Modifier.fillMaxWidth().navigationBarsPadding().imePadding()) {
                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                    ConversationRequestBanner(requestState,busy,
+                        onDecision={action->
+                            perform{
+                                val result=api.request("/api/messages/$peerId/request","POST",JSONObject().put("action",action))
+                                requestState=conversationRequestState(result.optJSONObject("request"))
+                                if(action!="accept")back()
+                            }
+                        }, onBlock={blockConfirm=true})
                     replyTarget?.let { target ->
                         Surface(
                             Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
@@ -278,7 +291,7 @@ internal fun ConversationScreen(api: LayaliApi, peerId: Int, peerName: String, m
                             TextButton(onClick = { finishRecording(false) }) { Text("إلغاء") }
                         }
                     } else {
-                        ChatComposer(body, { changeBody(it.take(2000)) }, busy, { chooseAttachment = true },
+                        ChatComposer(body, { changeBody(it.take(2000)) }, busy||!requestState.canSend, { chooseAttachment = true },
                             { permission.launch(Manifest.permission.RECORD_AUDIO) }) { enqueue(null, "text") }
                     }
                 }
@@ -326,14 +339,14 @@ internal fun ConversationScreen(api: LayaliApi, peerId: Int, peerName: String, m
                     when(date) { java.time.LocalDate.now() -> "اليوم"; java.time.LocalDate.now().minusDays(1) -> "أمس"; else -> date.format(java.time.format.DateTimeFormatter.ofPattern("d MMM", java.util.Locale.forLanguageTag("ar"))) }
                 }.getOrDefault(day))
                 CompositionLocalProvider(LocalVoicePlayback provides voice) {
-                    ChatBubble(message,mine,{}, {openCall(it)}, {key->scope.launch{val row=outbox.read().firstOrNull{it.optString("client_key")==key};if(row!=null){if(row.optString("failure_reason").contains("سعر")){retryKey=key;stagedCost=peerPrice;stagedText=row.optString("body");stagedUri=null;stagedKind="retry";mediaPriceInput="0";staged=true}else{row.remove("failed");withContext(Dispatchers.IO){outbox.update(row)};pending=outbox.read()}}}}, {key->scope.launch{withContext(Dispatchers.IO){outbox.remove(key)};pending=outbox.read()}}, peerName = actualPeer, peerAvatar = peerAvatar, peerFrame=peerFrame, unlock = { unlockTarget=message }, reply={replyTarget=message},delete={deleteTarget=message})
+                    ChatBubble(message,mine,{}, {openCall(it)}, {key->scope.launch{val row=outbox.read().firstOrNull{it.optString("client_key")==key};if(row!=null&&requestState.canSend){if(row.optString("failure_reason").contains("سعر")){retryKey=key;stagedCost=peerPrice;stagedText=row.optString("body");stagedUri=null;stagedKind="retry";mediaPriceInput="0";staged=true}else{row.remove("failed");withContext(Dispatchers.IO){outbox.update(row)};pending=outbox.read()}}}}, {key->scope.launch{withContext(Dispatchers.IO){outbox.remove(key)};pending=outbox.read()}}, peerName = actualPeer, peerAvatar = peerAvatar, peerFrame=peerFrame, unlock = { unlockTarget=message }, reply={replyTarget=message},delete={deleteTarget=message})
                 }
             }
         }
         }
     }
     deleteTarget?.let{target->AlertDialog(onDismissRequest={deleteTarget=null},title={Text("حذف الرسالة للجميع")},text={Text("يُحذف محتوى الرسالة من المحادثة. تبقى سجلات العملية المالية الضرورية.")},confirmButton={TextButton({deleteTarget=null;perform{api.request("/api/messages/${target.optInt("id")}/action","POST",JSONObject().put("action","delete"))}}){Text("حذف")}},dismissButton={TextButton({deleteTarget=null}){Text("إلغاء")}})}
-    if(blockConfirm)AlertDialog(onDismissRequest={blockConfirm=false},title={Text("حظر $actualPeer")},text={Text("لن تتاح الرسائل والمكالمات والبث بينكما. يمكنك إلغاء الحظر من إعدادات الخصوصية.")},confirmButton={TextButton({blockConfirm=false;perform{api.request("/api/blocks","POST",JSONObject().put("user_id",peerId).put("blocked",true));back()}}){Text("حظر")}},dismissButton={TextButton({blockConfirm=false}){Text("إلغاء")}})
+    if(blockConfirm)AlertDialog(onDismissRequest={blockConfirm=false},title={Text("حظر $actualPeer")},text={Text("لن تتاح الرسائل والمكالمات والبث بينكما. يمكنك إلغاء الحظر من إعدادات الخصوصية.")},confirmButton={TextButton({blockConfirm=false;perform{if(requestState.isIncoming)api.request("/api/messages/$peerId/request","POST",JSONObject().put("action","block"))else api.request("/api/blocks","POST",JSONObject().put("user_id",peerId).put("blocked",true));back()}}){Text("حظر")}},dismissButton={TextButton({blockConfirm=false}){Text("إلغاء")}})
     if(paidCallChoices.isNotEmpty())AlertDialog(onDismissRequest={paidCallChoices=emptyList()},title={Text("اختر الحجز المقبول")},text={Column{paidCallChoices.forEach{booking->TextButton({paidCallChoices=emptyList();perform{val call=api.request("/api/calls","POST",JSONObject().put("peer_id",peerId).put("mode",pendingCallMode).put("booking_id",booking.getString("id")));openCall(call.getString("id"))}}){Text(booking.optString("title")+" · "+booking.optInt("duration_minutes")+" دقيقة")}}}},confirmButton={TextButton({paidCallChoices=emptyList()}){Text("إغلاق")}})
     if(staged) AlertDialog(onDismissRequest={staged=false;clearTemporary(stagedUri);stagedUri=null},title={Text("تأكيد الإرسال")},text={Column(verticalArrangement=Arrangement.spacedBy(10.dp)){
         Text(if(stagedCost>0)"سيُخصم $stagedCost كوين بعد التأكيد لإرسال هذه الرسالة."else"إرسال مرفق خاص إلى $actualPeer")
