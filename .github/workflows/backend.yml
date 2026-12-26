@@ -143,3 +143,22 @@ jobs:
           name: Relaxia-live-stage-previews
           path: ${{ runner.temp }}/live-previews
           if-no-files-found: ignore
+  web-home:
+    runs-on: ubuntu-24.04
+    env:
+      DJANGO_SECRET_KEY: web-home-test-only
+      POSTGRES_PASSWORD: web-home-test-only
+      LAYALI_TESTING: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: |
+          pip install -r backend/requirements.txt
+          npm install --prefix "$RUNNER_TEMP/ui" playwright@1.56.1
+          if ! command -v ffmpeg; then sudo apt-get update && sudo apt-get install -y ffmpeg; fi
+          NODE_PATH="$RUNNER_TEMP/ui/node_modules" node backend/qa/web_home_browser.cjs

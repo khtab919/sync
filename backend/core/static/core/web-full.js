@@ -39,7 +39,7 @@ if (viewer) {
       const video = el('video');
       video.muted = video.playsInline = true;
       video.preload = 'metadata';
-      video.onloadedmetadata = () => { video.currentTime = Math.min(1, video.duration / 3) || 0; };
+      video.onloadedmetadata = () => { video.currentTime = Number.isFinite(video.duration) ? Math.min(1, video.duration / 3) : 0; };
       video.onerror = () => video.remove();
       video.src = target.dataset.src;
       target.prepend(video);
