@@ -51,7 +51,23 @@ const roomMusic=window.RelaxiaRoomAudio?.create({
 window.relaxiaStopRoomAudio=()=>roomMusic?.suspend();
 window.relaxiaRoomAudioInvalid=()=>roomMusic?.invalid();
 function updateRoomMusic(){const b=$('roomMusic'),ready=!!roomMusic?.allowed();if(b)b.hidden=!ready;$('stage').classList.toggle('has-room-music',ready);if(!ready){if(roomMusicBackground)roomMusic?.suspend();else roomMusic?.stop()}}
-function roomMusicSheet(){if(!roomMusic?.allowed())return;roomMusic.mount(sheet('إضافة موسيقى','music'));}
+function roomMusicUnavailableReason(){
+ const status=state.room_audio_status||config.roomAudioStatus;
+ if(status==='free_public_required')return 'الموسيقى متاحة لصاحب الغرفة الصوتية المجانية والعامة وغير المقفلة فقط.';
+ if(status==='disabled')return 'خدمة الموسيقى غير مفعّلة حاليًا على الخادم.';
+ if(status==='moderation')return 'الموسيقى غير متاحة أثناء تقييد صلاحية الميكروفون.';
+ if(config.roomAudioEnabled!==true||window.LayaliLive?.canPickRoomAudio?.()!==true)return 'أعد الدخول إلى غرفتك الصوتية المجانية من أحدث تطبيق Relaxia للتحقق من إتاحة مكتبة الهاتف.';
+ if(!roomMusic||!window.AudioContext||!Track.Source.ScreenShareAudio)return 'محرك الصوت على الهاتف غير متوافق. حدّث Android System WebView.';
+ if(room?.state!==ConnectionState.Connected||roomMusicBackground)return 'انتظر حتى يكتمل اتصال الغرفة ثم أعد فتح خيارات الموسيقى.';
+ return 'لم يسمح الخادم بنشر مسار الموسيقى بعد. تحقق من اتصال الغرفة ثم أعد فتح الخيارات.';
+}
+function roomMusicSheet(){
+ if(config.owner!==true||config.mode!=='audio')return;
+ if(roomMusic?.allowed()){roomMusic.mount(sheet('إضافة موسيقى','music'));return}
+ const box=sheet('موسيقى الغرفة');
+ const reason=document.createElement('p');reason.setAttribute('role','status');reason.textContent=roomMusicUnavailableReason();box.append(reason);
+ settingTool(box,'music','التحقق مرة أخرى',roomMusicSheet);
+}
 let preparedTracks=[],mediaFault=false,mediaReady=false;
 const path='/api/live/'+config.id+'/control';
 document.body.classList.toggle('audio-mode',config.mode==='audio');
@@ -513,7 +529,7 @@ function settingTool(box,icon,label,fn,cls=''){
 function moreSheet(){
  const box=sheet('إعدادات وأدوات البث');
  sectionHeading(box,'الصوت والمقاعد');
- if(roomMusic?.allowed())settingTool(box,'music','إضافة موسيقى من الهاتف',roomMusicSheet);
+ if(config.owner===true&&config.mode==='audio')settingTool(box,'music',roomMusic?.allowed()?'إضافة موسيقى من الهاتف':'موسيقى الغرفة · التحقق من الإتاحة',roomMusicSheet);
  if(config.mode==='audio'&&!config.owner&&hasRemoteRoomMusic())settingTool(box,'music',roomMusicMuted?'تشغيل الموسيقى':'كتم الموسيقى فقط',()=>{roomMusicMuted=!roomMusicMuted;for(const el of document.querySelectorAll('audio[data-room-music]'))el.muted=speakerMuted||roomMusicMuted;moreSheet()});
  if(config.mode==='audio')settingTool(box,'speaker',speakerMuted?'تشغيل صوت الغرفة':'كتم صوت الغرفة',()=>{$('sheet').close();$('speaker').click()});
  if(speaking){

@@ -68,6 +68,30 @@ class PublicRoomAudioTests(TestCase):
         with patch.dict(os.environ,{'LAYALI_ROOM_AUDIO_ENABLED':'0'}):
             self.assertEqual(self.authorize(token),403)
 
+    def test_owner_music_availability_reason_does_not_grant_source(self):
+        from .live_stage import snapshot
+        with patch.dict(os.environ,{'LAYALI_ROOM_AUDIO_ENABLED':'0'}):
+            row=self.room()
+            self.assertEqual(snapshot(row,self.owner)['room_audio_status'],'disabled')
+            self.assertNotIn('screen_share_audio',self.sources(row,self.owner))
+        with patch.dict(os.environ,{'LAYALI_ROOM_AUDIO_ENABLED':'1'}):
+            self.assertEqual(snapshot(row,self.owner)['room_audio_status'],'ready')
+            self.join(row,self.viewer)
+            self.assertEqual(snapshot(row,self.viewer)['room_audio_status'],'unavailable')
+            self.assertNotIn('screen_share_audio',self.sources(row,self.viewer))
+            admitted=self.join(row,self.owner).json()
+            page=self.client.post(f'/api/live/{row.pk}/room',{'ticket':admitted['ticket']})
+            self.assertContains(page,'"roomAudioStatus": "ready"')
+            row.password_hash='synthetic-lock'
+            row.save(update_fields=['password_hash'])
+            self.assertEqual(snapshot(row,self.owner)['room_audio_status'],'free_public_required')
+            self.assertNotIn('screen_share_audio',self.sources(row,self.owner))
+            row.password_hash=''
+            row.save(update_fields=['password_hash'])
+            LiveAdmission.objects.filter(broadcast=row,user=self.owner).update(forced_mic_mute=True)
+            self.assertEqual(snapshot(row,self.owner)['room_audio_status'],'moderation')
+            self.assertNotIn('screen_share_audio',self.sources(row,self.owner))
+
     def test_paid_locked_invited_video_and_forced_mute_never_get_music(self):
         with patch.dict(os.environ,{'LAYALI_ROOM_AUDIO_ENABLED':'1'}):
             row=self.room()

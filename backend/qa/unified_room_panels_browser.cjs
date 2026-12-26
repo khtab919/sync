@@ -120,7 +120,7 @@ async function click(page,name){await page.getByRole('button',{name,exact:true})
      }else{
        await page.locator('#follow').click();await check('members','followers',true);assert.ok(await page.getByText('متابع تجريبي',{exact:true}).count());await close(page);
        await page.locator('#more').click();await click(page,'إضافة موسيقى من الهاتف');await check('music','music',true);
-       const pick=page.getByRole('button',{name:'اختيار من الهاتف',exact:true});assert.equal(await pick.isDisabled(),true);
+       const pick=page.getByRole('button',{name:'فتح مكتبة الهاتف أو اختيار مقطع',exact:true});assert.equal(await pick.isDisabled(),true);
        await page.getByRole('checkbox').check();assert.equal(await pick.isEnabled(),true);
        const rights=await page.locator('.music-rights').evaluate(el=>({display:getComputedStyle(el).display,dir:getComputedStyle(el).flexDirection,h:el.getBoundingClientRect().height}));assert.equal(rights.display,'flex');assert.equal(rights.dir,'row');assert.ok(rights.h>=44);
        if(process.env.LIVE_PREVIEW_DIR)await page.screenshot({path:path.join(process.env.LIVE_PREVIEW_DIR,'unified-'+key+'-music-enabled-'+w+'.png')});
@@ -139,7 +139,11 @@ async function click(page,name){await page.getByRole('button',{name,exact:true})
    await page.close();console.log(`PASS unified ${w}x${h} ${key}: actual sheets and role restrictions, lower stage, touch, scroll, cancel, reduced viewport`);
   }
   const restricted=await setup(browser,w,h,'audio','host','dark',true);
-  await restricted.locator('#more').click();assert.equal(await restricted.getByRole('button',{name:'إضافة موسيقى من الهاتف',exact:true}).count(),0);await restricted.close();
+  await restricted.locator('#more').click();assert.equal(await restricted.getByRole('button',{name:'إضافة موسيقى من الهاتف',exact:true}).count(),0);
+  await restricted.evaluate(()=>{state.room_audio_status='free_public_required'});
+  await click(restricted,'موسيقى الغرفة · التحقق من الإتاحة');
+  assert.ok(await restricted.getByText('الموسيقى متاحة لصاحب الغرفة الصوتية المجانية والعامة وغير المقفلة فقط.',{exact:true}).isVisible());
+  assert.equal(await restricted.locator('input[type=file]').count(),0);await restricted.close();
  }
  }finally{await browser.close()}
 })().catch(e=>{console.error(e);process.exitCode=1});

@@ -35,7 +35,7 @@ function tone(){
  const mic=p=>p.evaluate(()=>{const x=room.localParticipant.getTrackPublication(Track.Source.Microphone);return {sid:x?.trackSid||'',muted:!!x?.isMuted}});
  async function play(host){
   await host.locator('#roomMusic').click();
-  const check=host.locator('#sheetBody input[type=checkbox]');if(!await check.isChecked())await check.check();
+  const check=host.getByRole('checkbox',{name:'أؤكد أن لدي حق بث الملف المختار'});if(!await check.isChecked())await check.check();
   await host.locator('#sheetBody input[type=file]').setInputFiles({name:'synthetic-tone.wav',mimeType:'audio/wav',buffer:tone()});
   assert.equal(await host.evaluate(()=>!!room.localParticipant.getTrackPublication(Track.Source.ScreenShareAudio)),false,'selection must not publish');
   await host.getByRole('button',{name:'تشغيل',exact:true}).click();
@@ -97,12 +97,37 @@ function tone(){
   await host.locator('#micQuick').click();
   await host.waitForFunction(()=>room.localParticipant.getTrackPublication(Track.Source.Microphone)?.isMuted,null,{timeout:10000});
   const originalMic=await mic(host);
+  // Test-only graph tap: inspect actual decoded host monitor while the
+  // existing guest sampler independently verifies real SFU RTP and audio.
+  await host.evaluate(()=>{
+   const createInput=AudioContext.prototype.createMediaElementSource,createGain=AudioContext.prototype.createGain;
+   AudioContext.prototype.createMediaElementSource=function(...args){this.syntheticRoomAudio=true;return createInput.apply(this,args)};
+   AudioContext.prototype.createGain=function(...args){
+    const gain=createGain.apply(this,args),ctx=this,connect=gain.connect;
+    gain.connect=function(dest,...rest){
+     if(ctx.syntheticRoomAudio&&dest===ctx.destination){
+      const a=ctx.createAnalyser(),silent=createGain.call(ctx);silent.gain.value=0;
+      connect.call(gain,a);a.connect(silent);silent.connect(ctx.destination);
+      window.syntheticMonitor={ctx,gain,rms:()=>{const x=new Float32Array(a.fftSize);a.getFloatTimeDomainData(x);return Math.sqrt(x.reduce((sum,v)=>sum+v*v,0)/x.length)}};
+     }
+     return connect.call(gain,dest,...rest);
+    };return gain;
+   };
+  });
+  const monitorRms=audible=>host.waitForFunction(audible=>{const m=window.syntheticMonitor;return m?.ctx.state==='running'&&(audible?m.rms()>.01:m.rms()<.004)},audible,{timeout:15000,polling:100});
   const guest=await open(1);
   assert.equal(await guest.locator('#roomMusic').count(),0);
   assert.equal(await guest.evaluate(()=>state.publish_sources?.includes('screen_share_audio')||false),false);
   assert.equal((await api(1,'/api/live/'+row.id)).value.payment_status,'free');
   await play(host);const musicSid=await remote(host,guest);assert.deepEqual(await mic(host),originalMic);
-  console.log('PASS distinct actual LiveKit inbound RTP + decoded tone; host-only');
+  assert.equal(await host.getByRole('checkbox',{name:'استمع على هاتفي'}).isChecked(),true);
+  await monitorRms(true);
+  await host.getByRole('checkbox',{name:'استمع على هاتفي'}).uncheck();await monitorRms(false);
+  await remote(host,guest,true,musicSid,'host-monitor-muted');
+  await host.getByRole('checkbox',{name:'استمع على هاتفي'}).check();await monitorRms(true);
+  await remote(host,guest,true,musicSid,'host-monitor-unmuted');
+  assert.deepEqual(await mic(host),originalMic);
+  console.log('PASS distinct actual LiveKit inbound RTP + decoded host monitor and guest tone; host-only');
   await guest.locator('#more').click();
   try{await guest.getByRole('button',{name:'كتم الموسيقى فقط',exact:true}).click({timeout:10000})}catch(e){
    console.error('music-only menu diagnostics',JSON.stringify({guest:await guest.evaluate(()=>({room:room.state,music:[...room.remoteParticipants.values()].map(p=>{const pub=p.getTrackPublication(Track.Source.ScreenShareAudio);return pub?{source:pub.source,sid:pub.trackSid,subscribed:pub.isSubscribed,ready:pub.track?.mediaStreamTrack?.readyState}:null}),audio:[...document.querySelectorAll('audio[data-live-remote]')].map(a=>({music:a.dataset.roomMusic||null,muted:a.muted}))})),host:await host.evaluate(()=>{const p=room.localParticipant.getTrackPublication(Track.Source.ScreenShareAudio);return {room:room.state,source:p?.source,sid:p?.trackSid,ready:p?.track?.mediaStreamTrack?.readyState,grant:state.publish_sources?.includes('screen_share_audio'),allowed:roomMusic?.allowed()}})}));throw e;
@@ -110,18 +135,20 @@ function tone(){
   assert.equal(await guest.evaluate(()=>document.querySelectorAll('audio[data-room-music]').length>0&&[...document.querySelectorAll('audio[data-room-music]')].every(x=>x.muted)),true);
   assert.equal(await guest.evaluate(()=>speakerMuted),false);
   await guest.getByRole('button',{name:'تشغيل الموسيقى',exact:true}).click();await guest.evaluate(()=>$('sheet').close());
-  await host.locator('#sheetBody input[type=range]').evaluate(el=>{el.value='0';el.dispatchEvent(new Event('input'))});
+  await host.getByRole('slider',{name:'مستوى الموسيقى',exact:true}).evaluate(el=>{el.value='0';el.dispatchEvent(new Event('input'))});
   await remote(host,guest,false,musicSid,'gain-zero');
-  await host.locator('#sheetBody input[type=range]').evaluate(el=>{el.value='80';el.dispatchEvent(new Event('input'))});
+  await monitorRms(true);
+  await host.getByRole('slider',{name:'مستوى الموسيقى',exact:true}).evaluate(el=>{el.value='80';el.dispatchEvent(new Event('input'))});
   await remote(host,guest,true,musicSid,'gain-restored');
   await host.getByRole('button',{name:'إيقاف مؤقت',exact:true}).click();
-  await remote(host,guest,false,musicSid,'pause');
+  await remote(host,guest,false,musicSid,'pause');await monitorRms(false);
   await host.getByRole('button',{name:'استئناف',exact:true}).click();
-  await remote(host,guest,true,musicSid,'resume');
+  await remote(host,guest,true,musicSid,'resume');await monitorRms(true);
   await sleep(33000);assert.equal((await api(1,'/api/live/'+row.id)).value.payment_status,'free');
   console.log('PASS free public music-only actual RTP for more than 30 seconds without paid entry');
   await host.getByRole('button',{name:'إيقاف',exact:true}).click();
   await host.waitForFunction(()=>!room.localParticipant.getTrackPublication(Track.Source.ScreenShareAudio),null,{timeout:10000});
+  await host.waitForFunction(()=>window.syntheticMonitor?.ctx.state==='closed');
   assert.deepEqual(await mic(host),originalMic);
   await host.evaluate(()=>$('sheet').close());await host.locator('#micQuick').click();
   await host.waitForFunction(()=>!room.localParticipant.getTrackPublication(Track.Source.Microphone)?.isMuted,null,{timeout:10000});
@@ -145,6 +172,9 @@ function tone(){
   assert.equal(await paidHost.locator('#roomMusic').count(),0);
   await paidHost.waitForFunction(()=>Array.isArray(state.publish_sources)&&state.publish_sources.includes('microphone'),null,{timeout:15000});
   assert.equal(await paidHost.evaluate(()=>state.publish_sources.includes('screen_share_audio')),false);
+  await paidHost.locator('#more').click();await paidHost.getByRole('button',{name:'موسيقى الغرفة · التحقق من الإتاحة',exact:true}).click();
+  assert.ok(await paidHost.getByText('الموسيقى متاحة لصاحب الغرفة الصوتية المجانية والعامة وغير المقفلة فقط.',{exact:true}).isVisible());
+  await paidHost.evaluate(()=>$('sheet').close());
   const rejected=await paidHost.evaluate(async()=>{
    const ctx=new AudioContext(),osc=ctx.createOscillator(),out=ctx.createMediaStreamDestination();
    osc.frequency.value=440;osc.connect(out);osc.start();await ctx.resume();

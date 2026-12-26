@@ -35,6 +35,15 @@ def room_audio_grant(row,admission):
                 admission and admission.user_id==row.owner_id and
                 not admission.banned and not admission.forced_mic_mute)
 
+def room_audio_status(row,admission):
+    """UI-only reason code; never confers permission or includes private details."""
+    if not admission or admission.user_id!=row.owner_id or row.mode!='audio':
+        return 'unavailable'
+    if not room_audio_enabled():return 'disabled'
+    if row.private or row.invite_only or row.password_hash:return 'free_public_required'
+    if admission.banned or admission.forced_mic_mute:return 'moderation'
+    return 'ready' if room_audio_grant(row,admission) else 'unavailable'
+
 def enabled():return os.environ.get('LAYALI_LIVE_ENABLED')=='1' and bool(os.environ.get('LIVEKIT_API_KEY') and os.environ.get('LIVEKIT_API_SECRET'))
 def room_name(row):return 'live-'+str(row.pk)
 def jwt_token(grants,identity=None,metadata=None,ttl=30):
@@ -322,7 +331,7 @@ def room(request,broadcast_id):
         nonce=secrets.token_urlsafe(24)
         control=signing.dumps({'session':ticket.session_id,'admission':a.pk},salt='live-control')
         is_web=ticket.session.digest.startswith('web:')
-        config={'web':is_web,'id':str(broadcast_id),'token':join,'control':control,'url':os.environ.get('LIVEKIT_PUBLIC_URL',request.build_absolute_uri('/livekit').replace('https://','wss://')),'owner':a.user_id==a.broadcast.owner_id,'ownerId':a.broadcast.owner_id,'ownerPublicId':a.broadcast.owner.profile.public_id or '', 'ownerAvatar':a.broadcast.owner.profile.avatar_url,'ownerName':a.broadcast.owner.profile.display_name or a.broadcast.owner.username,'title':a.broadcast.title,'gifts':a.broadcast.gifts_enabled and not is_web,'mode':a.broadcast.mode,'maxSpeakers':a.broadcast.max_speakers,'userId':a.user_id,'userName':a.user.profile.display_name or a.user.username,'userAvatar':a.user.profile.avatar_url,'private':a.broadcast.private,'inviteOnly':a.broadcast.invite_only,'roomAudioEnabled':room_audio_grant(a.broadcast,a)}
+        config={'web':is_web,'id':str(broadcast_id),'token':join,'control':control,'url':os.environ.get('LIVEKIT_PUBLIC_URL',request.build_absolute_uri('/livekit').replace('https://','wss://')),'owner':a.user_id==a.broadcast.owner_id,'ownerId':a.broadcast.owner_id,'ownerPublicId':a.broadcast.owner.profile.public_id or '', 'ownerAvatar':a.broadcast.owner.profile.avatar_url,'ownerName':a.broadcast.owner.profile.display_name or a.broadcast.owner.username,'title':a.broadcast.title,'gifts':a.broadcast.gifts_enabled and not is_web,'mode':a.broadcast.mode,'maxSpeakers':a.broadcast.max_speakers,'userId':a.user_id,'userName':a.user.profile.display_name or a.user.username,'userAvatar':a.user.profile.avatar_url,'private':a.broadcast.private,'inviteOnly':a.broadcast.invite_only,'roomAudioEnabled':room_audio_grant(a.broadcast,a),'roomAudioStatus':room_audio_status(a.broadcast,a)}
         if is_web:
             from django.middleware.csrf import get_token
             config['csrf']=get_token(request)

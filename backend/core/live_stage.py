@@ -84,7 +84,8 @@ def snapshot(row,user):
     wallet=Wallet.objects.filter(user=user).values('balance_cents','reserved_cents').first()
     available_coins=max(0,wallet['balance_cents']-wallet['reserved_cents']) if wallet else 0
     from .live_moderation import role
-    return {'mode':row.mode,'max_speakers':row.max_speakers,'speakers':speakers,'can_publish':can_publish,'publish_sources':sources,
+    from .live import room_audio_status
+    return {'room_audio_status':room_audio_status(row,a),'mode':row.mode,'max_speakers':row.max_speakers,'speakers':speakers,'can_publish':can_publish,'publish_sources':sources,
             'current_role':role(row,user),'control_revision':row.control_revision,
             'room_settings':{'room_theme':row.room_theme,'chat_enabled':row.chat_enabled,'chat_slow_seconds':row.chat_slow_seconds,
                 'block_external_links':row.block_external_links,'seat_join_mode':row.seat_join_mode,
