@@ -29,6 +29,18 @@ class ConversationSearchIdentityTest {
         assertTrue(conversationMatches(row("member_deadbeefdeadbeef"),"23456"))
         assertFalse(conversationMatches(row("نور","0"),"0"))
     }
+    @Test fun onlyExactPublicIdsNormalizeArabicAndPersianDigits() {
+        assertEquals("23456", normalizeTypedPublicId("٢٣٤٥٦"))
+        assertEquals("23456", normalizeTypedPublicId("۲۳۴۵۶"))
+        assertEquals("23456", publicAccountSearchTerm(" ٢٣٤٥٦ "))
+        assertEquals("نور ٢٣٤٥٦", publicAccountSearchTerm("نور ٢٣٤٥٦"))
+        assertEquals("@٢٣٤٥٦", publicAccountSearchTerm("@٢٣٤٥٦"))
+        assertEquals("", normalizeTypedPublicId("٠٢٣٤٥"))
+        assertEquals("", normalizeTypedPublicId("٢٣٤٥"))
+        assertEquals("", normalizeTypedPublicId("٢٣٤٥٦x"))
+        assertEquals("", publicAccountId("٢٣٤٥٦")) // canonical server value stays strict
+    }
+
     @Test fun exactConfirmedPeerOnlyNotSelfOrPublicNumber() {
         assertEquals(8, confirmedConversationPeer(row(),8,5))
         assertNull(confirmedConversationPeer(row(),23456,5))

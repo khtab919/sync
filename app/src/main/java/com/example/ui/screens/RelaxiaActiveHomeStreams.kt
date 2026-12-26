@@ -39,7 +39,7 @@ internal fun RelaxiaActiveHomeStreams(
             else -> "لا يوجد بث مباشر الآن"
         }
         // Compact, factual empty state. No fake circles, viewers or room links.
-        Row(Modifier.fillMaxWidth().padding(horizontal=12.dp).heightIn(min=40.dp)
+        Row(Modifier.fillMaxWidth().padding(horizontal=12.dp).heightIn(min=48.dp)
             .clickable(onClick=onBrowse),verticalAlignment=Alignment.CenterVertically,
             horizontalArrangement=Arrangement.spacedBy(6.dp)){
             Icon(Icons.Rounded.Sensors,null,Modifier.size(19.dp),tint=MaterialTheme.colorScheme.primary)
@@ -49,7 +49,7 @@ internal fun RelaxiaActiveHomeStreams(
         }
         return
     }
-    BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal=12.dp,vertical=3.dp)) {
+    BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal=12.dp,vertical=1.dp)) {
         val width=(maxWidth-24.dp)/5
         LazyRow(horizontalArrangement=Arrangement.spacedBy(6.dp)) {
             items(visible,key={it.optString("id")}){room->
@@ -63,6 +63,8 @@ internal fun RelaxiaActiveHomeStreams(
                             .background(Color(0xFFC62838),RoundedCornerShape(5.dp)).padding(horizontal=6.dp,vertical=1.dp),
                             fontSize=10.sp,fontWeight=FontWeight.Bold,color=Color.White)
                     }
+                    Text(name,style=MaterialTheme.typography.labelSmall,fontSize=10.sp,maxLines=1,
+                        overflow=TextOverflow.Ellipsis,color=MaterialTheme.colorScheme.onSurface)
                     Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(2.dp)) {
                         if(audio)Icon(Icons.Rounded.Mic,"غرفة صوتية",Modifier.size(12.dp),tint=MaterialTheme.colorScheme.primary)
                         if(room.has("viewers")&&room.optLong("viewers",-1)>=0){

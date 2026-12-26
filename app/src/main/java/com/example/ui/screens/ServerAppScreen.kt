@@ -102,6 +102,7 @@ internal fun ServerAppScreenContent(baseUrl: String, testApi: LayaliApi? = null)
     var foreground by remember { mutableStateOf(lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) }
     var activeCall by rememberSaveable { mutableStateOf("") }
     var incomingCall by remember { mutableStateOf<JSONObject?>(null) }
+    var incomingActionError by remember { mutableStateOf<Pair<String,String>?>(null) }
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, _ -> foreground = lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) }
         lifecycleOwner.lifecycle.addObserver(observer)
@@ -195,6 +196,7 @@ internal fun ServerAppScreenContent(baseUrl: String, testApi: LayaliApi? = null)
     var image by rememberSaveable { mutableStateOf("") }
     var offerKind by rememberSaveable { mutableStateOf("خدمة") }
     var peerId by rememberSaveable { mutableStateOf("") }
+    var publicIdInput by rememberSaveable(profile.optInt("id")) { mutableStateOf("") }
     var peerName by rememberSaveable { mutableStateOf("") }
     var message by rememberSaveable { mutableStateOf("") }
     var displayName by rememberSaveable { mutableStateOf("") }
@@ -297,6 +299,31 @@ internal fun ServerAppScreenContent(baseUrl: String, testApi: LayaliApi? = null)
         if (row.optString("status") in listOf("ringing", "accepted")) { incomingCall = null; activeCall = id }
         else notice = "هذه المكالمة انتهت بالفعل. يمكنك بدء مكالمة جديدة."
     } }
+    // The visible popup may outlive another device accepting or ending the call.
+    // Use the same expected-status contract as the system CallStyle action.
+    fun respondIncomingCall(row:JSONObject,action:String) {
+        val target=row.optString("id")
+        val account=profile.optInt("id")
+        val session=api.token
+        if(target.isBlank()||account<=0||session==null||submitting||row.optInt("callee_id")!=account||
+            row.optString("status")!="ringing"||action !in setOf("accept","reject"))return
+        incomingActionError=null
+        perform {
+            try {
+                val result=api.request("/api/calls/$target","POST",JSONObject().put("action",action).put("expected_status","ringing"))
+                if(api.token!=session||!signedIn||profile.optInt("id")!=account)return@perform
+                if(incomingCallAcknowledged(result,target,account,action)){
+                    if(incomingCall?.optString("id")==target)incomingCall=null
+                    if(action=="accept")activeCall=target
+                }else incomingActionError=target to "لم يتم تأكيد الإجراء. تحقق من حالة المكالمة."
+            }catch(e:CancellationException){throw e}
+            catch(e:Exception){
+                if(api.token==session&&signedIn&&profile.optInt("id")==account){
+                    incomingActionError=target to if(e.message=="call_finished")"تغيّرت حالة المكالمة. جارٍ تحديثها." else "تعذّر تنفيذ الإجراء. تحقق من الاتصال."
+                }
+            }
+        }
+    }
     fun startChat(id: Int, name: String) {
         if(id<=0 || id==profile.optInt("id"))return
         if(page=="صفحة المذيعة" && routeHistory.lastOrNull()=="محادثة" && peerId.toIntOrNull()==id){
@@ -304,21 +331,48 @@ internal fun ServerAppScreenContent(baseUrl: String, testApi: LayaliApi? = null)
         }
         peerId = id.toString(); peerName = name; message = ""; open("محادثة")
     }
-    fun openChatByPublicId(publicId:String){
-        if(!publicId.matches(Regex("[1-9][0-9]{4}"))){notice="اكتب رقم حساب صالحًا من خمس خانات.";return}
+    fun openChatByPublicId(input:String){
+        val publicId=normalizeTypedPublicId(input)
+        if(publicId.isBlank()){notice="اكتب رقم حساب صالحًا من خمس خانات.";return}
+        val owner=profile.optInt("id")
+        val session=api.token ?: return
         perform{
             val results=api.request("/api/accounts/search?q="+publicId).rows()
-            val account=results.firstOrNull{it.optString("public_id")==publicId && it.optInt("id")>0}
+            if(!signedIn||api.token!=session||profile.optInt("id")!=owner||page!="محادثة جديدة"||
+                normalizeTypedPublicId(publicIdInput)!=publicId)return@perform
+            val account=results.firstOrNull{it.optString("public_id")==publicId && it.optInt("id")>0 && it.optInt("id")!=owner}
             if(account==null)notice="لم يُعثر على الحساب، أو لا يمكن مراسلته حاليًا."
-            else startChat(account.getInt("id"),account.publicAccountName())
+            else {publicIdInput="";startChat(account.getInt("id"),account.publicAccountName())}
         }
     }
+    // Keep only an in-memory URI grant until the account owner confirms the preview.
+    var avatarCandidate by remember(profile.optInt("id")) { mutableStateOf<Uri?>(null) }
+    var avatarPickerOwner by remember { mutableIntStateOf(0) }
+    var avatarPickerSession by remember { mutableStateOf<String?>(null) }
+    var confirmAvatarDeletion by remember(profile.optInt("id")) { mutableStateOf(false) }
+    fun avatarScopeCurrent(owner:Int,session:String?):Boolean = owner>0 && session!=null &&
+        profile.optInt("id")==owner && api.token==session && signedIn && page=="تعديل الملف"
     val avatarPicker=androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.GetContent()){uri->
-        if(uri!=null)perform{
+        if(uri?.scheme=="content" && avatarScopeCurrent(avatarPickerOwner,avatarPickerSession)) avatarCandidate=uri
+        avatarPickerOwner=0;avatarPickerSession=null
+    }
+    fun applyAvatar(uri:Uri) {
+        val owner=profile.optInt("id");val session=api.token
+        if(!avatarScopeCurrent(owner,session)||submitting)return
+        avatarCandidate=null
+        perform{
             if(api.request("/health/").optInt("avatar_upload_version")<1)throw IllegalStateException("avatar_update_required")
+            if(!avatarScopeCurrent(owner,session))return@perform
             val uploaded=api.upload(context,uri,"avatar")
-            profile=api.request("/api/me","PATCH",JSONObject().put("avatar_id",uploaded.getString("id")))
-            avatarUrl=profile.optString("avatar_url");notice="تم رفع صورة الملف وحفظها."
+            if(!avatarScopeCurrent(owner,session))return@perform
+            val updated=api.request("/api/me","PATCH",JSONObject().put("avatar_id",uploaded.getString("id")))
+            if(!avatarScopeCurrent(owner,session)||updated.positiveServerId("id")!=owner)return@perform
+            profile=updated;avatarUrl=updated.optString("avatar_url");notice="تم رفع صورة الملف وحفظها."
+        }
+    }
+    LaunchedEffect(page,signedIn,profile.optInt("id")){
+        if(!signedIn || page!="تعديل الملف") {
+            avatarCandidate=null;confirmAvatarDeletion=false;avatarPickerOwner=0;avatarPickerSession=null;emailPassword=""
         }
     }
     fun editProfile() {
@@ -373,7 +427,7 @@ internal fun ServerAppScreenContent(baseUrl: String, testApi: LayaliApi? = null)
     LaunchedEffect(query,page,tab,signedIn,followingOnly,revision,profile.optInt("id")){
         val target=if(page.isBlank())destinations[tab]else page
         if(!signedIn||target !in listOf("تصفح","العرض","صنّاع المحتوى","محادثة جديدة"))return@LaunchedEffect
-        val term=query.trim().removePrefix("@")
+        val term=if(target=="محادثة جديدة")publicAccountSearchTerm(query) else query.trim().removePrefix("@")
         val searchOwner=profile.optInt("id")
         val searchSession=api.token
         // Old recipients must not remain tappable during a fresh query or account switch.
@@ -385,8 +439,8 @@ internal fun ServerAppScreenContent(baseUrl: String, testApi: LayaliApi? = null)
             if(target=="محادثة جديدة"){
                 val result=if(term.length>=2)api.request("/api/accounts/search?q=$escaped").rows() else emptyList()
                 if(api.token==searchSession && searchSession!=null && profile.optInt("id")==searchOwner &&
-                    signedIn && page==target && query.trim().removePrefix("@") == term) {
-                    accountMatches=result.filter { it.optInt("id") > 0 }.distinctBy { it.optInt("id") }
+                    signedIn && page==target && publicAccountSearchTerm(query) == term) {
+                    accountMatches=result.filter { it.optInt("id") > 0 && it.optInt("id") != searchOwner }.distinctBy { it.optInt("id") }
                     contentError=""
                 }
                 return@LaunchedEffect
@@ -1125,17 +1179,12 @@ internal fun ServerAppScreenContent(baseUrl: String, testApi: LayaliApi? = null)
             InternalCallScreen(api, baseUrl, activeCall, profile.optInt("id")) { finishInternalCall() }
             return@MyApplicationTheme
         }
-        incomingCall?.let { incoming -> AlertDialog(onDismissRequest = {}, title = { Text(if(incoming.optString("mode") == "video") "مكالمة فيديو واردة" else "مكالمة صوتية واردة") }, text = {
-            Column(Modifier.fillMaxWidth(),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(12.dp)){
-                ReferenceAvatar(incoming.publicAccountName("caller_name"),incoming.optInt("caller_frame"),88,incoming.optString("caller_avatar"))
-                Text(incoming.publicAccountName("caller_name"),style=MaterialTheme.typography.titleLarge,fontWeight=FontWeight.Bold)
-                Text("لن تعمل الوسائط قبل قبولك ومنح الإذن.",style=MaterialTheme.typography.bodyMedium)
-            }
-        }, confirmButton = {
-            TextButton(onClick = { openInternalCall(incoming.getString("id")) }, enabled = !submitting) { Text("قبول") }
-        }, dismissButton = {
-            TextButton(onClick = { perform { api.request("/api/calls/${incoming.getString("id")}", "POST", JSONObject().put("action", "reject")); incomingCall = null } }, enabled = !submitting) { Text("رفض") }
-        }) }
+        incomingCall?.let { incoming ->
+            IncomingCallPresentation(incoming,submitting,
+                onAccept={respondIncomingCall(incoming,"accept")},
+                onReject={respondIncomingCall(incoming,"reject")},
+                error=incomingActionError?.takeIf{it.first==incoming.optString("id")}?.second.orEmpty())
+        }
         if (screen=="لوحة الإدارة" && profile.optBoolean("is_admin")) {
             AdminCentre(api,profile.publicAccountName(),profile.optInt("id"),dark=dark,onThemeChange={ selected -> dark=selected; prefs.edit().putBoolean("dark",selected).apply() }){back()}
             return@MyApplicationTheme
@@ -1499,7 +1548,7 @@ internal fun ServerAppScreenContent(baseUrl: String, testApi: LayaliApi? = null)
                             items(matchingConversations, key = { it.optInt("id") }) { person -> Box(Modifier.padding(horizontal = 20.dp)) { ConversationTile(person) { startChat(person.optInt("id"), person.publicAccountName()) } } }
                         }
                         "محادثة جديدة" -> {
-                            item { SearchField(query, { query = it }, "ابحث عن اسم أو @يوزر أو ID") }
+                            item { ConversationSearchField(query) { query = it } }
                             if(query.trim().length>=2 && accountMatches.isEmpty() && !searchLoading && contentError.isBlank())
                                 item { Text("لا توجد حسابات مطابقة، أو لا يُسمح بالتواصل معها.",Modifier.padding(horizontal=20.dp),color=MaterialTheme.colorScheme.onSurfaceVariant) }
                             items(if(searchLoading) emptyList() else accountMatches,key={it.optInt("id")}){person->Box(Modifier.padding(horizontal=20.dp)){
@@ -1516,8 +1565,8 @@ internal fun ServerAppScreenContent(baseUrl: String, testApi: LayaliApi? = null)
                             }}
                             item { FormColumn {
                                 Text("أو افتح محادثة برقم الحساب", style = MaterialTheme.typography.titleMedium)
-                                Field(peerId, { peerId = it.filter(Char::isDigit) }, "رقم حساب المستلم", numeric = true)
-                                ReferencePrimary("فتح برقم الحساب", peerId.matches(Regex("[1-9][0-9]{4}")) && !submitting) { openChatByPublicId(peerId) }
+                                Field(publicIdInput, { if(it.length<=5) publicIdInput=it }, "رقم حساب المستلم", numeric = true)
+                                ReferencePrimary("فتح برقم الحساب", normalizeTypedPublicId(publicIdInput).isNotBlank() && !submitting) { openChatByPublicId(publicIdInput) }
                             } }
                         }
                         "محادثة", "الدعم وخدمة العملاء" -> {
@@ -1669,17 +1718,29 @@ internal fun ServerAppScreenContent(baseUrl: String, testApi: LayaliApi? = null)
                                 verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                 ReferenceAvatar(displayName, profile.optInt("selected_frame"), 142, avatarUrl)
                                 Button(
-                                    onClick = { avatarPicker.launch("image/*") },
+                                    onClick = {
+                                        avatarPickerOwner=profile.optInt("id");avatarPickerSession=api.token
+                                        if(avatarScopeCurrent(avatarPickerOwner,avatarPickerSession)) avatarPicker.launch("image/*")
+                                    },
                                     enabled = !submitting,
                                     shape = RoundedCornerShape(24.dp),
                                     colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary)
                                 ) { Icon(Icons.Rounded.CameraAlt, null); Spacer(Modifier.width(8.dp)); Text("تغيير الصورة") }
                                 if (avatarUrl.isNotBlank()) TextButton(
-                                    onClick = { perform {
-                                        profile = api.request("/api/me", "PATCH", JSONObject().put("avatar_url", ""))
-                                        avatarUrl = ""; notice = "تم حذف صورة الملف."
-                                    } }, enabled = !submitting
+                                    onClick = { confirmAvatarDeletion=true }, enabled = !submitting
                                 ) { Text("حذف الصورة") }
+                                avatarCandidate?.let { candidate -> LocalAvatarReviewDialog(candidate, onCancel={avatarCandidate=null},onConfirm={applyAvatar(candidate)}) }
+                                if(confirmAvatarDeletion)ProfilePhotoDecisionDialog(deleting=true,ready=true,
+                                    onCancel={confirmAvatarDeletion=false},onConfirm={
+                                        val owner=profile.optInt("id");val session=api.token
+                                        confirmAvatarDeletion=false
+                                        if(avatarScopeCurrent(owner,session))perform{
+                                            val updated=api.request("/api/me","PATCH",JSONObject().put("avatar_url",""))
+                                            if(avatarScopeCurrent(owner,session)&&updated.positiveServerId("id")==owner){
+                                                profile=updated;avatarUrl=updated.optString("avatar_url");notice="تم حذف صورة الملف."
+                                            }
+                                        }
+                                    })
                                 if (submitting) LuxuryLoadingStatus("جارٍ التحميل")
                             }
                             Field(displayName, { displayName = it.take(100) }, "الاسم الظاهر")
@@ -1768,16 +1829,13 @@ internal fun ServerAppScreenContent(baseUrl: String, testApi: LayaliApi? = null)
                                 val ownWallet = walletAccountId == withdrawalAccountId && withdrawalAccountId > 0
                                 val balanceReady = ownWallet && !walletLoading && walletError.isBlank() &&
                                     wallet.has("withdrawable_coins") && !wallet.isNull("withdrawable_coins")
-                                ReferenceCard { Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    Text("الرصيد المتاح", color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                    Text(if (ownWallet && wallet.has("available_cents") && !wallet.isNull("available_cents")) usd(wallet.optLong("available_cents")) else "غير متاح",
-                                        style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-                                    if (ownWallet && wallet.has("reserved_cents") && !wallet.isNull("reserved_cents"))
-                                        Text("المبلغ المحجوز: ${usd(wallet.optLong("reserved_cents"))}", color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                    if (ownWallet && wallet.has("promotional_points") && !wallet.isNull("promotional_points"))
-                                        Text("نقاط ترويجية: ${wallet.optLong("promotional_points")} · غير قابلة للسحب",
-                                            style = MaterialTheme.typography.bodySmall)
-                                } }
+                                val walletValuesReady=ownWallet && !walletLoading && walletError.isBlank()
+                                RoyalWalletBalanceCard(
+                                    available=if(walletValuesReady)wallet.optLong("available_cents",-1).takeIf{it>=0}else null,
+                                    reserved=if(walletValuesReady)wallet.optLong("reserved_cents",-1).takeIf{it>=0}else null,
+                                    promotional=if(walletValuesReady)wallet.optLong("promotional_points",-1).takeIf{it>=0}else null,
+                                    loading=walletLoading
+                                )
                                 WithdrawalForm(
                                     withdrawable = if (balanceReady) wallet.optLong("withdrawable_coins") else null,
                                     balanceReady = balanceReady,

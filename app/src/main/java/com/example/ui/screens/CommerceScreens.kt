@@ -257,25 +257,28 @@ private fun PublicationEditor(api:LayaliApi, mode:String, accountId:Int, returnT
     var reelUri by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(drafts.getString("reelUri","").orEmpty()) }
 
     var busy by remember { mutableStateOf(false) }
+    var operation by remember { mutableStateOf(PublicationWork.PUBLISH) }
+    var mediaFailure by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
     var uploadProgress by remember { mutableFloatStateOf(-1f) }
     var note by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("") }
     var noteIsError by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
 
-    fun perform(block: suspend () -> Unit) {
+    fun perform(work:PublicationWork=PublicationWork.PUBLISH, block: suspend () -> Unit) {
         if (busy) return
+        operation=work
         busy = true
+        if(work==PublicationWork.MEDIA)mediaFailure=false
         note = ""
         noteIsError = false
         scope.launch {
             try { block() }
             catch(e: CancellationException) { throw e }
-            catch(e: Exception) { note = commerceError(e); noteIsError = true }
+            catch(e: Exception) { note = commerceError(e); noteIsError = true;if(work==PublicationWork.MEDIA)mediaFailure=true }
             finally { uploadProgress = -1f; busy = false }
         }
     }
     fun uploadDraft(uri: android.net.Uri, chosenReel: Boolean) {
-        perform {
-            uploadProgress = 0f
+        perform(PublicationWork.MEDIA) {
             val uploaded = api.upload(context, uri, if(chosenReel) "reel" else if(photo)"paid_photo" else "offer",
                 if(chosenReel)clipStart.toIntOrNull()?:0 else 0,if(chosenReel)clipEnd.toIntOrNull()?:0 else 0) { uploadProgress = it }
             if (!publicationMediaReady(uploaded)) throw com.example.data.api.ApiException("invalid_media")
@@ -286,16 +289,22 @@ private fun PublicationEditor(api:LayaliApi, mode:String, accountId:Int, returnT
     }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if(uri != null) {
+            mediaFailure=false
             runCatching { context.contentResolver.takePersistableUriPermission(uri, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION) }
             if(reel) { videoSource=uri.toString(); reelUri=uri.toString();reelJson="{}";coverId="";clipStart="";clipEnd="" }
             else { offerUri=uri.toString(); offerJson="{}";uploadDraft(uri,false) }
         }
     }
     val coverPicker=rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()){uri->
-        if(uri!=null)perform {coverId=api.upload(context,uri,"offer").getString("id");note="تم اختيار صورة الغلاف"}
+        if(uri!=null)perform(PublicationWork.COVER) {
+            val uploaded=api.upload(context,uri,"offer"){uploadProgress=it}
+            if(!publicationMediaReady(uploaded))throw com.example.data.api.ApiException("invalid_media")
+            coverId=uploaded.getString("id");note="تم اختيار صورة الغلاف"
+        }
     }
     fun captured(ok:Boolean){
         if(!ok||captureUri.isBlank())return
+        mediaFailure=false
         if(reel){videoSource=captureUri;reelUri=captureUri;reelJson="{}";coverId="";clipStart="";clipEnd=""}
         else{offerUri=captureUri;offerJson="{}";uploadDraft(android.net.Uri.parse(captureUri),false)}
     }
@@ -431,16 +440,19 @@ private fun PublicationEditor(api:LayaliApi, mode:String, accountId:Int, returnT
                     }
                     PublishMediaPanel(
                         selected = publicationMediaReady(selectedMedia), pending = pendingUri.isNotBlank(),
-                        isReel = reel, enabled = !busy,
+                        isReel = reel, enabled = !busy, preparing=busy && operation==PublicationWork.MEDIA, failed=mediaFailure,
                         imageUrl = if(reel) "" else offerMedia.optString("url"),
                         onPick = { picker.launch(arrayOf(if(reel) "video/mp4" else "image/*")) },
                         onCamera = { cameraPermission.launch(android.Manifest.permission.CAMERA) },
                         onRemove = {
                             if(reel) { videoSource="";reelJson="{}";reelUri="";coverId="";clipStart="";clipEnd="" }
                             else { offerJson="{}";offerUri="" }
-                            note="";noteIsError=false
+                            note="";noteIsError=false;mediaFailure=false
                         }
                     )
+                    if(!reel && pendingUri.isNotBlank() && !busy) {
+                        OutlinedButton({ uploadDraft(android.net.Uri.parse(pendingUri),false) },modifier=Modifier.fillMaxWidth()) { Text(if(mediaFailure)"إعادة محاولة الرفع" else "رفع الملف المختار") }
+                    }
                     if(reel||photo) {
                         if(reel && videoSource.isNotBlank()){
                             Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
@@ -453,7 +465,7 @@ private fun PublicationEditor(api:LayaliApi, mode:String, accountId:Int, returnT
                                     onClick = { uploadDraft(android.net.Uri.parse(pendingUri), true) },
                                     enabled = !busy,
                                     modifier = Modifier.fillMaxWidth(),
-                                ) { Text(if (noteIsError) "إعادة تجهيز الفيديو" else "تجهيز الفيديو للنشر") }
+                                ) { Text(if (mediaFailure) "إعادة تجهيز الفيديو" else "تجهيز الفيديو للنشر") }
                             }
                         }
                         PublishInput(
@@ -529,9 +541,6 @@ private fun PublicationEditor(api:LayaliApi, mode:String, accountId:Int, returnT
                             PublicationToggle("السماح بالتعليقات","",allowComments,!busy){allowComments=it}
                         }
                     }
-                    if(!reel && pendingUri.isNotBlank() && !busy) {
-                        OutlinedButton({ uploadDraft(android.net.Uri.parse(pendingUri),false) }) { Text(if(noteIsError)"إعادة محاولة الرفع" else "رفع الملف المختار") }
-                    }
                     Spacer(Modifier.height(6.dp))
                 }
 
@@ -546,8 +555,8 @@ private fun PublicationEditor(api:LayaliApi, mode:String, accountId:Int, returnT
                             modifier=Modifier.semantics { liveRegion=LiveRegionMode.Polite })
                     }
                     if(busy) {
+                        Text(publicationWorkStatus(operation,uploadProgress),modifier=Modifier.semantics{liveRegion=LiveRegionMode.Polite})
                         if(uploadProgress >= 0f) {
-                            Text(if(uploadProgress>=1f)"اكتمل الرفع · جارٍ تجهيز الملف" else "رفع الملف · ${(uploadProgress*100).toInt()}٪")
                             LinearProgressIndicator(
                                 progress = { uploadProgress.coerceIn(0f, 1f) },
                                 modifier = Modifier.fillMaxWidth()
@@ -596,7 +605,7 @@ private fun PublicationEditor(api:LayaliApi, mode:String, accountId:Int, returnT
                         shape = MaterialTheme.shapes.medium
                     ) {
                         Text(
-                            if(uploadProgress>=0f) "جارٍ رفع الملف…" else if(busy) "جارٍ النشر…" else if(noteIsError && publishEnabled) "إعادة محاولة النشر" else "نشر الآن",
+                            if(busy) publicationWorkStatus(operation,uploadProgress) else if(noteIsError && publishEnabled) "إعادة محاولة النشر" else "نشر الآن",
                             fontWeight = FontWeight.Bold, fontSize = 16.sp
                         )
                     }
@@ -674,6 +683,14 @@ internal fun publicationMediaReady(media: JSONObject): Boolean {
     return runCatching { java.util.UUID.fromString(id).toString().equals(id, ignoreCase = true) }.getOrDefault(false)
 }
 
+internal enum class PublicationWork { MEDIA, COVER, PUBLISH }
+internal fun publicationWorkStatus(work:PublicationWork,progress:Float):String = when {
+    work==PublicationWork.PUBLISH -> "جارٍ النشر…"
+    progress<0f -> if(work==PublicationWork.COVER)"جارٍ قراءة الغلاف…" else "جارٍ قراءة الملف…"
+    progress>=1f -> if(work==PublicationWork.COVER)"جارٍ تجهيز الغلاف…" else "جارٍ تجهيز الملف…"
+    else -> "رفع ${if(work==PublicationWork.COVER) "الغلاف" else "الملف"} · ${(progress.coerceIn(0f,1f)*100).toInt()}٪"
+}
+
 internal fun publicationConfirmed(response: JSONObject): Boolean =
     response.optString("status") == "published" && response.optInt("id") > 0
 
@@ -720,7 +737,7 @@ private fun PublicationToggle(title:String,subtitle:String,checked:Boolean,enabl
 }
 
 @Composable
-private fun PublishMediaPanel(selected:Boolean,pending:Boolean,isReel:Boolean,enabled:Boolean,imageUrl:String,
+private fun PublishMediaPanel(selected:Boolean,pending:Boolean,isReel:Boolean,enabled:Boolean,preparing:Boolean,failed:Boolean,imageUrl:String,
     onPick:()->Unit,onCamera:()->Unit,onRemove:()->Unit){
     val colors=MaterialTheme.colorScheme
     val hasMedia=selected||pending
@@ -734,7 +751,7 @@ private fun PublishMediaPanel(selected:Boolean,pending:Boolean,isReel:Boolean,en
                         null,Modifier.padding(10.dp).size(22.dp))
                 }
                 Column(Modifier.weight(1f)){
-                    Text(if(selected)"الملف جاهز" else if(pending)"تم اختيار الملف" else if(isReel)"أضف الفيديو الخاص بك" else "أضف صورة لمحتواك",
+                    Text(if(selected)"الملف جاهز" else if(preparing)"جارٍ تجهيز الملف…" else if(pending&&failed)"تعذّر تجهيز الملف · أعد المحاولة" else if(pending)"تم اختيار الملف" else if(isReel)"أضف الفيديو الخاص بك" else "أضف صورة لمحتواك",
                         style=MaterialTheme.typography.titleSmall,fontWeight=FontWeight.Bold)
                     Text(if(isReel)"MP4 · حتى 96MB" else "JPG / PNG / WEBP · حتى 8MB",
                         style=MaterialTheme.typography.bodySmall,color=colors.onSurfaceVariant)

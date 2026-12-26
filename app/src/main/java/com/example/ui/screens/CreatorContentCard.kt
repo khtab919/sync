@@ -76,7 +76,7 @@ internal fun CreatorContentCard(
     }
     Card(Modifier.fillMaxWidth(),shape=RoundedCornerShape(if(homePresentation) 14.dp else 20.dp),
         colors=CardDefaults.cardColors(containerColor=MaterialTheme.colorScheme.surface)){
-        Column(Modifier.fillMaxWidth().padding(if(homePresentation) 10.dp else 14.dp),verticalArrangement=Arrangement.spacedBy(if(homePresentation) 5.dp else 9.dp)){
+        Column(Modifier.fillMaxWidth().padding(if(homePresentation) 8.dp else 14.dp),verticalArrangement=Arrangement.spacedBy(if(homePresentation) 4.dp else 9.dp)){
             Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
                 if(homePresentation){
                     val name=item.publicAccountName("owner_name")
@@ -90,8 +90,8 @@ internal fun CreatorContentCard(
                                 if(item.optBoolean("identity_verified"))Icon(Icons.Rounded.Verified,"حساب موثق",Modifier.size(14.dp),tint=MaterialTheme.colorScheme.primary)
                             }
                             val id=publicAccountId(item.optString("owner_public_id"))
-                            val time=item.optString("created_at").takeIf{it.length>=16}?.take(16)?.replace('T',' ').orEmpty()
-                            val detail=listOf(if(id.isNotBlank())"ID: $id" else "",time).filter{it.isNotBlank()}.joinToString(" · ")
+                            val date=item.optString("created_at").takeIf{it.length>=10}?.take(10)?.replace('-','/').orEmpty()
+                            val detail=listOf(if(id.isNotBlank())"معرّف $id" else "",date).filter{it.isNotBlank()}.joinToString(" · ")
                             if(detail.isNotBlank())Text(detail,style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.onSurfaceVariant,maxLines=1,overflow=TextOverflow.Ellipsis)
                         }
                     }
@@ -159,22 +159,22 @@ internal fun CreatorContentCard(
                             catch(_:Exception){error="تعذّر تسجيل الإعجاب. جرّب مجددًا."}
                             finally{likeBusy=false}
                         }
-                    },modifier=Modifier.weight(1f),contentPadding=PaddingValues(horizontal=2.dp)){
-                        Icon(if(liked) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
-                            if(liked)"إلغاء الإعجاب" else "إعجاب",Modifier.size(18.dp),
-                            tint=if(liked) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary)
-                        Spacer(Modifier.width(4.dp))
-                        Text(if(likeCount>=0)"إعجاب $likeCount" else "إعجاب",style=MaterialTheme.typography.labelSmall,maxLines=1)
+                    },modifier=Modifier.weight(1f).heightIn(min=48.dp),contentPadding=PaddingValues(horizontal=2.dp)){
+                        Column(horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(2.dp)){
+                            Icon(if(liked) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
+                                if(liked)"إلغاء الإعجاب" else "إعجاب",Modifier.size(20.dp),
+                                tint=if(liked) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary)
+                            Text(if(likeCount>=0)"إعجاب $likeCount" else "إعجاب",style=MaterialTheme.typography.labelSmall,maxLines=1)
+                        }
                     }
-                    if(!canLike && item.optInt("engagement_version")>=1 && likeCount>=0) Row(Modifier.weight(1f).heightIn(min=48.dp),
-                        verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.Center){
+                    if(!canLike && item.optInt("engagement_version")>=1 && likeCount>=0) Column(Modifier.weight(1f).heightIn(min=48.dp),
+                        horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(2.dp,Alignment.CenterVertically)){
                         Icon(Icons.Rounded.FavoriteBorder,if(mine)"عدد الإعجابات بمنشورك" else "عدد الإعجابات",
-                            Modifier.size(18.dp),tint=MaterialTheme.colorScheme.onSurfaceVariant)
-                        Spacer(Modifier.width(4.dp))
-                        Text(likeCount.toString(),style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.onSurfaceVariant,maxLines=1)
+                            Modifier.size(20.dp),tint=MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text("إعجاب $likeCount",style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.onSurfaceVariant,maxLines=1)
                     }
                     if(item.optBoolean("comments_allowed"))Box(Modifier.weight(1f),contentAlignment=Alignment.Center){
-                        PublicationComments(api,"photo",id, count=commentCount.takeIf{it>=0},onCount={commentCount=it})
+                        PublicationComments(api,"photo",id, count=commentCount.takeIf{it>=0},onCount={commentCount=it},stacked=true)
                     }
                     if(share!=null)TextButton(onClick={
                         try{
@@ -182,11 +182,14 @@ internal fun CreatorContentCard(
                                 .putExtra(Intent.EXTRA_TEXT,share)
                             context.startActivity(Intent.createChooser(intent,"مشاركة الصورة"))
                         }catch(_:Exception){error="تعذّرت مشاركة الرابط."}
-                    },modifier=Modifier.weight(1f),contentPadding=PaddingValues(horizontal=2.dp)){
-                        Icon(Icons.Rounded.Share,"مشاركة",Modifier.size(18.dp))
-                        Spacer(Modifier.width(4.dp));Text("مشاركة",maxLines=1)
+                    },modifier=Modifier.weight(1f).heightIn(min=48.dp),contentPadding=PaddingValues(horizontal=2.dp)){
+                        Column(horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(2.dp)){
+                            Icon(Icons.Rounded.Share,"مشاركة",Modifier.size(20.dp));Text("مشاركة",style=MaterialTheme.typography.labelSmall,maxLines=1)
+                        }
                     }
                 }
+                if(mine&&item.optInt("engagement_version")>=1)Text("منشورك · الإعجابات للعرض فقط",
+                    Modifier.align(Alignment.End),style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
             }
             if(error.isNotBlank())Text(error,color=MaterialTheme.colorScheme.error)
             if(busy)LinearProgressIndicator(Modifier.fillMaxWidth())

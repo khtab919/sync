@@ -7,6 +7,19 @@ private val publicIdPattern = Regex("[1-9][0-9]{4}")
 
 internal fun publicAccountId(value: String): String = value.takeIf { publicIdPattern.matches(it) }.orEmpty()
 
+// Only normalize Arabic/Eastern Arabic decimal digits in a user-entered ID.
+// Names, arbitrary strings, login handles and server-provided identifiers are unchanged.
+internal fun normalizeTypedPublicId(input: String): String = publicAccountId(input.trim().map { ch ->
+    when(ch) {
+        in '٠'..'٩' -> '0' + (ch - '٠')
+        in '۰'..'۹' -> '0' + (ch - '۰')
+        else -> ch
+    }
+}.joinToString(""))
+
+internal fun publicAccountSearchTerm(input: String): String =
+    input.trim().let { normalizeTypedPublicId(it).ifBlank { it } }
+
 internal fun publicAccountName(name: String, publicId: String = ""): String {
     val cleaned = name.trim()
     if (cleaned.isNotEmpty() && cleaned != "null" && !cleaned.startsWith("@") &&

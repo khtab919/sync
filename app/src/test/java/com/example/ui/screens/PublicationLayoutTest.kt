@@ -80,6 +80,14 @@ class PublicationLayoutTest {
         assertTrue(publicationMediaReady(JSONObject().put("id","acb30f43-ae36-49b9-bc1f-ad156ff5c939")))
     }
 
+    @Test fun workStatusNeverCallsMediaPreparationPublishing() {
+        assertEquals("جارٍ قراءة الملف…",publicationWorkStatus(PublicationWork.MEDIA,-1f))
+        assertEquals("رفع الملف · 50٪",publicationWorkStatus(PublicationWork.MEDIA,.5f))
+        assertEquals("جارٍ تجهيز الملف…",publicationWorkStatus(PublicationWork.MEDIA,1f))
+        assertEquals("جارٍ قراءة الغلاف…",publicationWorkStatus(PublicationWork.COVER,-1f))
+        assertEquals("جارٍ النشر…",publicationWorkStatus(PublicationWork.PUBLISH,-1f))
+    }
+
     @Test fun successRoutingAndConfirmationGuard() {
         assertFalse(publicationConfirmed(JSONObject().put("status","pending").put("id",8)))
         assertFalse(publicationConfirmed(JSONObject().put("status","published")))
