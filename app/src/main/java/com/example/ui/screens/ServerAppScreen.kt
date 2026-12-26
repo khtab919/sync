@@ -695,28 +695,18 @@ internal fun ServerAppScreenContent(baseUrl: String, testApi: LayaliApi? = null)
     val sponsorAccountId = profile.optInt("id")
     var reelSponsors by remember(signedIn, sponsorAccountId) { mutableStateOf(emptyList<ReelSponsor>()) }
     var sponsorInterval by remember(signedIn, sponsorAccountId) { mutableIntStateOf(6) }
-    LaunchedEffect(screen, signedIn, sponsorAccountId) {
-        if (screen != "ريلز" || !signedIn || sponsorAccountId <= 0) return@LaunchedEffect
+    LaunchedEffect(screen, signedIn, sponsorAccountId, sponsorEligibleReels, savedReels, directReel, foreground) {
+        reelSponsors=emptyList()
+        sponsorInterval=6
+        if(screen!="ريلز" || !signedIn || sponsorAccountId<=0 || !foreground ||
+            !sponsorEligibleReels || savedReels || directReel.isNotBlank())return@LaunchedEffect
         try {
-            val placements = api.request("/api/ads/placements").optJSONObject("reels")
-            val cards = placements?.optJSONArray("cards")
-            sponsorInterval = placements?.optInt("every", 6) ?: 6
-            reelSponsors = buildList {
-                if (cards != null) for (i in 0 until cards.length().coerceAtMost(20)) {
-                    val card = cards.optJSONObject(i) ?: continue
-                    val id = card.optString("id").trim().take(80)
-                    val title = card.optString("title").trim().take(100)
-                    if (id.isBlank() || title.isBlank()) continue
-                    add(ReelSponsor(id, title, card.optString("description").take(420),
-                        secureSponsorUrl(card.optString("image_url")),
-                        secureSponsorUrl(card.optString("landing_url"))))
-                }
-            }.distinctBy { it.id }
-        } catch (e: CancellationException) {
-            throw e
-        } catch (_: Exception) {
-            reelSponsors = emptyList()
-        }
+            val placement=approvedFirstPartyPlacement(
+                api.request("/api/ads/placements").optJSONObject("reels"),api.origin)
+            sponsorInterval=placement.interval
+            reelSponsors=placement.campaigns
+        }catch(e:CancellationException){throw e}
+        catch(_:Exception){reelSponsors=emptyList()}
     }
     val notificationLoadAccount = if(screen=="الإشعارات")profile.optInt("id") else 0
     LaunchedEffect(screen, signedIn, revision,notificationLoadAccount,if(screen=="دردشة")profile.optInt("id") else 0,if(screen=="دردشة")conversationInbox else "") {
