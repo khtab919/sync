@@ -1,0 +1,31 @@
+name: Publish signed Relaxia download
+on:
+  push:
+    branches: [publish/relaxia-11736]
+permissions:
+  contents: write
+jobs:
+  publish:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify and publish only public download files
+        shell: bash
+        run: |
+          set -euo pipefail
+          out=$(mktemp -d)
+          cat distribution/parts/apk.* > "$out/Relaxia-11.7.36.apk"
+          echo "5e8249e8184d38c4a0d4110e070ed1fe626536cb3f33c56e42a6995f9862c25b  $out/Relaxia-11.7.36.apk" | sha256sum -c -
+          (cd distribution/spark && zip -qr "$out/Relaxia-Spark-11.7.36.zip" .)
+          (cd "$out" && sha256sum *.apk *.zip > SHA256SUMS)
+          export GIT_INDEX_FILE="$RUNNER_TEMP/download-index"
+          git read-tree --empty
+          for f in "$out"/*; do
+            git update-index --add --cacheinfo "100644,$(git hash-object -w "$f"),$(basename "$f")"
+          done
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          commit=$(git commit-tree "$(git write-tree)" -m 'Relaxia 11.7.36 signed Android and Firebase site')
+          git push origin "$commit:refs/heads/relaxia-download"
+          curl -fsSL --retry 4 --retry-all-errors 'https://raw.githubusercontent.com/khtab919/sync/relaxia-download/Relaxia-11.7.36.apk' -o "$RUNNER_TEMP/check.apk"
+          cmp "$RUNNER_TEMP/check.apk" "$out/Relaxia-11.7.36.apk"
