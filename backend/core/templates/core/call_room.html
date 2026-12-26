@@ -35,7 +35,7 @@ button svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.8
 #controls button[aria-pressed=true] .disc{background:var(--call-accent);color:var(--call-bg);border-color:var(--call-accent)}
 button:disabled{opacity:.45;cursor:default}button:focus-visible{outline:2px solid var(--call-accent);outline-offset:3px}
 #controls #hangup .disc{background:var(--call-end);color:white;border-color:var(--call-end)}#controls #hangup{font-weight:700}
-#camera,#switch{display:none}#resume{position:absolute;bottom:12px;inset-inline:16px;z-index:3;display:none;min-height:44px;border:1px solid var(--call-border);background:var(--call-surface);color:var(--call-ink);border-radius:15px;font:inherit}
+#controls :is(#camera,#switch){display:none}body:not(.video) #controls :is(#camera,#switch){display:none!important}#resume{position:absolute;bottom:12px;inset-inline:16px;z-index:3;display:none;min-height:44px;border:1px solid var(--call-border);background:var(--call-surface);color:var(--call-ink);border-radius:15px;font:inherit}
 #routeNotice{grid-row:1;align-self:end;justify-self:center;z-index:3;color:var(--call-ink);background:var(--call-surface);border:1px solid var(--call-border);font-size:12px;padding:5px 9px;border-radius:10px;max-width:90%;margin:0 0 8px;pointer-events:none}
 #endDialog{width:min(90%,360px);border-radius:22px;background:var(--call-surface);color:var(--call-ink);border:1px solid var(--call-border);padding:18px;text-align:start}
 #endDialog::backdrop{background:#0611229c}#endDialog h2{font-size:19px;margin:0 0 10px}#endDialog p{font-size:14px;color:var(--call-muted);margin:0 0 16px}
