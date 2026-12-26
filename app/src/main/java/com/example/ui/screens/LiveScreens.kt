@@ -48,6 +48,8 @@ import com.example.R
 import com.example.media.RoomAudioShares
 import com.example.media.RoomAudioShareItem
 import com.example.media.RoomAudioSharePrompt
+import com.example.media.RoomAudioLibraryDialog
+import com.example.media.RoomAudioLibrary
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -527,6 +529,8 @@ internal fun roomAudioDocumentAllowed(scheme:String?,authority:String?,mime:Stri
     // Only the authenticated owner of an audio room can choose a local audio file.
     val roomAudioEnabled=owner&&audioOnly&&bootstrap.optBoolean("room_audio_enabled")
     var roomAudioCallback by remember(roomTicket){mutableStateOf<ValueCallback<Array<Uri>>?>(null)}
+    var audioLibraryOpen by remember(roomTicket){mutableStateOf(false)}
+    var libraryForeground by remember(roomTicket){mutableStateOf(lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED))}
     var shareCandidate by remember(roomTicket){mutableStateOf<RoomAudioShareItem?>(null)}
     var preparedSharedAudio by remember(roomTicket){mutableStateOf<RoomAudioShareItem?>(null)}
     var shareSerial by remember(roomTicket){mutableIntStateOf(0)}
@@ -575,6 +579,55 @@ internal fun roomAudioDocumentAllowed(scheme:String?,authority:String?,mime:Stri
         shareEligible&&trustedCallOrigin(it.url.orEmpty(),baseUrl)&&
             Uri.parse(it.url.orEmpty()).path==Uri.parse(bootstrap.optString("url")).path
     }
+    fun cancelLibrary(){
+        audioLibraryOpen=false
+        roomAudioCallback?.onReceiveValue(null);roomAudioCallback=null
+    }
+    // Server state and transport can revoke the source while browsing. Never
+    // retain an open library or return a URI on a stale room capability.
+    LaunchedEffect(audioLibraryOpen,libraryForeground,shareEligible){
+        if(!audioLibraryOpen)return@LaunchedEffect
+        if(!shareEligible){cancelLibrary();return@LaunchedEffect}
+        if(!libraryForeground)return@LaunchedEffect
+        while(audioLibraryOpen){
+            val callback=roomAudioCallback
+            val current=currentRoomWebView()
+            if(current==null||callback==null){cancelLibrary();break}
+            current.evaluateJavascript("(function(){return typeof roomMusic!=='undefined'&&roomMusic?.allowed()===true})()"){ok->
+                if(audioLibraryOpen&&libraryForeground&&roomAudioCallback===callback&&ok!="true")cancelLibrary()
+            }
+            delay(1500)
+        }
+    }
+    if(audioLibraryOpen)RoomAudioLibraryDialog(
+        foreground=libraryForeground,canUse={currentRoomWebView()!=null&&roomAudioCallback!=null},
+        authorize={action->
+            val w=currentRoomWebView();val callback=roomAudioCallback
+            if(w==null||callback==null)cancelLibrary()
+            else w.evaluateJavascript("(function(){return typeof roomMusic!=='undefined'&&roomMusic?.allowed()===true})()"){ok->
+                if(audioLibraryOpen&&roomAudioCallback===callback){
+                    if(ok=="true"&&libraryForeground&&currentRoomWebView()!=null)action()else cancelLibrary()
+                }
+            }
+        },
+        onDismiss={cancelLibrary()},
+        onSaf={
+            audioLibraryOpen=false
+            try{roomAudioPicker.launch(arrayOf("audio/*"))}catch(_:Exception){cancelLibrary()}
+        },
+        onChosen={track->
+            val w=currentRoomWebView();val callback=roomAudioCallback
+            audioLibraryOpen=false
+            if(w==null||callback==null)cancelLibrary()
+            else w.evaluateJavascript("(function(){return typeof roomMusic!=='undefined'&&roomMusic?.allowed()===true})()"){ok->
+                if(roomAudioCallback===callback){
+                    roomAudioCallback=null
+                    callback.onReceiveValue(if(ok=="true"&&libraryForeground&&currentRoomWebView()!=null&&RoomAudioLibrary.hasPermission(context))arrayOf(track.uri)else null)
+                }
+            }
+        }
+    )
+
     // The listener exists only for the active authorized host room; no queue
     // survives process death, room exit, minimization or an eligibility change.
     DisposableEffect(roomTicket,roomAudioEnabled,pageReady,minimized,exitCompleted,endDialog,endBusy,bridgeChecking,error){
@@ -758,8 +811,8 @@ internal fun roomAudioDocumentAllowed(scheme:String?,authority:String?,mime:Stri
         onDispose{com.example.notifications.MediaSessionService.stop(context)}
     }
     DisposableEffect(lifecycle){val observer=LifecycleEventObserver{_,event->
-        if(event==Lifecycle.Event.ON_STOP)view?.evaluateJavascript("window.setNativeBackground?.(true)",null)
-        if(event==Lifecycle.Event.ON_START)view?.evaluateJavascript("window.setNativeBackground?.(false)",null)
+        if(event==Lifecycle.Event.ON_STOP){libraryForeground=false;view?.evaluateJavascript("window.setNativeBackground?.(true)",null)}
+        if(event==Lifecycle.Event.ON_START){libraryForeground=true;view?.evaluateJavascript("window.setNativeBackground?.(false)",null)}
     };lifecycle.addObserver(observer);onDispose{lifecycle.removeObserver(observer)}}
     Surface(Modifier.fillMaxSize(),color=Color(0xFF080F23),contentColor=Color.White){Column(Modifier.fillMaxSize().safeDrawingPadding().imePadding()){
         if(error.isNotBlank()){
@@ -842,6 +895,7 @@ internal fun roomAudioDocumentAllowed(scheme:String?,authority:String?,mime:Stri
                     """.trimIndent(),null)
                 }
                 override fun onRenderProcessGone(v:WebView?,detail:RenderProcessGoneDetail?):Boolean{
+                    audioLibraryOpen=false
                     roomAudioCallback?.onReceiveValue(null);roomAudioCallback=null
                     view=null
                     v?.destroy()
@@ -875,7 +929,15 @@ internal fun roomAudioDocumentAllowed(scheme:String?,authority:String?,mime:Stri
                                 if(active&&valid==null)view?.evaluateJavascript("window.relaxiaRoomAudioInvalid?.()",null)
                             }
                         }
-                    }else try{roomAudioPicker.launch(arrayOf("audio/*"))}catch(_:Exception){roomAudioCallback=null;callback.onReceiveValue(null)}
+                    }else if(currentRoomWebView()!=null){
+                        // Native library UI replaces the generic chooser; SAF remains explicit fallback.
+                        w?.evaluateJavascript("(function(){return typeof roomMusic!=='undefined'&&roomMusic?.allowed()===true})()"){ok->
+                            if(roomAudioCallback===callback){
+                                if(ok=="true"&&currentRoomWebView()!=null)audioLibraryOpen=true
+                                else cancelLibrary()
+                            }
+                        }
+                    }else cancelLibrary()
                     return true
                 }
 
