@@ -29,10 +29,26 @@ internal fun RelaxiaActiveHomeStreams(
     rooms: List<JSONObject>, loading:Boolean, unavailable:Boolean,
     onOpenRoom:(JSONObject)->Unit, onBrowse:()->Unit
 ) {
-    if(unavailable)return
-    val visible=rooms.filter{it.optString("id").isNotBlank()&&it.optString("status")=="active"}
-        .distinctBy{it.optString("id")}
-    if(visible.isEmpty())return
+    val visible=if(unavailable || loading) emptyList() else rooms.filter{
+        it.optString("id").isNotBlank() && it.optString("status")=="active"
+    }.distinctBy{it.optString("id")}
+    if(visible.isEmpty()){
+        val label=when {
+            loading -> "جارٍ التحقق من البث المباشر…"
+            unavailable -> "تعذّر تحميل البث المباشر"
+            else -> "لا يوجد بث مباشر الآن"
+        }
+        // Compact, factual empty state. No fake circles, viewers or room links.
+        Row(Modifier.fillMaxWidth().padding(horizontal=12.dp).heightIn(min=40.dp)
+            .clickable(onClick=onBrowse),verticalAlignment=Alignment.CenterVertically,
+            horizontalArrangement=Arrangement.spacedBy(6.dp)){
+            Icon(Icons.Rounded.Sensors,null,Modifier.size(19.dp),tint=MaterialTheme.colorScheme.primary)
+            Text(label,Modifier.weight(1f),style=MaterialTheme.typography.bodySmall,
+                color=MaterialTheme.colorScheme.onSurfaceVariant,maxLines=2,overflow=TextOverflow.Ellipsis)
+            Text("استعراض",style=MaterialTheme.typography.labelMedium,color=MaterialTheme.colorScheme.primary)
+        }
+        return
+    }
     BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal=12.dp,vertical=3.dp)) {
         val width=(maxWidth-24.dp)/5
         LazyRow(horizontalArrangement=Arrangement.spacedBy(6.dp)) {

@@ -116,6 +116,7 @@ internal fun homeCoveredReels(rows:List<JSONObject>):List<JSONObject> = rows.fil
 internal fun ServerHomeReelCovers(
     rows:List<JSONObject>, onOpenReel:(Int)->Unit, onOpenAll:()->Unit,
     following:Boolean=false, onFollowing:(Boolean)->Unit={}, onCreator:(Int)->Unit={},
+    loading:Boolean=false, unavailable:Boolean=false,
     image:@Composable (String,Modifier)->Unit={url,modifier->ReferenceImage(url,modifier)}
 ) {
     val covered=homeCoveredReels(rows)
@@ -130,7 +131,17 @@ internal fun ServerHomeReelCovers(
             FilterChip(!following,{onFollowing(false)},label={Text("لك",fontSize=11.sp)})
             FilterChip(following,{onFollowing(true)},label={Text("أتابعهم",fontSize=11.sp)})
         }
-        if(covered.isEmpty()&&rows.isNotEmpty())TextButton(onClick=onOpenAll){Text("عرض الكل")}
+        if(covered.isEmpty()) {
+            val label=when {
+                loading -> "جارٍ تحميل الريلز…"
+                unavailable -> "تعذّر تحميل الريلز"
+                rows.isEmpty() -> "لا توجد ريلز مقترحة الآن"
+                else -> "معاينات الريلز غير متاحة الآن"
+            }
+            Text(label,Modifier.fillMaxWidth().padding(start=4.dp,bottom=6.dp),
+                style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines=2,overflow=TextOverflow.Ellipsis)
+        }
         if(covered.isNotEmpty()) BoxWithConstraints(Modifier.fillMaxWidth()) {
             val cardWidth=(maxWidth-18.dp)/4
             LazyRow(horizontalArrangement=Arrangement.spacedBy(6.dp)){

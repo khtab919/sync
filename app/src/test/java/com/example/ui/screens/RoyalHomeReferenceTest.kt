@@ -79,7 +79,7 @@ class RoyalHomeReferenceTest {
     }
     @After fun restoreImageLoader(){ previousLoader?.let{Coil.setImageLoader(it)} }
     private fun list(items:List<JSONObject>)=JSONObject().put("items",JSONArray(items))
-    private fun fixture(){
+    private fun fixture(emptyFeeds:Boolean=false){
         val profile=JSONObject().put("id",71).put("display_name","نور").put("public_id","12345").put("avatar_url","https://fixture.invalid/avatar/me")
         val reels=(1..5).map{ i->JSONObject().put("id",i).put("owner_id",80+i)
             .put("owner_name","صانع المحتوى").put("caption","ريل تجريبي $i")
@@ -103,20 +103,23 @@ class RoyalHomeReferenceTest {
             requests.add(path)
             when {
                 path=="/api/me"->profile
-                path.startsWith("/api/reels")->list(reels)
+                path.startsWith("/api/reels")->list(if(emptyFeeds) emptyList() else reels)
                 path.startsWith("/api/paid-posts")->list(photos)
-                path=="/api/live"->list(rooms).put("available",true).put("stage_version",3)
+                path=="/api/live"->list(if(emptyFeeds) emptyList() else rooms).put("available",true).put("stage_version",3)
                 path.startsWith("/api/notifications")->list(emptyList()).put("unread",2)
                 path=="/api/wallet"->JSONObject().put("available_cents",0)
                 else->list(emptyList())
             }
         })
         compose.setContent{ ServerAppScreenContent(origin,testApi=api) }
-        compose.waitUntil(10000){compose.onAllNodesWithContentDescription("ريل تجريبي 1",substring=true).fetchSemanticsNodes().isNotEmpty()}
+        if(emptyFeeds){
+            compose.waitUntil(10000){compose.onAllNodesWithText("لا يوجد بث مباشر الآن").fetchSemanticsNodes().isNotEmpty()}
+            compose.waitUntil(10000){compose.onAllNodesWithText("لا توجد ريلز مقترحة الآن").fetchSemanticsNodes().isNotEmpty()}
+        }else compose.waitUntil(10000){compose.onAllNodesWithContentDescription("ريل تجريبي 1",substring=true).fetchSemanticsNodes().isNotEmpty()}
         compose.waitUntil(10000){compose.onAllNodesWithText("ليان").fetchSemanticsNodes().isNotEmpty()}
     }
-    private fun snapshot(name:String){
-        compose.waitUntil(10000){generatedFetches.get()>=10}
+    private fun snapshot(name:String,minImages:Int=10){
+        compose.waitUntil(10000){generatedFetches.get()>=minImages}
         compose.waitForIdle()
         compose.runOnIdle{
             val view=compose.activity.findViewById<View>(android.R.id.content)
@@ -169,4 +172,21 @@ class RoyalHomeReferenceTest {
     @Test @Config(qualifiers="ar-rSA-w430dp-h900dp-port-mdpi") fun home430(){
         fixture();snapshot("home-reference-430");assertHome()
     }
+    private fun assertZeroHome(name:String){
+        fixture(emptyFeeds=true)
+        val live=compose.onNodeWithText("لا يوجد بث مباشر الآن").assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+        val reels=compose.onNodeWithText("ريلز مقترحة").assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+        compose.onNodeWithText("لا توجد ريلز مقترحة الآن").assertIsDisplayed()
+        compose.onNodeWithText("المجتمع").assertIsDisplayed()
+        compose.onNodeWithText("ليان").assertIsDisplayed()
+        compose.onNodeWithText("مباشر").assertDoesNotExist()
+        compose.onAllNodesWithContentDescription("حساب تجريبي",substring=true).assertCountEquals(0)
+        compose.onAllNodesWithContentDescription("ريل تجريبي",substring=true).assertCountEquals(0)
+        assertTrue("zero strip must not leave a full-size blank band: $live -> $reels",reels.top-live.top<90f)
+        snapshot(name,minImages=2)
+    }
+    @Test fun zeroHome320(){assertZeroHome("home-zero-320")}
+    @Test @Config(qualifiers="ar-rSA-w360dp-h800dp-port-mdpi") fun zeroHome360(){assertZeroHome("home-zero-360")}
+    @Test @Config(qualifiers="ar-rSA-w430dp-h900dp-port-mdpi") fun zeroHome430(){assertZeroHome("home-zero-430")}
+
 }

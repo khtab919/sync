@@ -150,9 +150,9 @@ internal fun ServerAppScreenContent(baseUrl: String, testApi: LayaliApi? = null)
     var contentError by remember { mutableStateOf("") }
     var profile by remember { mutableStateOf(JSONObject()) }
     var services by remember { mutableStateOf<List<JSONObject>>(emptyList()) }
-    var livePreview by remember { mutableStateOf<List<JSONObject>>(emptyList()) }
-    var livePreviewLoading by remember { mutableStateOf(false) }
-    var livePreviewError by remember { mutableStateOf(false) }
+    var livePreview by remember(signedIn,profile.optInt("id")) { mutableStateOf<List<JSONObject>>(emptyList()) }
+    var livePreviewLoading by remember(signedIn,profile.optInt("id")) { mutableStateOf(true) }
+    var livePreviewError by remember(signedIn,profile.optInt("id")) { mutableStateOf(false) }
     // Room selected from the home feed, not a newly created broadcast.
     var selectedHomeRoomId by remember { mutableStateOf("") }
     var creators by remember { mutableStateOf<List<JSONObject>>(emptyList()) }
@@ -553,6 +553,8 @@ internal fun ServerAppScreenContent(baseUrl: String, testApi: LayaliApi? = null)
     if(securityDialog)AccountSecurityDialog(api,!signedIn,{securityDialog=false}){signedIn=false;remembered=false;profile=JSONObject();page=""}
     val screen = page.ifBlank { destinations[tab] }
     var homeReels by remember(profile.optInt("id"), followingOnly){mutableStateOf(emptyList<JSONObject>())}
+    var homeReelsLoading by remember(profile.optInt("id"), followingOnly){mutableStateOf(true)}
+    var homeReelsFailed by remember(profile.optInt("id"), followingOnly){mutableStateOf(false)}
     var homePhotos by remember(profile.optInt("id"), followingOnly) { mutableStateOf(emptyList<JSONObject>()) }
     var homePhotosCursor by remember(profile.optInt("id"), followingOnly) { mutableStateOf("") }
     var homePhotosLoading by remember(profile.optInt("id"), followingOnly) { mutableStateOf(true) }
@@ -574,11 +576,16 @@ internal fun ServerAppScreenContent(baseUrl: String, testApi: LayaliApi? = null)
         catch(_:Exception) { homePhotosFailed=true }
         finally { homePhotosLoading=false }
     }
-    LaunchedEffect(screen,signedIn,revision,followingOnly){
-        if(screen=="تصفح" && signedIn){
-            try{homeReels=api.request("/api/reels"+(if(followingOnly) "?following=1" else "")).rows().take(20)}
+    LaunchedEffect(screen,signedIn,revision,followingOnly,profile.optInt("id")){
+        if(screen=="تصفح" && signedIn && profile.optInt("id")>0){
+            homeReelsLoading=true
+            try{
+                homeReels=api.request("/api/reels"+(if(followingOnly) "?following=1" else "")).rows().take(20)
+                homeReelsFailed=false
+            }
             catch(cancel:kotlinx.coroutines.CancellationException){throw cancel}
-            catch(_:Exception){homeReels=emptyList()}
+            catch(_:Exception){homeReels=emptyList();homeReelsFailed=true}
+            finally{homeReelsLoading=false}
         }
     }
     val homeListState = key(signedIn, profile.optInt("id")) { rememberLazyListState() }
@@ -592,8 +599,8 @@ internal fun ServerAppScreenContent(baseUrl: String, testApi: LayaliApi? = null)
         "صفحة المذيعة" -> viewedProfileListState
         else -> remember(screen, signedIn) { androidx.compose.foundation.lazy.LazyListState() }
     }
-    LaunchedEffect(signedIn,screen,foreground,revision){
-        if(!signedIn || screen!="تصفح" || !foreground)return@LaunchedEffect
+    LaunchedEffect(signedIn,screen,foreground,revision,profile.optInt("id")){
+        if(!signedIn || screen!="تصفح" || !foreground || profile.optInt("id")<=0)return@LaunchedEffect
         var retryDelay=5000L
         var firstFetch = true
         while(true){
@@ -601,13 +608,14 @@ internal fun ServerAppScreenContent(baseUrl: String, testApi: LayaliApi? = null)
             try{
                 val response=api.request("/api/live")
                 if(response.optInt("stage_version")<3 || !response.optBoolean("available")){
+                    livePreview=emptyList()
                     livePreviewError=true
                 }else{
                     livePreview=response.rows().filter { it.optString("status") == "active" }.take(30)
                     livePreviewError=false
                 }
             }catch(e:CancellationException){throw e}
-            catch(_:Exception){livePreviewError=true}
+            catch(_:Exception){livePreview=emptyList();livePreviewError=true}
             finally{livePreviewLoading=false; firstFetch=false}
             delay(retryDelay)
             retryDelay=if(livePreviewError)(retryDelay*2).coerceAtMost(30000L) else 5000L
@@ -1378,7 +1386,7 @@ internal fun ServerAppScreenContent(baseUrl: String, testApi: LayaliApi? = null)
                     if ((loading && rows.isEmpty() && screen in listOf("دردشة", "الحجوزات", "المحفوظات", "ريلز")) || (loading && services.isEmpty() && screen == "العرض")) item { LuxurySkeletonCards() }
                     when (screen) {
                         "تصفح" -> {
-                            if (!livePreviewError && livePreview.isNotEmpty()) item(key = "home_live_preview") {
+                            item(key = "home_live_preview") {
                                 RelaxiaActiveHomeStreams(
                                     rooms = livePreview, loading = livePreviewLoading, unavailable = livePreviewError,
                                     onOpenRoom = { room ->
@@ -1392,7 +1400,7 @@ internal fun ServerAppScreenContent(baseUrl: String, testApi: LayaliApi? = null)
                                 ServerHomeReelCovers(homeReels, onOpenReel={enterReels(target=if(followingOnly)it.toString() else null,preview=it)},
                                     onOpenAll={enterReels()}, following=followingOnly,
                                     onFollowing={followingOnly=it},
-                                    onCreator={showCreator(it)})
+                                    onCreator={showCreator(it)},loading=homeReelsLoading,unavailable=homeReelsFailed)
                             }
                             item(key = "home_feed_heading") {
                                 Row(Modifier.fillMaxWidth().padding(horizontal=14.dp,vertical=4.dp),verticalAlignment=Alignment.CenterVertically){
