@@ -18,6 +18,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 
 object NotificationRoutes {
     val pending = MutableStateFlow<Map<String,String>?>(null)
+    internal val incomingAction = MutableStateFlow<IncomingCallAction?>(null)
     fun accept(intent: Intent?) {
         val uri=intent?.data
         if(uri?.scheme=="relaxia" && uri.host in listOf("reel","profile","live")){
@@ -36,9 +37,7 @@ object NotificationRoutes {
         }
     }
     fun account(context:Context,id:Int){
-        val prefs=context.getSharedPreferences("relaxia_push",Context.MODE_PRIVATE)
-        if(prefs.getInt("account_id",0)!=id) context.getSystemService(NotificationManager::class.java).cancelAll()
-        prefs.edit().putInt("account_id",id).apply()
+        if(IncomingCallActions.switchAccount(context,id))incomingAction.value=null
     }
 }
 
@@ -58,6 +57,12 @@ class RelaxiaMessagingService:FirebaseMessagingService() {
         data.forEach{(key,value)->intent.putExtra(key,value)}
         val id=(data["event_id"] ?: message.messageId ?: "relaxia").hashCode()
         val pending=PendingIntent.getActivity(this,id,intent,PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+        if(channel=="calls"&&data.containsKey("expires_at_ms")){
+            val now=System.currentTimeMillis()
+            val notice=incomingCallNotice(data,prefs.getInt("account_id",0),now)?:return
+            IncomingCallActions.post(this,notice,pending,now)
+            return
+        }
         val alert=NotificationCompat.Builder(this,channel).setSmallIcon(R.drawable.ic_notification)
             .setContentTitle(data["title"] ?: "Relaxia").setContentText("اضغط لعرض التفاصيل")
             .setOnlyAlertOnce(true).setVisibility(NotificationCompat.VISIBILITY_PRIVATE).setAutoCancel(true).setContentIntent(pending)

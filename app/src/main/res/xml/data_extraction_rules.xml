@@ -5,6 +5,8 @@
 -->
 <data-extraction-rules>
     <cloud-backup>
+        <exclude domain="sharedpref" path="relaxia_incoming_call.xml"/>
+        <exclude domain="sharedpref" path="relaxia_push.xml"/>
         <!-- TODO: Use <include> and <exclude> to control what is backed up.
         <include .../>
         <exclude .../>
@@ -12,6 +14,8 @@
     </cloud-backup>
     <!--
     <device-transfer>
+        <exclude domain="sharedpref" path="relaxia_incoming_call.xml"/>
+        <exclude domain="sharedpref" path="relaxia_push.xml"/>
         <include .../>
         <exclude .../>
     </device-transfer>

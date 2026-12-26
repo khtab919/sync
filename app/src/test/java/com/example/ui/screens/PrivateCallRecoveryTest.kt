@@ -22,6 +22,15 @@ import org.robolectric.annotation.GraphicsMode
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class PrivateCallRecoveryTest {
     @get:Rule val compose=createAndroidComposeRule<ComponentActivity>()
+    @Test fun speakerRouteBridgeRequiresActiveForegroundAndExactTrustedCall(){
+        val base="https://test.example"
+        val target="$base/api/calls/synthetic/room"
+        assertTrue(callSpeakerRouteAllowed(true,true,target,base,"synthetic"))
+        assertFalse(callSpeakerRouteAllowed(false,true,target,base,"synthetic"))
+        assertFalse(callSpeakerRouteAllowed(true,false,target,base,"synthetic"))
+        assertFalse(callSpeakerRouteAllowed(true,true,"https://other.example/api/calls/synthetic/room",base,"synthetic"))
+        assertFalse(callSpeakerRouteAllowed(true,true,"$base/api/calls/other/room",base,"synthetic"))
+    }
     @Test fun permissionOnlyAfterAcceptance(){
         listOf("ringing","missed","rejected","ended","").forEach{assertFalse(callMayRequestMedia(it,"audio"))}
         assertTrue(callMayRequestMedia("accepted","audio"))

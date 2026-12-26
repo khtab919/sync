@@ -386,6 +386,7 @@ internal fun ServerAppScreenContent(baseUrl: String, testApi: LayaliApi? = null)
     }
     val pushPermission=androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.RequestPermission()) { }
     val pushRoute by com.example.notifications.NotificationRoutes.pending.collectAsState()
+    val pushCallAction by com.example.notifications.NotificationRoutes.incomingAction.collectAsState()
     LaunchedEffect(signedIn,foreground,restoring,profile.optInt("id")) {
         if(restoring || testApi != null)return@LaunchedEffect
         com.example.notifications.NotificationRoutes.account(context,if(signedIn)profile.optInt("id")else 0)
@@ -412,13 +413,59 @@ internal fun ServerAppScreenContent(baseUrl: String, testApi: LayaliApi? = null)
                     "profile", "follow" -> route["target"]?.toIntOrNull()?.let{showCreator(it)}
                     "live_link" -> open("البث المباشر")
                     "messages" -> route["target"]?.toIntOrNull()?.let{startChat(it,"")}
-                    "calls" -> { incomingCall=runCatching{api.request("/api/calls").optJSONObject("incoming")}.getOrNull() }
+                    "calls" -> {
+                        // A generic notification tap only opens its matching
+                        // live invitation, never answers or selects another call.
+                        val target=route["target"].orEmpty()
+                        val row=runCatching{api.request("/api/calls").optJSONObject("incoming")}.getOrNull()
+                        if(row!=null&&row.optString("id")==target&&row.optInt("callee_id")==profile.optInt("id")&&row.optString("status")=="ringing")incomingCall=row
+                    }
                     "bookings" -> open("الحجوزات")
                     "wallet" -> open("المحفظة")
                     "live" -> open("البث المباشر")
                 }
             }
             com.example.notifications.NotificationRoutes.pending.value=null
+        }
+    }
+    // Only an immutable system notification action through our private
+    // Activity reaches this flow. A tap on an exported deep link cannot answer.
+    LaunchedEffect(pushCallAction,signedIn,foreground,profile.optInt("id")) {
+        val action=pushCallAction?:return@LaunchedEffect
+        if(!signedIn||!foreground)return@LaunchedEffect
+        val account=profile.optInt("id")
+        val target=action.notice.callId
+        val session=api.token
+        var ownsSubmit=false
+        try{
+            while(submitting&&action.notice.expiresAt>System.currentTimeMillis())delay(80)
+            if(session==null||api.token!=session||account!=action.notice.accountId||
+                action.notice.expiresAt<=System.currentTimeMillis()||submitting)return@LaunchedEffect
+            if(action.action=="accept"&&(activeCall.isNotBlank()||page.ifBlank{destinations[tab]}=="البث المباشر")){
+                notice="أنهِ الجلسة الحالية أولًا قبل قبول مكالمة جديدة."
+                return@LaunchedEffect
+            }
+            submitting=true;ownsSubmit=true
+            val row=api.request("/api/calls/$target")
+            if(api.token!=session||!signedIn||!foreground||profile.optInt("id")!=account||
+                !com.example.notifications.canApplyIncomingCallAction(action,account,System.currentTimeMillis(),row)){
+                notice="انتهت صلاحية طلب المكالمة أو تغيّرت حالتها."
+                return@LaunchedEffect
+            }
+            val result=api.request("/api/calls/$target","POST",JSONObject()
+                .put("action",action.action).put("expected_status","ringing"))
+            if(api.token!=session||!signedIn||profile.optInt("id")!=account)return@LaunchedEffect
+            if(result.optString("id")==target&&result.optInt("callee_id")==account&&
+                result.optString("status")== (if(action.action=="accept")"accepted"else"rejected")){
+                if(incomingCall?.optString("id")==target)incomingCall=null
+                if(action.action=="accept")activeCall=target
+            }else notice="لم يتم تأكيد إجراء المكالمة. تحقق من الاتصال."
+        }catch(e:CancellationException){throw e}
+        catch(_:Exception){if(api.token==session)notice="تعذّر تنفيذ إجراء المكالمة. افتح التطبيق للتحقق من حالتها."}
+        finally{
+            if(ownsSubmit)submitting=false
+            if(com.example.notifications.NotificationRoutes.incomingAction.value==action)
+                com.example.notifications.NotificationRoutes.incomingAction.value=null
         }
     }
     insights?.let { data -> AlertDialog(onDismissRequest={insights=null},title={Text("إحصاءات محتواك")},text={Column(verticalArrangement=Arrangement.spacedBy(12.dp)){
@@ -854,6 +901,9 @@ internal fun ServerAppScreenContent(baseUrl: String, testApi: LayaliApi? = null)
         }
     }
     DisposableEffect(incomingCall?.optString("id"), foreground) {
+        if(foreground)incomingCall?.optString("id")?.takeIf{it.isNotBlank()}?.let{
+            com.example.notifications.IncomingCallActions.dismissVisibleCall(context,it)
+        }
         val tone = if(incomingCall != null && foreground) runCatching { android.media.RingtoneManager.getRingtone(context, android.media.RingtoneManager.getDefaultUri(android.media.RingtoneManager.TYPE_RINGTONE)) }.getOrNull() else null
         runCatching { tone?.play() }
         onDispose { runCatching { tone?.stop() } }

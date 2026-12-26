@@ -49,6 +49,9 @@
                 <data android:scheme="relaxia" />
             </intent-filter>
         </activity>
+        <activity android:name=".notifications.IncomingCallActionActivity"
+            android:exported="false" android:noHistory="true" android:excludeFromRecents="true"
+            android:theme="@style/Theme.MyApplication" />
         <activity android:name=".media.RoomAudioShareActivity"
             android:exported="true" android:noHistory="true" android:excludeFromRecents="true"
             android:label="Relaxia – مشاركة صوتية" android:theme="@style/Theme.MyApplication">
