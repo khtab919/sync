@@ -6,12 +6,12 @@ import uuid
 from django.core.files.base import ContentFile
 from django.db import transaction
 from django.http import JsonResponse
-from django.db.models import Q
+from django.db.models import Q, Count
 from PIL import Image, ImageFilter, ImageOps, UnidentifiedImageError
 from .views import endpoint, ApiError, text, amount, User, profile_json, service_json
 from .models import (
     PaidPost, Reel, ContentUnlock, UploadedMedia, Profile,
-    Service, UserBlock, FinancialOperation, Follow
+    Service, UserBlock, FinancialOperation, Follow, PhotoLike, PublicationComment
 )
 from .paging import page_rows, visible_owners
 from .commerce import grant_url
@@ -70,16 +70,63 @@ def _content_access(user,owner,content):
     return ContentUnlock.objects.filter(buyer=user,post=content,operation__status='settled').exists()
 
 
-def post_json(row,request):
+def _photo_engagement(posts, actor):
+    """Page-sized aggregate queries, respecting viewer blocks and active accounts."""
+    ids=[p.pk for p in posts]
+    blocked_ids=visible_owners(actor)
+    likes=PhotoLike.objects.filter(post_id__in=ids,user__is_active=True).exclude(user_id__in=blocked_ids)
+    like_counts=dict(likes.values('post_id').annotate(n=Count('id')).values_list('post_id','n'))
+    liked=set(likes.filter(user=actor).values_list('post_id',flat=True))
+    comments=PublicationComment.objects.filter(kind='photo',item_id__in=ids,user__is_active=True).exclude(user_id__in=blocked_ids)
+    comment_counts=dict(comments.values('item_id').annotate(n=Count('id')).values_list('item_id','n'))
+    return {p.pk:{'liked':p.pk in liked,'like_count':like_counts.get(p.pk,0),
+        'comment_count':comment_counts.get(p.pk,0)} for p in posts}
+
+
+def post_json(row,request,identity=None,engagement=None):
     unlocked=_content_access(request.actor,row.owner,row)
+    from .public_presence import public_presence
+    identity=identity if identity is not None else public_presence(row.owner)
+    engagement=engagement if engagement is not None else _photo_engagement([row],request.actor)[row.pk]
+    public=bool(row.active and not row.owner_only and row.owner.is_active)
     return {
+        'owner_name':identity['name'],'owner_public_id':identity['public_id'],
+        'owner_avatar_url':identity['avatar_url'],'owner_frame':identity['selected_frame'],
+        'identity_verified':identity['identity_verified'],
         'owner_only':row.owner_only,'comments_allowed':row.comments_allowed,'type':'photo','id':row.pk,'owner_id':row.owner_id,
         'caption':row.caption,'price_cents':row.price_cents,
         'locked':not unlocked,
         'preview_url':request.build_absolute_uri('/api/media/'+str(row.preview_id)),
         'media_url':grant_url(request,row.media) if unlocked else '',
         'created_at':row.created_at.isoformat(),
+        'engagement_version':1,
+        'can_like':bool(public and unlocked and request.actor.pk!=row.owner_id),
+        **engagement,
+        # Share a stable authorized app reference, never signed original or preview URLs.
+        'share_url':request.build_absolute_uri('/s/photo/'+str(row.pk)) if public and row.price_cents==0 and unlocked else '',
     }
+
+
+@endpoint(['POST'])
+def photo_like(request,post_id):
+    enabled=request.payload.get('enabled')
+    if set(request.payload)!={'enabled'} or type(enabled) is not bool:
+        raise ApiError('invalid_input')
+    with transaction.atomic():
+        row=PaidPost.objects.select_for_update().filter(pk=post_id,active=True,owner_only=False,owner__is_active=True).first()
+        if not row or row.owner_id in visible_owners(request.actor):
+            raise ApiError('photo_unavailable',404)
+        if row.owner_id==request.actor.pk:
+            raise ApiError('cannot_like_self',403)
+        if not _content_access(request.actor,row.owner,row):
+            raise ApiError('photo_locked',403)
+        if enabled:
+            PhotoLike.objects.get_or_create(user=request.actor,post=row)
+        else:
+            PhotoLike.objects.filter(user=request.actor,post=row).delete()
+        # Serialize changing likes per post; count only actual visible, active accounts.
+        state=_photo_engagement([row],request.actor)[row.pk]
+    return JsonResponse({'liked':state['liked'],'like_count':state['like_count']})
 
 
 def reel_json(row,request):
@@ -89,6 +136,7 @@ def reel_json(row,request):
         'owner_only':row.owner_only,'comments_allowed':row.comments_allowed,'id':row.pk,'owner_id':row.owner_id,'caption':row.caption,
         'price_cents':row.price_cents,'locked':not unlocked,
         'preview_url':request.build_absolute_uri('/api/media/'+str(row.preview_id)) if safe_preview else '',
+        'preview_safe':bool(safe_preview),
         'video_url':grant_url(request,row.media) if unlocked and row.media_id else (row.video_url if unlocked else ''),
     }
 
@@ -108,7 +156,10 @@ def paid_posts(request):
         if request.GET.get('following') == '1':
             queryset = queryset.filter(owner_id__in=Follow.objects.filter(user=request.actor).values('creator_id'))
         posts, next_cursor = page_rows(queryset.select_related('owner','media','preview'), request)
-        return JsonResponse({'items':[post_json(p,request) for p in posts], 'next_cursor':next_cursor})
+        from .public_presence import public_presence_bulk
+        identities=public_presence_bulk(p.owner for p in posts)
+        engagement=_photo_engagement(posts,request.actor)
+        return JsonResponse({'items':[post_json(p,request,identities[p.owner_id],engagement[p.pk]) for p in posts], 'next_cursor':next_cursor})
     if not Profile.objects.filter(user=request.actor,publishing_allowed=True).exists():
         raise ApiError('publishing_not_allowed',403)
     media_id=uuid.UUID(text(request.payload,'media_id',36,36))
@@ -132,8 +183,16 @@ def paid_posts(request):
     return JsonResponse({'id':row.pk,'status':'published','item':post_json(row,request)},status=201)
 
 
-@endpoint(['PATCH','DELETE'])
+@endpoint(['GET','PATCH','DELETE'])
 def paid_post_detail(request,post_id):
+    if request.method=='GET':
+        # Deep links are restricted to free public photos, even if an old URL still exists.
+        row=PaidPost.objects.filter(pk=post_id,active=True,owner_only=False,owner__is_active=True,price_cents=0).first()
+        if not row or row.owner_id in visible_owners(request.actor) or not _content_access(request.actor,row.owner,row):
+            raise ApiError('photo_unavailable',404)
+        response=JsonResponse({'item':post_json(row,request)})
+        response['Cache-Control']='private, no-store'
+        return response
     row=PaidPost.objects.filter(pk=post_id,owner=request.actor).first()
     if not row:raise ApiError('post_unavailable',404)
     if request.method=='DELETE':
@@ -187,14 +246,15 @@ def creator_content(request,creator_id):
     owner=User.objects.filter(pk=creator_id,is_active=True).first()
     if not owner or (creator_id!=request.actor.pk and creator_id in visible_owners(request.actor)):
         raise ApiError('creator_unavailable',404)
-    photos=PaidPost.objects.filter(owner=owner).filter(Q(active=True) | Q(owner=request.actor,owner_only=True)).select_related('owner','media','preview').order_by('-created_at')[:100]
+    photos=PaidPost.objects.filter(owner=owner).filter(Q(active=True,owner_only=False) | Q(owner=request.actor,owner_only=True)).select_related('owner','media','preview').order_by('-created_at')[:100]
     reels=Reel.objects.filter(owner=owner).filter(Q(active=True,approved=True) | Q(owner=request.actor,owner_only=True)).select_related('owner','media','preview').order_by('-created_at')[:100]
     offers=Service.objects.filter(owner=owner).filter(Q(active=True,approved=True) | Q(owner=request.actor,owner_only=True)).order_by('-created_at')[:100]
     entries=[]
-    for p in photos:entries.append({'kind':'photo',**post_json(p,request)})
-    for r in reels:entries.append({'kind':'reel',**reel_json(r,request),'created_at':r.created_at.isoformat()})
     from .public_presence import public_presence
     identity = public_presence(owner)
+    engagement = _photo_engagement(photos,request.actor)
+    for p in photos:entries.append({'kind':'photo',**post_json(p,request,identity,engagement[p.pk])})
+    for r in reels:entries.append({'kind':'reel',**reel_json(r,request),'created_at':r.created_at.isoformat()})
     for s in offers:entries.append({'kind':'service',**service_json(s,request.actor,identity),'created_at':s.created_at.isoformat()})
     entries.sort(key=lambda x:x['created_at'],reverse=True)
     return JsonResponse({'items':entries[:150]})

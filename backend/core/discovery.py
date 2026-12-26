@@ -32,9 +32,23 @@ def insights(request):
 
 def share(request,kind,target):
     # A neutral landing page; private content still requires app authentication.
-    if kind not in ('reel','profile','live'):return HttpResponse(status=404)
+    if kind not in ('reel','profile','live','photo'):return HttpResponse(status=404)
     from django.utils.html import escape
     import re
     if not re.fullmatch('[a-zA-Z0-9-]{1,100}',target):return HttpResponse(status=404)
+    if kind=='photo':
+        # Neutral landing only, no account name, caption, media, grant URL or purchase link.
+        # Current authenticated actor checks are enforced by GET /api/paid-posts/<id>.
+        if not re.fullmatch(r'[1-9][0-9]{0,9}',target) or int(target)>2147483647:
+            return HttpResponse(status=404)
+        from .models import PaidPost
+        from .admin_security import blocked
+        post=PaidPost.objects.select_related('owner').filter(pk=int(target),active=True,owner_only=False,owner__is_active=True,price_cents=0).first()
+        if not post or blocked(post.owner,'ban'):
+            return HttpResponse(status=404)
     url='intent://'+kind+'/'+target+'#Intent;scheme=relaxia;package=com.aistudio.layalilounge.x9m4kp;end'
-    return HttpResponse('<!doctype html><html lang="ar" dir="rtl"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Relaxia</title><body style="font-family:sans-serif;text-align:center;padding:48px;background:#f5f7fc;color:#173477"><h1>Relaxia</h1><p>افتح الرابط في التطبيق لعرض المحتوى بعد تسجيل الدخول.</p><p><a href="'+escape(url)+'">فتح Relaxia</a></p><p>يتطلب تثبيت التطبيق على هاتف أندرويد.</p></body></html>')
+    response=HttpResponse('<!doctype html><html lang="ar" dir="rtl"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Relaxia</title><body style="font-family:sans-serif;text-align:center;padding:48px;background:#f5f7fc;color:#173477"><h1>Relaxia</h1><p>افتح الرابط في التطبيق لعرض المحتوى بعد تسجيل الدخول.</p><p><a href="'+escape(url)+'">فتح Relaxia</a></p><p>يتطلب تثبيت التطبيق على هاتف أندرويد.</p></body></html>')
+    if kind=='photo':
+        response['Cache-Control']='no-store'
+        response['X-Robots-Tag']='noindex, nofollow'
+    return response

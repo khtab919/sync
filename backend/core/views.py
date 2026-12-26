@@ -9,7 +9,7 @@ from django.contrib.auth import authenticate, get_user_model
 from django.contrib.auth.password_validation import validate_password
 from django.core.exceptions import ValidationError,ObjectDoesNotExist
 from django.db import IntegrityError, connection, transaction
-from django.db.models import Q, Count
+from django.db.models import Q, Count, F
 from django.http import JsonResponse
 from django.utils import timezone
 from django.views.decorators.csrf import csrf_exempt
@@ -649,7 +649,12 @@ def reels(request):
     ).values_list('creator_id', flat=True))
     reels = rank_feed(reels, likes=likes, following=following_ids,
                       viewer_id=request.actor.pk)[:100]
-    # Real reactions only, with no fabricated views, comments, or metrics.
+    # Recorded unique signed-in viewers with >=3s client-reported watch time.
+    # These are not ad impressions, money, or XP; exclude owner and blocked users.
+    viewer_counts=dict(ReelPreference.objects.filter(reel_id__in=reel_ids,user__is_active=True,watch_seconds__gte=3)
+        .exclude(user_id=F('reel__owner_id')).exclude(user_id__in=visible_owners(request.actor))
+        .values('reel_id').annotate(n=Count('user_id',distinct=True)).values_list('reel_id','n'))
+    # Real reaction records only; no fabricated metrics.
     items = []
     from .public_presence import public_presence_bulk
     identities = public_presence_bulk(reel.owner for reel in reels)
@@ -667,7 +672,9 @@ def reels(request):
             'selected_frame': identity['selected_frame'], 'level':identity['level'], 'vip_tier':identity['vip_tier'],
             'created_at': reel.created_at.isoformat(),
             'liked': reel.pk in liked_ids,
-            'like_count': likes.get(reel.pk, 0)
+            'like_count': likes.get(reel.pk, 0),
+            'view_count': viewer_counts.get(reel.pk,0),
+            'view_count_kind':'signed_in_watch_3s'
         })
     return JsonResponse({'items': items, 'next_cursor':next_cursor})
 

@@ -170,6 +170,16 @@ class PaidPost(models.Model):
     created_at = models.DateTimeField(auto_now_add=True)
 
 
+class PhotoLike(models.Model):
+    """One real authenticated viewer reaction on one photo; no synthetic counters."""
+    user = models.ForeignKey(settings.AUTH_USER_MODEL,on_delete=models.CASCADE)
+    post = models.ForeignKey(PaidPost,on_delete=models.CASCADE,related_name='likes')
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints=[models.UniqueConstraint(fields=['user','post'],name='unique_photo_like')]
+
+
 class ContentUnlock(models.Model):
     """Exactly one settled charge per paid post or reel and buyer."""
     buyer = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
