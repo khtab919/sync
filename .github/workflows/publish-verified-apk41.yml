@@ -1,0 +1,36 @@
+name: Publish verified Relaxia 11.7.41 APK
+on:
+  push:
+    branches: ['review/relaxia-apk41-transfer-20261226']
+permissions:
+  contents: write
+jobs:
+  publish-exact:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          fetch-depth: 1
+      - name: Verify and publish exactly one signed APK
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git ls-files 'parts/*.bin' | wc -l)" -eq 24
+          target="$RUNNER_TEMP/Relaxia-11.7.41.apk"
+          cat parts/*.bin > "$target"
+          test "$(stat -c '%s' "$target")" -eq 24008140
+          echo "2e2380e7c18ef7c508beac257064a579c6e82ff5c8aa66e7db44908043b6203c  $target" | sha256sum -c -
+          git fetch --no-tags origin refs/heads/relaxia-download:refs/remotes/origin/relaxia-download
+          test "$(git rev-parse refs/remotes/origin/relaxia-download)" = "89db0a910f7ca92fb45c4de69f19a315fa079999"
+          git worktree add --detach "$RUNNER_TEMP/relaxia-publish" refs/remotes/origin/relaxia-download
+          cd "$RUNNER_TEMP/relaxia-publish"
+          test ! -e Relaxia-11.7.41.apk
+          cp "$target" Relaxia-11.7.41.apk
+          git add -- Relaxia-11.7.41.apk
+          test "$(git diff --cached --name-only)" = Relaxia-11.7.41.apk
+          git config user.name 'Relaxia release automation'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git commit -m 'Publish verified signed Relaxia 11.7.41 APK'
+          git push origin HEAD:refs/heads/relaxia-download
+          git rev-parse HEAD
