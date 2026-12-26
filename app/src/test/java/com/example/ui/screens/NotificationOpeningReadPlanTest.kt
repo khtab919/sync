@@ -4,7 +4,12 @@ import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.*
 import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk=[35])
 class NotificationOpeningReadPlanTest {
     @Test fun readySnapshotUsesOnlyCapturedTokenAndChecksAcknowledgement() {
         val input=JSONObject().put("read_snapshot_state","ready").put("read_snapshot_token","signed-snapshot").put("read_snapshot_count",115)
