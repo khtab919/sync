@@ -16,20 +16,32 @@ from django.utils import timezone
 from django.views.decorators.csrf import csrf_exempt
 from .views import endpoint, ApiError, text, amount, User
 from .models import InternalCall, CallSignal, CallTicket, Message, Profile, SessionToken
+from . import private_call_media as media
 
 LIVE = ['ringing', 'accepted']
 
 
 def available():
-    return bool(os.environ.get('LAYALI_TURN_SECRET') and not os.environ['LAYALI_TURN_SECRET'].startswith('replace-') and os.environ.get('LAYALI_TURN_HOST'))
+    return media.enabled() or bool(os.environ.get('LAYALI_TURN_SECRET') and not os.environ['LAYALI_TURN_SECRET'].startswith('replace-') and os.environ.get('LAYALI_TURN_HOST'))
 
 
 def expire_calls():
     now = timezone.now()
     InternalCall.objects.filter(status='ringing', created_at__lt=now-timedelta(seconds=60)).update(status='missed', ended_at=now)
     stale = Q(caller_seen_at__lt=now-timedelta(seconds=45)) | Q(callee_seen_at__lt=now-timedelta(seconds=45))
-    InternalCall.objects.filter(stale, status='accepted').update(status='ended', ended_at=now)
-    InternalCall.objects.filter(status__in=LIVE, created_at__lt=now-timedelta(hours=2)).update(status='ended', ended_at=now)
+    if not media.enabled():
+        InternalCall.objects.filter(stale,status='accepted').update(status='ended',ended_at=now)
+        InternalCall.objects.filter(status__in=LIVE,created_at__lt=now-timedelta(hours=2)).update(status='ended',ended_at=now)
+        CallSignal.objects.exclude(call__status__in=LIVE).delete()
+        return
+    stale |= Q(created_at__lt=now-timedelta(hours=2))
+    with transaction.atomic():
+        accepted=list(InternalCall.objects.select_for_update().filter(stale,status='accepted').values_list('id','caller_id','callee_id'))
+        if accepted:
+            InternalCall.objects.filter(pk__in=[row[0] for row in accepted]).update(status='ended',ended_at=now)
+            if media.enabled():
+                for ids in accepted: transaction.on_commit(lambda ids=ids:media.teardown(*ids))
+    InternalCall.objects.filter(status='ringing', created_at__lt=now-timedelta(hours=2)).update(status='ended',ended_at=now)
     CallSignal.objects.exclude(call__status__in=LIVE).delete()
 
 
@@ -107,9 +119,11 @@ def call_detail(request, call_id):
                     row.caller_seen_at = row.callee_seen_at = timezone.now()
                     row.save(update_fields=['status', 'accepted_at', 'caller_seen_at', 'callee_seen_at'])
             elif row.status in LIVE:
+                was_accepted=row.status=='accepted'
                 row.status = 'rejected' if action == 'reject' else 'ended'
                 row.ended_at = timezone.now()
                 row.save(update_fields=['status', 'ended_at'])
+                if was_accepted and media.enabled(): transaction.on_commit(lambda:media.teardown(row.pk,row.caller_id,row.callee_id))
     return JsonResponse(call_json(row))
 
 
@@ -152,18 +166,23 @@ def room(request, call_id):
         if call.status not in LIVE or (user.pk == call.callee_id and call.status != 'accepted'):
             return HttpResponse(status=409)
         row.used_at = timezone.now(); row.save(update_fields=['used_at'])
-    token = signing.dumps({'call': str(call.pk), 'user': user.pk, 'session': row.session_id}, salt='internal-call')
+    transport='livekit' if media.enabled() else 'p2p'
+    token = signing.dumps({'call': str(call.pk), 'user': user.pk, 'session': row.session_id, 'transport':transport}, salt='internal-call')
     nonce = secrets.token_urlsafe(24)
     peer = call.callee if user.pk == call.caller_id else call.caller
     peer_profile = Profile.objects.filter(user=peer).first()
-    config = {'web':row.session.digest.startswith('web:'),'peerAvatar':peer_profile.avatar_url if peer_profile else '', 'peerName': (peer_profile.display_name if peer_profile else '') or peer.username, 'peerVerified': bool(peer_profile and peer_profile.identity_verified), 'call': str(call.pk), 'caller': user.pk == call.caller_id, 'video': call.mode == 'video', 'token': token, 'iceServers': ice_servers(user, call.pk), 'relayOnly': os.environ.get('LAYALI_TESTING') == '1' and os.environ.get('LAYALI_CALL_TEST_RELAY_ONLY') == '1'}
+    config = {'web':row.session.digest.startswith('web:'),'peerAvatar':peer_profile.avatar_url if peer_profile else '', 'peerName': (peer_profile.display_name if peer_profile else '') or peer.username, 'peerVerified': bool(peer_profile and peer_profile.identity_verified), 'call': str(call.pk), 'caller': user.pk == call.caller_id, 'video': call.mode == 'video', 'token': token, 'transport':transport,'iceServers': [] if transport=='livekit' else ice_servers(user, call.pk), 'relayOnly': os.environ.get('LAYALI_TESTING') == '1' and os.environ.get('LAYALI_CALL_TEST_RELAY_ONLY') == '1'}
     if config['web']:
         from django.middleware.csrf import get_token
         config['csrf']=get_token(request)
     response = render(request, 'core/call_room.html', {'config': config, 'nonce': nonce,'theme':'light' if request.POST.get('theme')=='light' else 'dark'})
     response['Cache-Control'] = 'no-store'
     response['Referrer-Policy'] = 'no-referrer'
-    response['Content-Security-Policy'] = f"default-src 'none'; script-src 'nonce-{nonce}'; style-src 'unsafe-inline'; media-src 'self' blob:; connect-src 'self'; img-src 'self' data: https:; frame-ancestors 'none'; base-uri 'none'"
+    if transport=='livekit':
+        origins=media.connect_origins()
+        response['Content-Security-Policy']=f"default-src 'none'; script-src 'self' 'nonce-{nonce}'; style-src 'unsafe-inline'; media-src 'self' blob:; connect-src 'self' {origins}; img-src 'self' data: https:; frame-ancestors 'none'; base-uri 'none'"
+    else:
+        response['Content-Security-Policy'] = f"default-src 'none'; script-src 'nonce-{nonce}'; style-src 'unsafe-inline'; media-src 'self' blob:; connect-src 'self'; img-src 'self' data: https:; frame-ancestors 'none'; base-uri 'none'"
     return response
 
 
@@ -175,6 +194,8 @@ def signal(request, call_id):
         data = signing.loads(request.headers.get('X-Call-Token', ''), salt='internal-call', max_age=7200)
         if data.get('call') != str(call_id):
             raise ApiError('call_token_invalid', 403)
+        transport=data.get('transport','p2p')
+        if transport not in ('p2p','livekit'):raise ApiError('call_token_invalid',403)
         session = SessionToken.objects.select_related('user').filter(pk=data.get('session'), user_id=data.get('user'), expires_at__gt=timezone.now(), user__is_active=True).first()
         if session is None:
             raise ApiError('invalid_session', 401)
@@ -184,10 +205,16 @@ def signal(request, call_id):
         expire_calls()
         with transaction.atomic():
             call = get_call(session.user, call_id, locked=True)
-            if session.digest.startswith('web:'):
+            if session.digest.startswith('web:') or transport=='livekit':
                 from .platform_features import blocked
                 peer=call.callee if session.user.pk==call.caller_id else call.caller
-                if blocked(session.user,peer):raise ApiError('call_unavailable',403)
+                if blocked(session.user,peer) or (transport=='livekit' and not media.enabled()):
+                    if transport=='livekit' and call.status in LIVE:
+                        call.status='ended';call.ended_at=timezone.now();call.save(update_fields=['status','ended_at'])
+                        transaction.on_commit(lambda:media.teardown(call.pk,call.caller_id,call.callee_id))
+                        return JsonResponse({'status':'ended','events':[]})
+                    if transport=='livekit':return JsonResponse({'status':call.status,'events':[]})
+                    raise ApiError('call_unavailable',403)
             if call.status not in LIVE:
                 return JsonResponse({'status': call.status, 'events': []})
             field = 'caller_seen_at' if session.user.pk == call.caller_id else 'callee_seen_at'
@@ -196,13 +223,18 @@ def signal(request, call_id):
                 if request.content_type != 'application/json' or len(request.body) > 65536:
                     raise ApiError('invalid_signal')
                 p = json.loads(request.body)
-                if not isinstance(p, dict) or p.get('kind') not in ('offer', 'answer', 'ice', 'reconnect', 'hangup') or not isinstance(p.get('data'), dict):
+                if not isinstance(p, dict) or p.get('kind') not in ('offer', 'answer', 'ice', 'reconnect', 'hangup','media_token') or not isinstance(p.get('data'), dict):
                     raise ApiError('invalid_signal')
                 kind, payload = p['kind'], p['data']
+                if kind=='media_token':
+                    if transport!='livekit' or call.status!='accepted' or payload:raise ApiError('call_not_accepted',409)
+                    return JsonResponse(media.grant(call,session.user.pk,session.pk))
+                if transport=='livekit' and kind!='hangup':raise ApiError('invalid_signal')
                 if (kind == 'offer' and call.caller_id != session.user.pk) or (kind == 'answer' and call.callee_id != session.user.pk):
                     raise ApiError('call_action_forbidden', 403)
                 if kind == 'hangup':
                     call.status='ended';call.ended_at=timezone.now();call.save(update_fields=['status','ended_at'])
+                    if transport=='livekit':transaction.on_commit(lambda:media.teardown(call.pk,call.caller_id,call.callee_id))
                     return JsonResponse({'ok':True})
                 revision=payload.get('revision',0)
                 if type(revision) is not int or not 0<=revision<=8:raise ApiError('invalid_signal')

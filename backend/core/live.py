@@ -351,6 +351,10 @@ def authorize(request):
         if not token:token=request.headers.get('Authorization','').removeprefix('Bearer ')
         data=jwt.decode(token,os.environ['LIVEKIT_API_SECRET'],algorithms=['HS256'],issuer=os.environ['LIVEKIT_API_KEY'],options={'require':['exp','iss','sub']})
         metadata=json.loads(data.get('metadata','{}'))
+        if str(data.get('video',{}).get('room','')).startswith('private-call-'):
+            from .private_call_media import authorize_gateway
+            authorize_gateway(request,data,metadata)
+            return HttpResponse(status=204)
         session=SessionToken.objects.select_related('user').get(pk=metadata['session'],expires_at__gt=timezone.now(),user__is_active=True)
         a=LiveAdmission.objects.select_related('broadcast__owner','user','operation').get(pk=metadata['admission'],user=session.user,session=session)
         authorized(a.broadcast,a.user)
