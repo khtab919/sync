@@ -87,6 +87,11 @@ def media_file(request, media_id):
                 return HttpResponse(status=403)
         except (signing.BadSignature, KeyError, ValueError):
             return HttpResponse(status=403)
+    return stream_media(request, media)
+
+
+def stream_media(request, media):
+    """After caller has independently authorized this exact media for this viewer."""
     # Android video players request byte ranges to read MP4 metadata and seek.
     # Keep media authorization above this block; partial responses never bypass it.
     size = media.file.size

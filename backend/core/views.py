@@ -32,11 +32,17 @@ def endpoint(methods, authenticated=True):
                 return response
             try:
                 if authenticated:
-                    header = request.headers.get('Authorization', '')
-                    if not header.startswith('Bearer ') or len(header) > 256:
-                        raise ApiError('authentication_required', 401)
-                    digest = hashlib.sha256(header[7:].encode()).hexdigest()
-                    token = SessionToken.objects.select_related('user').filter(digest=digest, expires_at__gt=timezone.now(), user__is_active=True).first()
+                    # Only a private, server-created adapter can attach a web
+                    # session marker; never accept this from headers or body.
+                    marker = getattr(request, '_relaxia_web_marker', None)
+                    if marker is not None and getattr(request, '_relaxia_web_internal', False) is True:
+                        token = SessionToken.objects.select_related('user').filter(pk=marker, digest__startswith='web:',expires_at__gt=timezone.now(),user__is_active=True,user__is_staff=False,user__is_superuser=False).first()
+                    else:
+                        header = request.headers.get('Authorization', '')
+                        if not header.startswith('Bearer ') or len(header) > 256:
+                            raise ApiError('authentication_required', 401)
+                        digest = hashlib.sha256(header[7:].encode()).hexdigest()
+                        token = SessionToken.objects.select_related('user').filter(digest=digest, expires_at__gt=timezone.now(), user__is_active=True).first()
                     if not token:
                         raise ApiError('invalid_session', 401)
                     request.actor = token.user
@@ -121,9 +127,8 @@ def health(request):
         cursor.execute('SELECT 1')
     return JsonResponse({'status': 'ok', 'registration_version': 6, 'avatar_upload_version':1, 'identity_required': False, 'brand': 'Relaxia', 'mobile_admin_version': 2, 'commerce_version': 1, 'calls_version': 2, 'messaging_version': 3, 'paid_chat_version':1, 'shop_version': 2, 'live_version':2, 'booking_payment_version':1, 'pagination_version':1, 'upload_version':3, 'push_version':1, 'account_version':1, 'build':'11.6', 'revision':__import__('os').environ.get('RELEASE_COMMIT','development')})
 
-@endpoint(['POST'], authenticated=False)
-def register(request):
-    p = request.payload
+def create_registered_user(p):
+    """Shared mobile/web account validation. Caller must issue its own scoped session."""
     from .identity import normalize_email,email_matches,lock_registry
     gender=p.get('gender')
     if gender not in ('male','female'):raise ApiError('invalid_gender')
@@ -168,12 +173,17 @@ def register(request):
         user.save()
         Profile.objects.create(user=user, date_of_birth=born,display_name=display_name,gender=gender)
         Wallet.objects.create(user=user)
+    return user
+
+@endpoint(['POST'], authenticated=False)
+def register(request):
+    with transaction.atomic():
+        user = create_registered_user(request.payload)
         token = issue_token(user)
     return JsonResponse({'token':token,'user_id':user.pk,'public_id':user.profile.public_id},status=201)
 
-@endpoint(['POST'], authenticated=False)
-def login(request):
-    p = request.payload
+def authenticate_account(p):
+    """Shared email/password, uniqueness and account discipline validation."""
     from .identity import normalize_email,email_matches,lock_registry
     email=normalize_email(p.get('email'));password=password_value(p)
     matches=list(email_matches(email)[:2])
@@ -192,6 +202,11 @@ def login(request):
             Wallet.objects.get_or_create(user=user)
     elif not Profile.objects.filter(user=user).exists():
         raise ApiError('invalid_credentials', 401)
+    return user
+
+@endpoint(['POST'], authenticated=False)
+def login(request):
+    user = authenticate_account(request.payload)
     return JsonResponse({'token': issue_token(user), 'user_id': user.pk})
 
 @endpoint(['POST'])
@@ -534,6 +549,7 @@ def messages(request, peer_id):
         profile=Profile.objects.select_for_update().filter(user=peer).first()
         if not profile:raise ApiError('recipient_unavailable',404)
         price=profile.chat_price_cents
+        if price and request.api_token.digest.startswith('web:'):raise ApiError('web_financial_actions_disabled',403)
         if price and (not client_key or type(request.payload.get('price_consent')) is not int or request.payload['price_consent']!=price):
             raise ApiError('paid_price_changed',409)
         p = request.payload

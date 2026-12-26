@@ -13,3 +13,10 @@ path('api/content/<str:kind>/<int:item_id>/unlock',paid_content.unlock),
 path('api/reels/<int:reel_id>',views.reel_detail),
 path('api/services/<int:service_id>',views.service_detail),
 path('api/reels/<int:reel_id>/like', views.reel_like), path('api/wallet', views.wallet), path('api/withdrawals', wallet_v2.withdrawals), path('api/reports', views.reports)]
+
+# First-party browser portal; feature readiness remains disabled by default.
+from core import web_portal, web_full
+urlpatterns += [path("web/",web_portal.portal,name="relaxia-web"),
+    path("web/asset/<str:kind>/<int:item_id>/<str:variant>/",web_portal.media,name="relaxia-web-media"),
+    path("web/api/<path:action>/",web_full.api,name="relaxia-web-api"),
+    path("web/session-room/",web_full.room,name="relaxia-web-room")]

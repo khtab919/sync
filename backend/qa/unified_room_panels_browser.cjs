@@ -111,7 +111,8 @@ async function click(page,name){await page.getByRole('button',{name,exact:true})
    }
    if(owner){
      await page.locator('#more').click();await click(page,'إعدادات المضيف والمقاعد والدردشة');await check('form','room-privacy-chat-seats',true);
-     assert.ok(await page.getByRole('textbox',{name:'كلمة مرور الغرفة'}).count()||await page.locator('input[type=password]').count());await close(page);
+     assert.ok(await page.getByRole('textbox',{name:'كلمة مرور الغرفة'}).count()||await page.locator('input[type=password]').count());
+     assert.equal(await page.locator('#sheetBody>label select').evaluateAll(els=>els.every(el=>el.getBoundingClientRect().width>=el.parentElement.getBoundingClientRect().width-2)),true,'host form selects span their field');await close(page);
      await page.locator('#more').click();await click(page,'منافسة PK');await check('form','pk',true);
      assert.ok(await page.getByRole('combobox',{name:'مدة المنافسة'}).count());await close(page);
      if(mode==='video'){
@@ -121,6 +122,8 @@ async function click(page,name){await page.getByRole('button',{name,exact:true})
        await page.locator('#more').click();await click(page,'إضافة موسيقى من الهاتف');await check('music','music',true);
        const pick=page.getByRole('button',{name:'اختيار من الهاتف',exact:true});assert.equal(await pick.isDisabled(),true);
        await page.getByRole('checkbox').check();assert.equal(await pick.isEnabled(),true);
+       const rights=await page.locator('.music-rights').evaluate(el=>({display:getComputedStyle(el).display,dir:getComputedStyle(el).flexDirection,h:el.getBoundingClientRect().height}));assert.equal(rights.display,'flex');assert.equal(rights.dir,'row');assert.ok(rights.h>=44);
+       if(process.env.LIVE_PREVIEW_DIR)await page.screenshot({path:path.join(process.env.LIVE_PREVIEW_DIR,'unified-'+key+'-music-enabled-'+w+'.png')});
        await page.locator('input[type=file]').setInputFiles({name:'qa-tone.wav',mimeType:'audio/wav',buffer:Buffer.from('RIFF test only')});
        assert.ok(await page.getByText('qa-tone.wav',{exact:true}).count());assert.equal(await page.getByRole('button',{name:'تشغيل',exact:true}).isEnabled(),true);
        // Selection alone never starts publishing: refresh after switching must

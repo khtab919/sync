@@ -113,3 +113,19 @@ html[data-theme] body #stage #ended:not([hidden]){background:#0b1020db!important
 html[data-theme] body #stage #ended>div{background:#131827!important;color:#f7f8fc!important;border:1px solid #334059!important;border-radius:20px!important;box-shadow:none!important;padding:20px!important}
 html[data-theme] body #stage #ended p{color:#aebcd2!important}
 html[data-theme] body #stage #closeEnded{min-height:44px!important;background:#3659bd!important;color:#fff!important;border:0!important;box-shadow:none!important;border-radius:12px!important}
+
+/* Final shared-panel alignment, verified independently of legacy CSS. */
+html[data-theme] body #stage #sheet.room-sheet-open #sheetBody .room-music-content .music-rights{
+ display:flex!important;flex-direction:row!important;align-items:center!important;justify-content:flex-start!important;
+ width:100%!important;min-height:52px!important;gap:10px!important;text-align:start!important;
+}
+html[data-theme] body #stage #sheet.room-sheet-open #sheetBody .room-music-content .music-rights input{flex:0 0 22px!important}
+html[data-theme] body #stage #sheet.room-sheet-open #sheetBody .room-music-content button.music-pick,
+html[data-theme] body #stage #sheet.room-sheet-open #sheetBody .room-music-content .music-transport button{text-align:center!important}
+html[data-theme] body #stage #sheet.room-sheet-open[data-sheet-kind=form] #sheetBody>label{
+ width:100%!important;max-width:none!important;align-self:stretch!important;display:grid!important;grid-template-columns:minmax(0,1fr)!important;
+}
+html[data-theme] body #stage #sheet.room-sheet-open[data-sheet-kind=form] #sheetBody>label select{display:block!important;width:100%!important;max-width:none!important;min-width:100%!important}
+html[data-theme] body #stage #sheet.room-sheet-open[data-sheet-kind=profile] #sheetBody{display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr))!important;align-content:start!important}
+html[data-theme] body #stage #sheet.room-sheet-open[data-sheet-kind=profile] #sheetBody>:not(button){grid-column:1/-1!important}
+html[data-theme] body #stage #sheet.room-sheet-open[data-sheet-kind=profile] #sheetBody>button{min-height:50px!important;line-height:1.45!important}

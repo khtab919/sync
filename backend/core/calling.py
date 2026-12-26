@@ -156,7 +156,10 @@ def room(request, call_id):
     nonce = secrets.token_urlsafe(24)
     peer = call.callee if user.pk == call.caller_id else call.caller
     peer_profile = Profile.objects.filter(user=peer).first()
-    config = {'peerAvatar':peer_profile.avatar_url if peer_profile else '', 'peerName': (peer_profile.display_name if peer_profile else '') or peer.username, 'peerVerified': bool(peer_profile and peer_profile.identity_verified), 'call': str(call.pk), 'caller': user.pk == call.caller_id, 'video': call.mode == 'video', 'token': token, 'iceServers': ice_servers(user, call.pk), 'relayOnly': os.environ.get('LAYALI_TESTING') == '1' and os.environ.get('LAYALI_CALL_TEST_RELAY_ONLY') == '1'}
+    config = {'web':row.session.digest.startswith('web:'),'peerAvatar':peer_profile.avatar_url if peer_profile else '', 'peerName': (peer_profile.display_name if peer_profile else '') or peer.username, 'peerVerified': bool(peer_profile and peer_profile.identity_verified), 'call': str(call.pk), 'caller': user.pk == call.caller_id, 'video': call.mode == 'video', 'token': token, 'iceServers': ice_servers(user, call.pk), 'relayOnly': os.environ.get('LAYALI_TESTING') == '1' and os.environ.get('LAYALI_CALL_TEST_RELAY_ONLY') == '1'}
+    if config['web']:
+        from django.middleware.csrf import get_token
+        config['csrf']=get_token(request)
     response = render(request, 'core/call_room.html', {'config': config, 'nonce': nonce,'theme':'light' if request.POST.get('theme')=='light' else 'dark'})
     response['Cache-Control'] = 'no-store'
     response['Referrer-Policy'] = 'no-referrer'
@@ -175,9 +178,16 @@ def signal(request, call_id):
         session = SessionToken.objects.select_related('user').filter(pk=data.get('session'), user_id=data.get('user'), expires_at__gt=timezone.now(), user__is_active=True).first()
         if session is None:
             raise ApiError('invalid_session', 401)
+        if session.digest.startswith('web:'):
+            from .web_full import secure_room_control
+            secure_room_control(request,session)
         expire_calls()
         with transaction.atomic():
             call = get_call(session.user, call_id, locked=True)
+            if session.digest.startswith('web:'):
+                from .platform_features import blocked
+                peer=call.callee if session.user.pk==call.caller_id else call.caller
+                if blocked(session.user,peer):raise ApiError('call_unavailable',403)
             if call.status not in LIVE:
                 return JsonResponse({'status': call.status, 'events': []})
             field = 'caller_seen_at' if session.user.pk == call.caller_id else 'callee_seen_at'
