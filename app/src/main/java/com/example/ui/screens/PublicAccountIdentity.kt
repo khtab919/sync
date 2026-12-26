@@ -27,3 +27,16 @@ internal fun JSONObject.publicAccountName(field: String = "display_name"): Strin
     }
     return publicAccountName(optString(field), optString(idKey))
 }
+
+// Explicit wire marker avoids ambiguity with legacy handles; an old server will
+// reject an invite-only room rather than invite a different account.
+internal fun publicInviteIdentifiers(input: String): List<String> {
+    val values = input.split(',', '،').map { it.trim() }.filter { it.isNotEmpty() }
+    require(values.size <= 100) { "invalid_invitations" }
+    val ids = values.map { value ->
+        val ascii = value.map { it.digitToIntOrNull()?.toString() ?: it.toString() }.joinToString("")
+        require(publicAccountId(ascii).isNotEmpty()) { "unknown_invited_user" }
+        "public:$ascii"
+    }
+    return ids.distinct()
+}

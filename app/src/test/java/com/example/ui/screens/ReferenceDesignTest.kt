@@ -427,6 +427,13 @@ class ReferenceDesignTest {
         screenshot(file)
     }
 
+    @Test fun publicInviteIdsAreExplicitAndNeverUseHandles(){
+        org.junit.Assert.assertEquals(listOf("public:12345","public:23456"),publicInviteIdentifiers("12345، ٢٣٤٥٦,12345"))
+        org.junit.Assert.assertTrue(runCatching { publicInviteIdentifiers("@test_handle") }.isFailure)
+        org.junit.Assert.assertTrue(runCatching { publicInviteIdentifiers("1234") }.isFailure)
+        org.junit.Assert.assertTrue(runCatching { publicInviteIdentifiers("01234") }.isFailure)
+    }
+
     @Test fun compactChatHeaderKeepsAllDirectActionsVisibleAt320dp(){
         var audio=0;var video=0;var back=0;var options=0
         org.junit.Assert.assertTrue(compactChatHeader(320f,1f))

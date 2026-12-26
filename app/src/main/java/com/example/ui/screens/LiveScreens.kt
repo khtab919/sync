@@ -109,7 +109,7 @@ private fun liveError(e:Exception)=when(e.message){
     "invitation_required"->"هذا البث مخصص للمدعوين."
     "broadcast_forbidden"->"لا يملك حسابك صلاحية دخول هذا البث."
     "broadcast_ended"->"انتهى البث."
-    "unknown_invited_user"->"تحقق من أسماء المستخدمين المدعوين."
+    "unknown_invited_user"->"تحقق من أرقام الحسابات العامة للمدعوين (5 أرقام)."
     "admission_refunded"->"أُعيد مبلغ هذه الجلسة؛ لا يتاح دخولها بهذا الطلب."
     else->commerceError(e)
 }
@@ -439,7 +439,7 @@ private fun liveError(e:Exception)=when(e.message){
                     .put("price_cents",p).put("max_viewers",n).put("minimum_seconds",m)
                     .put("gifts_enabled",gifts).put("mode",if(audioOnly)"audio"else"video")
                     .put("max_speakers",speakers.toInt()).put("gift_goal_cents",giftGoal.toIntOrNull()?:0)
-                    .put("invite_names",JSONArray(invites.split(',', '،').map{it.trim().removePrefix("@")}.filter{it.isNotBlank()})))
+                    .put("invite_names",JSONArray(if(inviteOnly) publicInviteIdentifiers(invites) else emptyList<String>())))
                 val roomId = row.getString("id")
                 pendingHostRoom = roomId
                 ownRoomId = roomId
@@ -1517,11 +1517,11 @@ private enum class HostSettingsPanel { Advanced, Paid, Invite }
                                     Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,
                                         horizontalArrangement=Arrangement.spacedBy(8.dp)) {
                                         Switch(checked=inviteOnly,onCheckedChange=onInviteOnlyChange)
-                                        Text("قصر الدخول على أسماء محددة",Modifier.weight(1f))
+                                        Text("قصر الدخول على أرقام حسابات محددة",Modifier.weight(1f))
                                     }
                                     if(inviteOnly) OutlinedTextField(
                                         value=invites,onValueChange={onInvitesChange(it.take(1000))},
-                                        label={Text("أسماء المستخدمين مفصولة بفاصلة")},modifier=Modifier.fillMaxWidth(),
+                                        label={Text("أرقام الحسابات (5 أرقام) مفصولة بفاصلة")},modifier=Modifier.fillMaxWidth(),
                                         minLines=1,maxLines=3
                                     )
                                 }

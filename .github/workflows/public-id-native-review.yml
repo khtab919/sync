@@ -75,5 +75,5 @@ jobs:
           path: |
             app/build/test-results/testDebugUnitTest/
             app/build/reports/tests/testDebugUnitTest/
-            app/build/outputs/robolectric/
+            app/build/reference-previews/*.png
           if-no-files-found: warn
