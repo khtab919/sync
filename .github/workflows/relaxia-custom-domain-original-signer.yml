@@ -1,0 +1,208 @@
+name: Relaxia 11.7.39 — domain candidate with exact installed signer
+on:
+  push:
+    branches: [review/relaxia-custom-domain-original-signer-20261226]
+permissions:
+  contents: read
+jobs:
+  private-candidate:
+    if: github.ref == 'refs/heads/review/relaxia-custom-domain-original-signer-20261226'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          java-version: '21'
+          distribution: temurin
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '9.3.1'
+      - name: Prepare Android SDK licenses and standard app inputs
+        run: |
+          export ANDROID_SDK_ROOT="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+          mkdir -p "$ANDROID_SDK_ROOT/licenses"
+          if [ -x "$ANDROID_SDK_ROOT/cmdline-tools/latest/bin/sdkmanager" ]; then
+            yes | "$ANDROID_SDK_ROOT/cmdline-tools/latest/bin/sdkmanager" --licenses || true
+          fi
+          test -f .env || cp .env.example .env
+          # Reuse the already-committed public Android Firebase client configuration
+          # (not a key store, not a server credential), without duplicating it.
+          python3 - <<'PY'
+          import json, pathlib, re, textwrap
+          p=pathlib.Path('app/google-services.json')
+          if not p.exists():
+              source=pathlib.Path('.github/workflows/build-apk.yml').read_text()
+              match=re.search(r"cat << 'EOF' > app/google-services\.json\n(.*?)^          EOF$", source, re.M|re.S)
+              assert match, 'standard public Firebase client metadata missing'
+              data=json.loads(textwrap.dedent(match.group(1)))
+              assert any(client['client_info']['android_client_info']['package_name']=='com.aistudio.layalilounge.x9m4kp' for client in data['client'])
+              p.write_text(json.dumps(data))
+          PY
+      - name: Verify both public HTTPS routes identify the same live deployment
+        run: |
+          python3 - <<'PY'
+          import urllib.request,json,ssl
+          class NoRedirect(urllib.request.HTTPRedirectHandler):
+              def redirect_request(self,*args,**kwargs): return None
+          opener=urllib.request.build_opener(NoRedirect(),urllib.request.HTTPSHandler(context=ssl.create_default_context()))
+          def health(origin):
+              req=urllib.request.Request(origin+'/health/',headers={'Accept':'application/json'})
+              with opener.open(req,timeout=15) as r:
+                  assert r.status==200
+                  raw=r.read(16385)
+                  assert len(raw)<=16384
+                  body=json.loads(raw)
+              assert body['status']=='ok' and body['brand']=='Relaxia'
+              for name,minimum in [('registration_version',6),('calls_version',2),('live_version',2),('upload_version',3)]:
+                  assert body[name]>=minimum
+              assert body['revision'] and body['revision']!='development'
+              return body
+          old=health('https://relaxia-mobile-production.up.railway.app')
+          new=health('https://api.relaxiaapp.com')
+          assert old==new, 'Public health responses do not identify the same backend'
+          print('Both TLS routes return matching Relaxia health; revision:',new['revision'])
+          PY
+      - name: Build unsigned candidate with API gate true and website gate false
+        run: |
+          gradle :app:assembleRelease -PLAYALI_API_URL=https://api.relaxiaapp.com -PRELAXIA_API_DOMAIN_VERIFIED=true -PRELAXIA_WEBSITE_VERIFIED=false -PRELAXIA_UNSIGNED_BUILD=true -PRELAXIA_NATIVE_LIVE_POC=false --no-daemon --stacktrace
+          python3 - <<'PY'
+          import pathlib,json,zipfile,os
+          root=pathlib.Path('app/build/outputs/apk/release')
+          meta=json.loads((root/'output-metadata.json').read_text()); element=meta['elements'][0]
+          assert meta['applicationId']=='com.aistudio.layalilounge.x9m4kp'
+          assert element['versionCode']==80 and element['versionName']=='11.7.39'
+          apk=root/'app-release-unsigned.apk'
+          assert apk.is_file() and apk.stat().st_size>1000000
+          with zipfile.ZipFile(apk) as z:
+              assert z.testzip() is None
+              dex=b''.join(z.read(p) for p in z.namelist() if p.startswith('classes') and p.endswith('.dex'))
+              for url in ['https://api.relaxiaapp.com','https://relaxia-mobile-production.up.railway.app']:
+                  assert url.encode() in dex
+              assert os.environ['GITHUB_SHA'][:12].encode() in dex
+          cfg=[p for p in pathlib.Path('app/build/generated').rglob('BuildConfig.java') if 'release' in p.parts and p.parent.name=='example']
+          assert len(cfg)==1
+          text=cfg[0].read_text()
+          assert 'RELAXIA_API_DOMAIN_VERIFIED = true' in text
+          assert 'RELAXIA_WEBSITE_VERIFIED = false' in text
+          assert 'LAYALI_API_URL = "https://api.relaxiaapp.com"' in text
+          print('Verified 11.7.39/code80, exact production package, API enabled, website gate OFF')
+          PY
+      - name: Use existing protected installed signer only if certificate matches
+        env:
+          RELAXIA_NEW_KEYSTORE_BASE64: ${{ secrets.RELAXIA_NEW_KEYSTORE_BASE64 }}
+          RELAXIA_NEW_STORE_PASSWORD: ${{ secrets.RELAXIA_NEW_STORE_PASSWORD }}
+        run: |
+          set -euo pipefail
+          umask 077
+          root="$RUNNER_TEMP/relaxia-private-candidate"
+          mkdir -m 700 "$root"
+          work="$(mktemp -d "$RUNNER_TEMP/relaxia-signing.XXXXXXXX")"
+          trap 'rm -rf "$work"' EXIT
+          sdk="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+          tools_dir="$(dirname "$(find "$sdk/build-tools" -type f -name apksigner | sort -V | tail -1)")"
+          test -x "$tools_dir/apksigner" && test -x "$tools_dir/zipalign" && test -x "$tools_dir/aapt"
+          unsigned="app/build/outputs/apk/release/app-release-unsigned.apk"
+          if "$tools_dir/apksigner" verify "$unsigned" > /dev/null 2>&1; then
+            echo 'Unexpected signature in unsigned build'; exit 1
+          fi
+          expected=879960ff8f429775285cba8be567a5a1a6f6b5d94d83e264bd67115bd9b9d89c
+          status=unavailable
+          reason=missing_protected_signer
+          if [ -n "$RELAXIA_NEW_KEYSTORE_BASE64" ] && [ -n "$RELAXIA_NEW_STORE_PASSWORD" ]; then
+            if printf '%s' "$RELAXIA_NEW_KEYSTORE_BASE64" | base64 -d > "$work/signer.p12" 2>/dev/null && \
+               keytool -exportcert -keystore "$work/signer.p12" -storetype PKCS12 -storepass:env RELAXIA_NEW_STORE_PASSWORD -alias upload > "$work/cert.der" 2>/dev/null; then
+              actual="$(sha256sum "$work/cert.der" | cut -d ' ' -f1)"
+              if [ "$actual" = "$expected" ]; then
+                reason=signing_or_verification_failed
+                if "$tools_dir/zipalign" -f -p 4 "$unsigned" "$work/aligned.apk" && \
+                   "$tools_dir/apksigner" sign --ks "$work/signer.p12" --ks-type PKCS12 --ks-key-alias upload --ks-pass env:RELAXIA_NEW_STORE_PASSWORD --key-pass env:RELAXIA_NEW_STORE_PASSWORD --out "$work/signed.apk" "$work/aligned.apk" 2>/dev/null && \
+                   "$tools_dir/apksigner" verify --verbose --print-certs "$work/signed.apk" > "$work/check.txt" && \
+                   "$tools_dir/zipalign" -c 4 "$work/signed.apk" > /dev/null; then
+                  actual_signer="$(sed -n 's/^Signer #1 certificate SHA-256 digest: //p' "$work/check.txt" | head -1)"
+                  signer_count="$(grep -c '^Signer #[0-9][0-9]* certificate SHA-256 digest:' "$work/check.txt" || true)"
+                  if [ "$actual_signer" = "$expected" ] && [ "$signer_count" = 1 ]; then
+                    cp "$work/signed.apk" "$root/Relaxia-11.7.39-Royal-Original-Signed.apk"
+                    status=signed
+                    reason=exact_certificate_verified
+                  fi
+                fi
+              else
+                reason=certificate_mismatch
+              fi
+            else
+              reason=protected_signer_unreadable
+            fi
+          fi
+          # Never log credentials, key bytes, passwords or mismatching certificate details.
+          unset RELAXIA_NEW_KEYSTORE_BASE64 RELAXIA_NEW_STORE_PASSWORD
+          rm -rf "$work"
+          if [ "$status" != signed ]; then
+            cp "$unsigned" "$root/Relaxia-11.7.39-API-REVIEW-UNSIGNED-NOT-INSTALLABLE.apk"
+          fi
+          apk="$(find "$root" -maxdepth 1 -name '*.apk' -type f)"
+          "$tools_dir/aapt" dump badging "$apk" > "$RUNNER_TEMP/relaxia-badging.txt"
+          head -1 "$RUNNER_TEMP/relaxia-badging.txt" > "$root/manifest-badging.txt"
+          rm "$RUNNER_TEMP/relaxia-badging.txt"
+          grep -F "package: name='com.aistudio.layalilounge.x9m4kp' versionCode='80' versionName='11.7.39'" "$root/manifest-badging.txt"
+          cp "$tools_dir/lib/apksigner.jar" "$root/apksigner.jar"
+          cp "$tools_dir/aapt" "$root/aapt"
+          export CANDIDATE_STATUS="$status" CANDIDATE_REASON="$reason" CANDIDATE_DIR="$root"
+          python3 - <<'PY'
+          import pathlib,os,json,hashlib
+          root=pathlib.Path(os.environ['CANDIDATE_DIR'])
+          apk,=root.glob('*.apk')
+          status=os.environ['CANDIDATE_STATUS']
+          info={'package':'com.aistudio.layalilounge.x9m4kp','version':'11.7.39','version_code':80,'revision':os.environ['GITHUB_SHA'],'api_origin':'https://api.relaxiaapp.com','api_gate':True,'website_gate':False,'status':status,'reason':os.environ['CANDIDATE_REASON'],'signed':status=='signed','certificate_sha256':'879960ff8f429775285cba8be567a5a1a6f6b5d94d83e264bd67115bd9b9d89c' if status=='signed' else None,'apk_name':apk.name,'apk_bytes':apk.stat().st_size,'apk_sha256':hashlib.sha256(apk.read_bytes()).hexdigest()}
+          (root/'candidate-verification.json').write_text(json.dumps(info,indent=2)+'\n')
+          print('Candidate status:',status,'Reason:',info['reason'],'APK SHA256:',info['apk_sha256'])
+          PY
+      - name: Encrypt all deliverables before this public repository can store an artifact
+        run: |
+          set -euo pipefail
+          umask 077
+          root="$RUNNER_TEMP/relaxia-private-candidate"
+          pub="$RUNNER_TEMP/relaxia-transport.crt"
+          cat > "$pub" <<'EOF'
+          -----BEGIN CERTIFICATE-----
+          MIIESTCCArGgAwIBAgIURa3h9YbAestigrtt1e0xfnUPoL0wDQYJKoZIhvcNAQEL
+          BQAwNDEyMDAGA1UEAwwpUmVsYXhpYSBlcGhlbWVyYWwgYXJ0aWZhY3QgdHJhbnNw
+          b3J0IG9ubHkwHhcNMjYxMjI2MTc1NDU3WhcNMjcwMTAyMTc1NDU3WjA0MTIwMAYD
+          VQQDDClSZWxheGlhIGVwaGVtZXJhbCBhcnRpZmFjdCB0cmFuc3BvcnQgb25seTCC
+          AaIwDQYJKoZIhvcNAQEBBQADggGPADCCAYoCggGBAKpEv1+KaZFZMpEx7ZRwG3BM
+          5Xk6F+X4Vf4AbbduPKwfszmfE0MzSRtlViQOQJEXM8rw3xf9DJxSWqnZSPl0FLFL
+          zDC1OU59GXNIPaUId32s0+lwIvDyQwXgHlVYA0Xf9GM7RYSKxYZQpMHX7qtac54F
+          crgfDFKHQ0Se+tl0SzCK+neleab1Wu7XbCxq/wS778VS/UMNxbF2cbOBtxduoZId
+          gCOlF3tZcv5/oNaYO1U8FYh4XNN/7QjZ4t/fa2i2UWkAVclQtFHq7qO6+hway/xF
+          YeqDKBUv9M9ALKQIqZOYP0gXpL5BTjM5RXHPitUKsU4dHTdY0bINS1+E06UZAhyA
+          DmR0juPgNbQDl3TcYJhGzRwufDuTZcTvqKhjzpDCksyDpnh5XSTlwKCexFSty/5z
+          QVQeDjTVKUGh49m6oLKOwmpKvYBVkixwjzqbII8lXtlRdR1XR4bK7Feb36RH4+5F
+          fMW32QR6T/cZLb1nCERfEnAOjN8ToZxa7B1Ey32yNQIDAQABo1MwUTAdBgNVHQ4E
+          FgQUBwwkAr1T27wgCrV0RyH/hnWSGVAwHwYDVR0jBBgwFoAUBwwkAr1T27wgCrV0
+          RyH/hnWSGVAwDwYDVR0TAQH/BAUwAwEB/zANBgkqhkiG9w0BAQsFAAOCAYEAL1OP
+          MOXkqB7p/jKK0g9J4C/uaj8q730Ev6CRtELizDccsGgT7e+DKh6dQSd3uS0SdGAc
+          DY0broCtO7ZEcy+gw6+Lg8cHXZio8bdm6B9qCP+1Ny3PC7edq+mkDN5JySlVMRlP
+          vwMPIUIGlBs7tRjIiFblgSXSvgidiL0JswW71XthxnTHo/Ktv7P32S70ctjxMCHG
+          2IuhccfuxjDPhqaNJkBWPYDgySIlOgBo+7H0X03WV+FCPgcxpnXgXdFmdCQM2/bm
+          Rkx00FeacfwW73vGVCrAE3RBf9zJLZbODE/db8WEm86Iz0kTA4kSMF+I44yVGMG5
+          yCfJv4lbGXA7u6MM7fFdZDh4DB/s2zAD37VGE+8I92wOtg9ELFYYjRzbDwxRSGiq
+          w+CjdRWbUw5Hg7XmTyZ6aOyrYQujxcy3syn2Khjy3+a7IekrWUZlCaXejtwdWVFx
+          dJMTT+83M6s0xfRK03BhRH08Rfn1rG3kAe2Vn99AtPdJkJXW5+I+nchGqm1R
+          -----END CERTIFICATE-----
+          EOF
+          tar -C "$root" -czf "$RUNNER_TEMP/relaxia-private-candidate.tar.gz" .
+          openssl cms -encrypt -binary -aes256 -outform DER -in "$RUNNER_TEMP/relaxia-private-candidate.tar.gz" -out "$RUNNER_TEMP/relaxia-private-candidate.cms" "$pub"
+          test -s "$RUNNER_TEMP/relaxia-private-candidate.cms"
+          rm -rf "$root" "$RUNNER_TEMP/relaxia-private-candidate.tar.gz" "$pub"
+      - name: Store encrypted review delivery only — never publish plaintext APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: Relaxia-11.7.39-encrypted-private-delivery
+          path: ${{ runner.temp }}/relaxia-private-candidate.cms
+          if-no-files-found: error
+          retention-days: 1
+      - name: Clean isolated runner delivery files
+        if: always()
+        run: |
+          rm -rf "$RUNNER_TEMP/relaxia-private-candidate" "$RUNNER_TEMP"/relaxia-signing.* "$RUNNER_TEMP/relaxia-private-candidate.cms" "$RUNNER_TEMP/relaxia-private-candidate.tar.gz" "$RUNNER_TEMP/relaxia-transport.crt" app/build/outputs/apk/release
