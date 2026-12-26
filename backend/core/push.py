@@ -89,13 +89,26 @@ def send_one():
                 or os.environ.get(PILOT_SEND)!='1' or pilot_target(scope)!=target):
             # A stopped/expired pilot, account or device change cannot send.
             return True
+        # Credential refresh may be slow. Recheck each delivery, not just calls,
+        # so logout/rebind/disable/expiry and fresh privacy decisions are honored
+        # immediately before the provider request. The client still verifies its
+        # current account because a network send cannot be atomically rolled back.
+        if (row.expires_at<=timezone.now() or not PushDevice.objects.filter(
+                pk=device.pk,user_id=row.recipient_id,token=device.token,enabled=True,
+                user__is_active=True).exists()):
+            PushDelivery.objects.filter(pk=row.pk,sent_at__isnull=True).update(failed=True)
+            return True
+        if row.category=='messages':
+            peer=get_user_model().objects.filter(pk=row.target,is_active=True).first()
+            if not peer or blocked(row.recipient,peer) or quiet_incoming(row.recipient_id,peer.pk):
+                PushDelivery.objects.filter(pk=row.pk,sent_at__isnull=True).update(failed=True)
+                return True
         data={'category':row.category,'target':row.target,'account_id':str(row.recipient_id),'title':row.title,'event_id':str(row.pk)}
         if row.category=='calls':
             # The client receives only an account-bound call reference, verified
             # mode and absolute short expiry, never peer PII or room credentials.
             call=_ringing_call(row)
-            if (not call or row.expires_at<=timezone.now() or not PushDevice.objects.filter(
-                pk=device.pk,user_id=row.recipient_id,token=device.token,enabled=True).exists()):
+            if not call:
                 PushDelivery.objects.filter(pk=row.pk,sent_at__isnull=True).update(failed=True)
                 return True
             data.update(call_mode=call.mode,expires_at_ms=str(int(row.expires_at.timestamp()*1000)))
@@ -109,7 +122,7 @@ def send_one():
         detail=error.read(65536).decode('utf-8','replace')
         # INVALID_ARGUMENT can indicate a bad payload; only explicit unregistered disables a token.
         if 'UNREGISTERED' in detail:
-            PushDevice.objects.filter(pk=device.pk,token=device.token).update(enabled=False)
+            PushDevice.objects.filter(pk=device.pk,user_id=row.recipient_id,token=device.token).update(enabled=False)
             PushDelivery.objects.filter(pk=row.pk).update(failed=True)
         else:retry(row)
     except Exception:retry(row)

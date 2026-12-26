@@ -32,7 +32,7 @@ def reset_confirm(request):
     except Exception:raise ApiError('invalid_reset_code')
     with transaction.atomic():
         user=get_user_model().objects.select_for_update().get(pk=user.pk)
-        if not default_token_generator.check_token(user,token):raise ApiError('invalid_reset_code')
+        if not user.is_active or not default_token_generator.check_token(user,token):raise ApiError('invalid_reset_code')
         password=password_value(request.payload,8);validate_password(password,user)
         user.set_password(password);user.save(update_fields=['password'])
         SessionToken.objects.filter(user=user).delete();PushDevice.objects.filter(user=user).update(enabled=False)
@@ -43,7 +43,11 @@ def security(request):
     action=request.payload.get('action')
     with transaction.atomic():
         user=get_user_model().objects.select_for_update().get(pk=request.actor.pk)
-        if not user.check_password(text(request.payload,'current_password',1,128)):raise ApiError('invalid_credentials',403)
+        current=request.payload.get('current_password')
+        # Passwords are opaque strings; never trim an existing valid secret.
+        # Match registration/login bounds while avoiding acceptance of all spaces.
+        if not user.is_active or not isinstance(current,str) or not current.strip() or not 1<=len(current)<=128 or not user.check_password(current):
+            raise ApiError('invalid_credentials',403)
         if action=='password':
             password=password_value(request.payload,8);validate_password(password,user)
             user.set_password(password);user.save(update_fields=['password'])
