@@ -37,6 +37,8 @@ jobs:
           python-version: '3.12'
       - run: pip install -r backend/requirements.txt
       - run: python backend/manage.py makemigrations --check --dry-run
+      - name: Verify actual frame extraction tool
+        run: command -v ffmpeg
       - run: python backend/manage.py test core --verbosity 2
       - name: Verify web portal defaults and static syntax
         run: |

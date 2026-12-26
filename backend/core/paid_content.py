@@ -3,6 +3,8 @@ import io
 import os
 import subprocess
 import uuid
+import re
+from urllib.parse import urlsplit
 from django.core.files.base import ContentFile
 from django.db import transaction
 from django.http import JsonResponse
@@ -70,9 +72,26 @@ def _content_access(user,owner,content):
     return ContentUnlock.objects.filter(buyer=user,post=content,operation__status='settled').exists()
 
 
-def post_json(row,request):
+def post_json(row,request,identity=None):
+    from .public_presence import public_presence
+    from .public_name import public_label
+    identity=identity if identity is not None else public_presence(row.owner)
+    # Use only fields already designated public by the account profile. Never
+    # use auth username/email/phone. Legacy contact-like display names fall back
+    # to the established public account ID rather than exposing contact details.
+    name=identity['name']
+    if re.search(r'[^\s@]+@[^\s@]+\.[^\s@]+',name) or re.fullmatch(r'\+?[\d\s().-]{7,}',name):
+        name=public_label('',identity['public_id'])
+    avatar=identity['avatar_url']
+    try:
+        parsed=urlsplit(avatar)
+        if parsed.scheme!='https' or not parsed.hostname or parsed.username or parsed.password or 'grant=' in parsed.query.lower():avatar=''
+    except ValueError:avatar=''
     unlocked=_content_access(request.actor,row.owner,row)
     return {
+        'owner_name':name,'owner_public_id':identity['public_id'],
+        'owner_avatar_url':avatar,'owner_frame':identity['selected_frame'],
+        'identity_verified':identity['identity_verified'],
         'owner_only':row.owner_only,'comments_allowed':row.comments_allowed,'type':'photo','id':row.pk,'owner_id':row.owner_id,
         'caption':row.caption,'price_cents':row.price_cents,
         'locked':not unlocked,
@@ -108,7 +127,9 @@ def paid_posts(request):
         if request.GET.get('following') == '1':
             queryset = queryset.filter(owner_id__in=Follow.objects.filter(user=request.actor).values('creator_id'))
         posts, next_cursor = page_rows(queryset.select_related('owner','media','preview'), request)
-        return JsonResponse({'items':[post_json(p,request) for p in posts], 'next_cursor':next_cursor})
+        from .public_presence import public_presence_bulk
+        identities=public_presence_bulk(p.owner for p in posts)
+        return JsonResponse({'items':[post_json(p,request,identities[p.owner_id]) for p in posts], 'next_cursor':next_cursor})
     if not Profile.objects.filter(user=request.actor,publishing_allowed=True).exists():
         raise ApiError('publishing_not_allowed',403)
     media_id=uuid.UUID(text(request.payload,'media_id',36,36))
