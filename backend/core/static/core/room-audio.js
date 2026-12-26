@@ -54,7 +54,7 @@ function create({allowed,participant,source}){
   if(!a||a.cleaned)return;a.cleaned=true;a.cancelDecode?.();
   a.audio.pause();a.audio.removeEventListener('ended',a.ended);a.audio.removeEventListener('error',a.failed);
   a.audio.removeAttribute('src');a.audio.load();
-  if(a.track){a.track.stop();Promise.resolve(a.peer.unpublishTrack(a.track,true)).catch(()=>{});}
+  if(a.track){a.track.stop();if(a.published)Promise.resolve(a.peer.unpublishTrack(a.track,true)).catch(()=>{});}
   try{a.monitor?.disconnect()}catch(_){}
   a.stream?.getTracks().forEach(t=>t.stop());
   a.ctx?.close().catch(()=>{});if(a.url)URL.revokeObjectURL(a.url);
@@ -93,7 +93,7 @@ function create({allowed,participant,source}){
    phase='decode';await decodeReady(a);
    if(id!==generation||!can())throw Error('revoked');
    phase='publish';const publishing=peer.publishTrack(a.track,{source,name:'relaxia-local-room-audio'});
-   publishing.then(()=>{if(id!==generation||active!==a)Promise.resolve(peer.unpublishTrack(a.track,true)).catch(()=>{})},()=>{});
+   publishing.then(()=>{if(id!==generation||active!==a||a.cleaned)Promise.resolve(peer.unpublishTrack(a.track,true)).catch(()=>{});else a.published=true},()=>{});
    await bounded(publishing,8000,'publish_timeout');
    if(id!==generation||!can())throw Error('revoked');
    phase='play';await bounded(audio.play(),8000,'play_timeout');
