@@ -46,6 +46,10 @@ jobs:
           ffmpeg -version
           ffmpeg -hide_banner -encoders | grep -E 'libx264|mjpeg'
       - run: python backend/manage.py test core --verbosity 2
+      - name: Rehearse encrypted synthetic PostgreSQL restore and forward migration
+        env:
+          PG_TEST_CONTAINER: ${{ job.services.postgres.id }}
+        run: bash backend/qa/request_photo_restore_rehearsal.sh
       - name: Verify web portal defaults and static syntax
         run: |
           node --check backend/core/static/core/web-full.js

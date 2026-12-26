@@ -71,7 +71,8 @@ def send_one():
         if row.category=='messages':
             from django.contrib.auth import get_user_model
             peer=get_user_model().objects.filter(pk=row.target).first()
-            if not peer or blocked(row.recipient,peer):
+            from .message_requests import quiet_incoming
+            if not peer or blocked(row.recipient,peer) or quiet_incoming(row.recipient_id,peer.pk):
                 row.failed=True;row.save(update_fields=['failed']);return True
         if row.category=='calls' and not _ringing_call(row):
             row.failed=True;row.save(update_fields=['failed']);return True

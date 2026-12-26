@@ -90,6 +90,8 @@ def calls(request):
             booking=Booking.objects.filter(pk=request.payload['booking_id'],buyer=request.actor,service__owner=peer,status='accepted',operation__status='held').first()
             if not booking:raise ApiError('paid_booking_required',409)
         if Profile.objects.filter(user=peer,chat_price_cents__gt=0).exists() and not booking:raise ApiError('paid_booking_required',409)
+        from .message_requests import before_call
+        before_call(request.actor.pk,peer.pk,booking)
         existing = InternalCall.objects.filter(status__in=LIVE).filter(Q(caller_id__in=people) | Q(callee_id__in=people)).first()
         if existing:
             if existing.caller_id == request.actor.pk and existing.callee_id == peer.pk and existing.mode == mode:

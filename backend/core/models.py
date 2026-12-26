@@ -136,6 +136,24 @@ class Message(models.Model):
     body = models.CharField(max_length=2000)
     created_at = models.DateTimeField(auto_now_add=True)
 
+class MessageRequest(models.Model):
+    low=models.ForeignKey(settings.AUTH_USER_MODEL,on_delete=models.PROTECT,related_name="+")
+    high=models.ForeignKey(settings.AUTH_USER_MODEL,on_delete=models.PROTECT,related_name="+")
+    initiator_is_low=models.BooleanField()
+    state=models.CharField(max_length=12,choices=[("pending","Pending"),("accepted","Accepted"),("ignored","Ignored"),("declined","Declined")],default="pending")
+    sent_count=models.PositiveSmallIntegerField(default=0)
+    created_at=models.DateTimeField(auto_now_add=True)
+    decided_at=models.DateTimeField(null=True,blank=True)
+    class Meta:
+        constraints=[
+            models.UniqueConstraint(fields=["low","high"],name="message_request_unique_pair"),
+            models.CheckConstraint(condition=Q(low_id__lt=models.F("high_id")),name="message_request_ordered_pair"),
+            models.CheckConstraint(condition=Q(sent_count__gte=0,sent_count__lte=3),name="message_request_lifetime_cap"),
+            models.CheckConstraint(condition=Q(state__in=["pending","accepted","ignored","declined"]),name="message_request_valid_state"),
+        ]
+        indexes=[models.Index(fields=["low","state"],name="message_request_low_state"),models.Index(fields=["high","state"],name="message_request_high_state")]
+
+
 class Reel(models.Model):
     owner_only=models.BooleanField(default=False)
     comments_allowed=models.BooleanField(default=True)
@@ -168,6 +186,16 @@ class PaidPost(models.Model):
     price_cents = models.PositiveIntegerField()
     active = models.BooleanField(default=True)
     created_at = models.DateTimeField(auto_now_add=True)
+
+
+class PhotoLike(models.Model):
+    """One real authenticated viewer reaction on one photo; no synthetic counters."""
+    user = models.ForeignKey(settings.AUTH_USER_MODEL,on_delete=models.CASCADE)
+    post = models.ForeignKey(PaidPost,on_delete=models.CASCADE,related_name='likes')
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints=[models.UniqueConstraint(fields=['user','post'],name='unique_photo_like')]
 
 
 class ContentUnlock(models.Model):
