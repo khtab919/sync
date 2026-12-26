@@ -53,6 +53,10 @@ def booking_action(request,booking_id):
             if action=='cancel' and (request.actor.pk!=row.buyer_id or row.status not in ('paid_reserved','awaiting_payment')):raise ApiError('invalid_booking_action',409)
             if action=='reject' and request.actor.pk!=row.service.owner_id:raise ApiError('invalid_booking_action',403)
             if action=='refund':
+                # Administrative refunds must pass the admin endpoint's independent
+                # approval wrapper; a participant with a finance scope cannot bypass it.
+                if not request.path.startswith('/api/admin/'):
+                    raise ApiError('administrator_required',403)
                 require_admin(request)
                 text(request.payload,'reason',3,300)
             if row.operation_id:

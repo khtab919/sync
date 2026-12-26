@@ -18,10 +18,10 @@ from django.http import HttpResponse, JsonResponse
 from django.utils import timezone
 from django.views.decorators.csrf import csrf_exempt
 
-from .models import UserNotification, Wallet, Withdrawal, Profile
+from .models import UserNotification, Wallet, Withdrawal, Profile, AdminFeature
 from .views import endpoint, ApiError, text, amount, User
 from .mobile_admin import require_admin
-from .admin_security import event, scopes
+from .admin_security import event, scopes, blocked
 
 NETWORK_PATTERNS = {
     "usdttrc20": r"T[1-9A-HJ-NP-Za-km-z]{33}",
@@ -174,6 +174,13 @@ def payouts(request):
         Wallet.objects.get_or_create(user_id=row.user_id)
         wallet = Wallet.objects.select_for_update().get(user_id=row.user_id)
         if action in ("approve", "dispatch", "verify"):
+            # The withdrawal emergency stop and account restrictions must also
+            # govern actual outbound actions; existing signed settlements and
+            # rejection/release remain available for reconciliation.
+            if AdminFeature.objects.filter(key="withdrawals",enabled=False).exists():
+                raise ApiError("feature_maintenance",503)
+            if blocked(row.user,"withdrawals"):
+                raise ApiError("feature_restricted",403)
             from django.db.models import Sum
             committed = Withdrawal.objects.filter(user_id=row.user_id).exclude(
                 status__in=("paid", "rejected")
