@@ -66,7 +66,7 @@ private fun ChatPeerLabel(name:String,handle:String,verified:Boolean,online:Bool
             if(verified)Icon(Icons.Rounded.Verified,"حساب معتمد",Modifier.size(16.dp),tint=MaterialTheme.colorScheme.primary)
         }
         Text(buildString{
-            if(handle.isNotBlank()&&handle!=name)append("@").append(handle)
+            if(handle.isNotBlank()&&handle!=name)append('\u2066').append("@").append(handle).append('\u2069')
             if(presenceKnown){if(isNotEmpty())append(" · ");append(if(online)"متصل الآن"else"غير متصل")}
             if(isEmpty())append("محادثة خاصة")
         },color=MaterialTheme.colorScheme.onSurfaceVariant,style=MaterialTheme.typography.bodySmall,maxLines=1,
@@ -84,14 +84,14 @@ internal fun ChatHeader(name:String,back:()->Unit,call:()->Unit,buy:()->Unit,ena
             Column{
                 Row(Modifier.fillMaxWidth().padding(horizontal=8.dp,vertical=4.dp),verticalAlignment=Alignment.CenterVertically,
                     horizontalArrangement=Arrangement.spacedBy(RelaxiaLayout.tightGap)){
-                    IconButton(back,modifier=Modifier.size(RelaxiaLayout.controlMin)){Icon(Icons.Rounded.ArrowForward,"رجوع")}
+                    IconButton(back,modifier=Modifier.size(RelaxiaLayout.controlMin)){Icon(Icons.Rounded.ArrowForward,"رجوع",tint=MaterialTheme.colorScheme.onSurface)}
                     ChatAvatar(name,42,avatar,online=presenceKnown&&online,frame=frame)
                     ChatPeerLabel(name,handle,verified,online,presenceKnown,Modifier.weight(1f))
                     if(!compact){
                         FilledTonalIconButton(video,enabled=enabled,modifier=Modifier.size(RelaxiaLayout.controlMin)){Icon(Icons.Rounded.Videocam,"اتصال فيديو")}
                         FilledTonalIconButton(call,enabled=enabled,modifier=Modifier.size(RelaxiaLayout.controlMin)){Icon(Icons.Rounded.Call,"بدء اتصال")}
                     }
-                    IconButton(block,modifier=Modifier.size(RelaxiaLayout.controlMin)){Icon(Icons.Rounded.MoreVert,"خيارات الخصوصية")}
+                    IconButton(block,modifier=Modifier.size(RelaxiaLayout.controlMin)){Icon(Icons.Rounded.MoreVert,"خيارات الخصوصية",tint=MaterialTheme.colorScheme.onSurfaceVariant)}
                 }
                 if(compact)Row(Modifier.fillMaxWidth().padding(horizontal=RelaxiaLayout.pageInset,vertical=4.dp),
                     horizontalArrangement=Arrangement.spacedBy(RelaxiaLayout.gap)){
@@ -130,8 +130,8 @@ internal fun ChatComposerWithActions(body: String, change: (String) -> Unit, bus
     Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 9.dp), verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         // Keep a stable action position: empty drafts record; written drafts send.
         Box(Modifier.size(52.dp), contentAlignment = Alignment.Center) {
-            if(body.isBlank()) FilledIconButton(record, enabled = !busy, modifier = Modifier.fillMaxSize(), shape = CircleShape, colors = IconButtonDefaults.filledIconButtonColors(containerColor = colors.accent, contentColor = Color.White)) { Icon(Icons.Rounded.MicNone, "تسجيل رسالة صوتية", Modifier.size(27.dp)) }
-            else FilledIconButton(send, enabled = !busy, modifier = Modifier.fillMaxSize(), shape = CircleShape, colors = IconButtonDefaults.filledIconButtonColors(containerColor = colors.accent, contentColor = Color.White)) { Icon(Icons.Rounded.Send, "إرسال الرسالة", Modifier.size(24.dp)) }
+            if(body.isBlank()) FilledIconButton(record, enabled = !busy, modifier = Modifier.fillMaxSize(), shape = CircleShape, colors = IconButtonDefaults.filledIconButtonColors(containerColor = colors.accent, contentColor = MaterialTheme.colorScheme.onPrimary)) { Icon(Icons.Rounded.MicNone, "تسجيل رسالة صوتية", Modifier.size(27.dp)) }
+            else FilledIconButton(send, enabled = !busy, modifier = Modifier.fillMaxSize(), shape = CircleShape, colors = IconButtonDefaults.filledIconButtonColors(containerColor = colors.accent, contentColor = MaterialTheme.colorScheme.onPrimary)) { Icon(Icons.Rounded.Send, "إرسال الرسالة", Modifier.size(24.dp)) }
         }
         OutlinedTextField(body, change, placeholder = { Text("اكتب رسالة…", fontSize = 16.sp) }, minLines = 1, maxLines = 4, enabled = !busy, shape = RoundedCornerShape(26.dp), modifier = Modifier.weight(1f),
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
@@ -198,7 +198,7 @@ internal fun ChatBubble(message: JSONObject, mine: Boolean, play: (String) -> Un
                                     Text(when(message.optString("call_status")) { "missed" -> "لم يتم الرد"; "rejected" -> "تم رفض الاتصال"; "ringing" -> "جارٍ الاتصال"; "accepted" -> "مكالمة جارية"; else -> "انتهت المكالمة" }, fontSize = 12.sp)
                                 }
                             }
-                            if(message.optString("call_status") in listOf("ringing", "accepted")) TextButton(onClick = { join(message.optString("call_id")) }, colors = ButtonDefaults.textButtonColors(contentColor = if(mine) Color.White else colors.accent)) { Text("فتح المكالمة") }
+                            if(message.optString("call_status") in listOf("ringing", "accepted")) TextButton(onClick = { join(message.optString("call_id")) }, colors = ButtonDefaults.textButtonColors(contentColor = if(mine) outgoingInk else colors.accent)) { Text("فتح المكالمة") }
                         }
                         Row(Modifier.align(Alignment.End), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                             Text(time, fontSize = 11.sp, color = if(mine) outgoingInk.copy(alpha=.8f) else MaterialTheme.colorScheme.onSurfaceVariant)

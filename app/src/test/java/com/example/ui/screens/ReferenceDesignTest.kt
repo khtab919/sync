@@ -433,9 +433,17 @@ class ReferenceDesignTest {
         org.junit.Assert.assertTrue(compactChatHeader(430f,1.4f))
         org.junit.Assert.assertFalse(compactChatHeader(430f,1f))
         compose.setContent{MyApplicationTheme(darkTheme=true){
-            Box(Modifier.width(320.dp)){
-                ChatHeader("اسم حساب اختباري طويل", {back++}, {audio++}, {}, true,
-                    handle="synthetic",video={video++},block={options++},frame=110)
+            val deviceDensity=androidx.compose.ui.platform.LocalDensity.current
+            CompositionLocalProvider(androidx.compose.ui.platform.LocalDensity provides androidx.compose.ui.unit.Density(deviceDensity.density,1.4f)){
+                Surface(Modifier.fillMaxSize(),color=MaterialTheme.colorScheme.background){
+                    Box(Modifier.fillMaxSize(),contentAlignment=androidx.compose.ui.Alignment.TopEnd){
+                    Column(Modifier.width(320.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
+                        ChatHeader("اسم حساب اختباري طويل", {back++}, {audio++}, {}, true,
+                            handle="synthetic",video={video++},block={options++},frame=110)
+                        ChatBubble(JSONObject().put("body","رسالة اختبار مرئية"),false,{}, {},peerName="حساب اختباري",peerFrame=110)
+                    }
+                    }
+                }
             }
         }}
         compose.onNodeWithContentDescription("رجوع").assertIsDisplayed().performClick()
