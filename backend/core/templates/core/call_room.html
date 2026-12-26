@@ -66,6 +66,10 @@ html[data-theme="light"] body.video.connected #controls button{color:#fff}
 <button id="hangup" aria-label="إنهاء المكالمة"><span class="disc"><svg viewBox="0 0 24 24"><path d="M3 16v-5c5-5 13-5 18 0v5l-5-1v-4M8 11v4z"/></svg></span><span class="label">إنهاء</span></button>
 </div>
 {{ config|json_script:"config" }}
+{% if config.transport == "livekit" %}
+<script nonce="{{ nonce }}" src="/static/core/livekit-client.umd.min.js"></script>
+<script nonce="{{ nonce }}" src="/static/core/private-call-livekit.js?v=private-sfu-1"></script>
+{% else %}
 <script nonce="{{ nonce }}">
 'use strict';
 const config=JSON.parse(document.getElementById('config').textContent),statusEl=document.getElementById('state'),remote=document.getElementById('remote'),local=document.getElementById('local');
@@ -121,4 +125,4 @@ setInterval(async()=>{
  }catch(_){}
 },3000);
 window.addEventListener('pagehide',()=>finish('انتهت المكالمة'));window.addEventListener('beforeunload',()=>finish('انتهت المكالمة'));
-</script></html>
+</script>{% endif %}</html>
