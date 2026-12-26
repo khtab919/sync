@@ -23,13 +23,46 @@ def enqueue(user_id,key,category,target,title,seconds=86400):
     for device in PushDevice.objects.filter(user_id=user_id,enabled=True,user__is_active=True):
         PushDelivery.objects.get_or_create(device=device,event_key=key,defaults={'recipient_id':user_id,'category':category,'target':str(target),'title':title,'expires_at':now+timedelta(seconds=seconds)})
 
+def _ringing_call(row):
+    from .models import InternalCall
+    from .platform_features import blocked
+    from uuid import UUID
+    try:call_id=UUID(str(row.target))
+    except (TypeError,ValueError):return None
+    call=InternalCall.objects.filter(pk=call_id,callee_id=row.recipient_id,status='ringing',
+        caller__is_active=True,callee__is_active=True).select_related('caller','callee').first()
+    return call if call and call.mode in ('audio','video') and not blocked(call.callee,call.caller) else None
+
 def send_one():
     # No credentials: leave the outbox intact and report unconfigured status.
     project=os.environ.get('FCM_PROJECT_ID','')
     if not project:return False
+    from .fcm_credentials import JSON_ENV,FCM_SCOPE,FcmCredentialError,json_credentials,ANDROID_FCM_PROJECT
+    from .fcm_pilot import PILOT_SEND,configured_pilot,pilot_requested,pilot_target,filter_pilot_rows
+    configured_credentials=None
+    scope=target=None
+    # New Railway/JSON delivery mode never dispatches an unrestricted queue.
+    # The old unflagged helper remains compatible for legacy ADC callers;
+    # managed worker entrypoints separately require worker_ready().
+    if JSON_ENV in os.environ or os.environ.get('LAYALI_PUSH_ENABLED')=='1' or pilot_requested():
+        if (project!=ANDROID_FCM_PROJECT or os.environ.get('LAYALI_PUSH_ENABLED')!='1'
+                or os.environ.get(PILOT_SEND)!='1'):return False
+        scope=configured_pilot()
+        target=pilot_target(scope)
+        if target is None:return False
+    if JSON_ENV in os.environ:
+        # A staged but disabled sealed credential must never send, even if
+        # someone accidentally invokes the management command directly.
+        if os.environ.get('LAYALI_PUSH_ENABLED')!='1':return False
+        # Invalid explicit credentials must not consume outbox attempts or
+        # fall back to any other account.
+        try:configured_credentials=json_credentials(project,os.environ[JSON_ENV])
+        except FcmCredentialError:return False
     now=timezone.now()
     with transaction.atomic():
-        row=PushDelivery.objects.select_for_update(skip_locked=True).filter(sent_at__isnull=True,failed=False,available_at__lte=now).order_by('id').first()
+        query=PushDelivery.objects.select_for_update(skip_locked=True).filter(sent_at__isnull=True,failed=False,available_at__lte=now)
+        if scope is not None:query=filter_pilot_rows(query,scope,target,now)
+        row=query.order_by('id').first()
         if not row:return False
         device=row.device
         if row.expires_at<=now or not device.enabled or device.user_id!=row.recipient_id or not row.recipient.is_active:
@@ -40,17 +73,33 @@ def send_one():
             peer=get_user_model().objects.filter(pk=row.target).first()
             if not peer or blocked(row.recipient,peer):
                 row.failed=True;row.save(update_fields=['failed']);return True
-        if row.category=='calls':
-            from .models import InternalCall
-            if not InternalCall.objects.filter(pk=row.target,callee_id=row.recipient_id,status='ringing').exists():
-                row.failed=True;row.save(update_fields=['failed']);return True
+        if row.category=='calls' and not _ringing_call(row):
+            row.failed=True;row.save(update_fields=['failed']);return True
         row.attempts+=1;row.available_at=now+timedelta(minutes=2);row.save(update_fields=['attempts','available_at'])
     try:
         import google.auth
         from google.auth.transport.requests import Request as AuthRequest
-        credentials,_=google.auth.default(scopes=['https://www.googleapis.com/auth/firebase.messaging'])
+        if configured_credentials is None:
+            credentials,_=google.auth.default(scopes=[FCM_SCOPE])
+        else:
+            credentials=configured_credentials
         credentials.refresh(AuthRequest())
-        message={'token':device.token,'data':{'category':row.category,'target':row.target,'account_id':str(row.recipient_id),'title':row.title,'event_id':str(row.pk)},'android':{'priority':'HIGH','ttl':str(max(1,int((row.expires_at-timezone.now()).total_seconds())))+'s'}}
+        if scope is not None and (os.environ.get('LAYALI_PUSH_ENABLED')!='1'
+                or os.environ.get(PILOT_SEND)!='1' or pilot_target(scope)!=target):
+            # A stopped/expired pilot, account or device change cannot send.
+            return True
+        data={'category':row.category,'target':row.target,'account_id':str(row.recipient_id),'title':row.title,'event_id':str(row.pk)}
+        if row.category=='calls':
+            # The client receives only an account-bound call reference, verified
+            # mode and absolute short expiry, never peer PII or room credentials.
+            call=_ringing_call(row)
+            if (not call or row.expires_at<=timezone.now() or not PushDevice.objects.filter(
+                pk=device.pk,user_id=row.recipient_id,token=device.token,enabled=True).exists()):
+                PushDelivery.objects.filter(pk=row.pk,sent_at__isnull=True).update(failed=True)
+                return True
+            data.update(call_mode=call.mode,expires_at_ms=str(int(row.expires_at.timestamp()*1000)))
+        message={'token':device.token,'data':data,'android':{'priority':'HIGH','ttl':str(max(1,int((row.expires_at-timezone.now()).total_seconds())))+'s'}}
+        if scope is not None:message['android']['restricted_package_name']='com.aistudio.layalilounge.x9m4kp'
         # Data-only: Android checks the current account before showing an alert.
         req=Request('https://fcm.googleapis.com/v1/projects/'+project+'/messages:send',data=json.dumps({'message':message}).encode(),headers={'Authorization':'Bearer '+credentials.token,'Content-Type':'application/json'},method='POST')
         with urlopen(req,timeout=15) as response:response.read(65536)
