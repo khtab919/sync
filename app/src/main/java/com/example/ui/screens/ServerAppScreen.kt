@@ -72,6 +72,9 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.example.data.api.LayaliApi
 import com.example.data.api.SecureSessionStore
+import com.example.data.api.relaxiaStorageScope
+import com.example.data.api.relaxiaWebsiteHost
+import com.example.data.api.RelaxiaBrandedApiOrigin
 import com.example.ui.theme.*
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
@@ -96,7 +99,7 @@ internal fun ServerAppScreenContent(baseUrl: String, testApi: LayaliApi? = null)
         LocalDensity.current.fontScale >= 1.3f) 1 else 2
     val prefs = remember { context.getSharedPreferences("layali_appearance", 0) }
     var dark by rememberSaveable { mutableStateOf(prefs.getBoolean("dark", false)) }
-    val api = remember(baseUrl, testApi) { testApi ?: LayaliApi(baseUrl, SecureSessionStore(context.applicationContext, baseUrl.trimEnd('/'))) }
+    val api = remember(baseUrl, testApi) { testApi ?: LayaliApi(baseUrl, SecureSessionStore(context.applicationContext, relaxiaStorageScope(baseUrl.trimEnd('/')))) }
     val scope = rememberCoroutineScope()
     val lifecycleOwner = LocalLifecycleOwner.current
     var foreground by remember { mutableStateOf(lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) }
@@ -1027,7 +1030,7 @@ internal fun ServerAppScreenContent(baseUrl: String, testApi: LayaliApi? = null)
 
     LaunchedEffect(signedIn, foreground, profile.optInt("id")) {
         if(!signedIn || !foreground)return@LaunchedEffect
-        val inbox=MessageInbox(context,api.origin,profile.optInt("id"))
+        val inbox=MessageInbox(context,api.storageScope,profile.optInt("id"))
         var nextCapabilityCheck = 0L
         var messageVersion = 0
         while(true){
@@ -2423,22 +2426,24 @@ internal fun ReferenceLogin(register: Boolean, busy: Boolean, notice: String, us
     }
 }
 
-private const val RELAXIA_OFFICIAL_HOST = "relaxia.space"
+private fun officialWebsiteHost() = relaxiaWebsiteHost(com.example.BuildConfig.RELAXIA_WEBSITE_VERIFIED)
 
 // A closed allowlist, exact path, no query, fragment, port, userinfo or Intent extras.
-internal fun externalDepositIntent(raw: String): Intent? {
-    if (raw !in setOf("https://relaxia.space/deposit/", "https://relaxia-mobile-production.up.railway.app/deposit/")) return null
+internal fun externalDepositIntent(raw: String, apiDomainVerified: Boolean = com.example.BuildConfig.RELAXIA_API_DOMAIN_VERIFIED): Intent? {
+    val allowed = raw in setOf("https://relaxia.space/deposit/", "https://relaxia-mobile-production.up.railway.app/deposit/") ||
+        (apiDomainVerified && raw == "$RelaxiaBrandedApiOrigin/deposit/")
+    if (!allowed) return null
     return Intent(Intent.ACTION_VIEW, Uri.parse(raw)).addCategory(Intent.CATEGORY_BROWSABLE)
 }
 
-internal fun officialWebsiteIntent(): Intent =
-    Intent(Intent.ACTION_VIEW, Uri.Builder().scheme("https").authority(RELAXIA_OFFICIAL_HOST).build())
+internal fun officialWebsiteIntent(verified: Boolean = com.example.BuildConfig.RELAXIA_WEBSITE_VERIFIED): Intent =
+    Intent(Intent.ACTION_VIEW, Uri.Builder().scheme("https").authority(relaxiaWebsiteHost(verified)).build())
         .addCategory(Intent.CATEGORY_BROWSABLE)
 
 @Composable
 internal fun OfficialWebsiteRow(onOpen: ((Intent) -> Unit)? = null) {
     val context = LocalContext.current
-    ReferenceRow(Icons.Rounded.Language, "الموقع الرسمي", RELAXIA_OFFICIAL_HOST) {
+    ReferenceRow(Icons.Rounded.Language, "الموقع الرسمي", officialWebsiteHost()) {
         try {
             val intent = officialWebsiteIntent()
             if (onOpen == null) context.startActivity(intent) else onOpen(intent)

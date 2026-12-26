@@ -34,7 +34,9 @@ class NativeStageQaContractTest {
         assertTrue(runCatching { decodeNativeStageQa(fixture().put("payment_status","settled"),policy) }.isFailure)
         assertTrue(runCatching { decodeNativeStageQa(fixture().put("owner_id",999),policy) }.isFailure)
         assertTrue(runCatching { decodeNativeStageQa(fixture().put("admitted",false),policy) }.isFailure)
-        assertTrue(runCatching { policy.copy(origin="https://relaxia.space") }.isFailure)
+        for (host in listOf("relaxia.space","relaxiaapp.com","www.relaxiaapp.com","api.relaxiaapp.com")) {
+            assertTrue(runCatching { policy.copy(origin="https://$host") }.isFailure)
+        }
     }
     @Test fun rejectsUnlistedSpeakerAndRole(){
         val payload=fixture();payload.getJSONArray("speakers").getJSONObject(1).put("user_id",999)

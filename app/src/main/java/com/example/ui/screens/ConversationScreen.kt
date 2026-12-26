@@ -52,8 +52,8 @@ internal fun ConversationScreen(api: LayaliApi, peerId: Int, peerName: String, m
     val listState = rememberLazyListState()
     val lifecycleOwner = LocalLifecycleOwner.current
     var resumed by remember { mutableStateOf(lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) }
-    val outbox = remember(api.origin, myId, peerId) { MessageOutbox(context, api.origin, myId, peerId) }
-    val inbox=remember(api.origin,myId){MessageInbox(context,api.origin,myId)}
+    val outbox = remember(api.storageScope, myId, peerId) { MessageOutbox(context, api.storageScope, myId, peerId) }
+    val inbox=remember(api.storageScope,myId){MessageInbox(context,api.storageScope,myId)}
     val cached=remember(peerId){runCatching{inbox.read(peerId)}.getOrDefault(emptyList())}
     var pending by remember { mutableStateOf(runCatching { outbox.read() }.getOrDefault(emptyList())) }
     var actualPeer by remember { mutableStateOf(peerName.takeUnless { it.startsWith("حساب #") }.orEmpty().ifBlank{cached.lastOrNull()?.let{if(it.optInt("sender_id")==myId)it.publicAccountName("recipient_name")else it.publicAccountName("sender_name")}.orEmpty()}) }

@@ -8,8 +8,11 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import com.example.data.api.selectRelaxiaApiOrigin
 import com.example.ui.screens.ServerAppScreen
 import com.example.ui.theme.MyApplicationTheme
 
@@ -36,7 +39,21 @@ class MainActivity : ComponentActivity() {
         setContent {
             MyApplicationTheme {
                 if (BuildConfig.LAYALI_API_URL.isNotBlank()) {
-                    ServerAppScreen(BuildConfig.LAYALI_API_URL)
+                    // Select before the authenticated UI and preserve the origin during rotation.
+                    var selectedOrigin by rememberSaveable { mutableStateOf<String?>(null) }
+                    LaunchedEffect(Unit) {
+                        if (selectedOrigin == null) selectedOrigin = selectRelaxiaApiOrigin(
+                            BuildConfig.LAYALI_API_URL, BuildConfig.RELAXIA_API_DOMAIN_VERIFIED
+                        )
+                    }
+                    val readyOrigin = selectedOrigin
+                    if (readyOrigin != null) ServerAppScreen(readyOrigin)
+                    else Surface(Modifier.fillMaxSize()) {
+                        Column(Modifier.safeDrawingPadding().padding(24.dp)) {
+                            Text("Relaxia", style = MaterialTheme.typography.headlineLarge)
+                            Text("جارٍ الاتصال بالخادم…")
+                        }
+                    }
                 } else {
                     Surface(Modifier.fillMaxSize()) {
                         Column(Modifier.safeDrawingPadding().padding(24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {

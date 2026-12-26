@@ -15,7 +15,7 @@ internal data class NativeStageQaPolicy(
         val url=URI(origin); val media=URI(mediaUrl)
         require(url.scheme=="https" && !url.host.isNullOrBlank() && url.rawPath.isNullOrEmpty() &&
             url.userInfo==null && url.rawQuery==null && url.fragment==null)
-        require(url.host.lowercase() !in setOf("relaxia.space","www.relaxia.space","relaxia-mobile-production.up.railway.app"))
+        require(url.host.lowercase() !in setOf("relaxia.space","www.relaxia.space","relaxia-mobile-production.up.railway.app","relaxiaapp.com","www.relaxiaapp.com","api.relaxiaapp.com"))
         require(media.scheme=="wss" && !media.host.isNullOrBlank() &&
             media.userInfo==null && media.rawQuery==null && media.fragment==null)
         require(UUID.fromString(roomId).toString()==roomId && actorId>0 && hostId>0 &&

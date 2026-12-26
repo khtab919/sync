@@ -56,6 +56,7 @@ internal fun readApiResponseJson(input: InputStream?, status: Int, limit: Int = 
 class LayaliApi internal constructor(private val baseUrl: String, private val sessionStore: SessionStore? = null,
     private val fixtureRequest: (suspend (String, String, JSONObject?) -> JSONObject)? = null) {
     val origin: String get() = baseUrl.trimEnd('/')
+    internal val storageScope: String get() = relaxiaStorageScope(origin)
     @Volatile var token: String? = null
         private set
     var sessionSaved: Boolean = false
@@ -85,7 +86,7 @@ class LayaliApi internal constructor(private val baseUrl: String, private val se
             }
             val checksum=digest.digest().joinToString(""){"%02x".format(it)}
             val preferences=context.getSharedPreferences("relaxia_uploads",android.content.Context.MODE_PRIVATE)
-            val pendingKey=java.security.MessageDigest.getInstance("SHA-256").digest((origin+":"+token+":"+purpose+":"+clipStart+":"+clipEnd+":"+checksum).toByteArray()).joinToString(""){"%02x".format(it)}
+            val pendingKey=java.security.MessageDigest.getInstance("SHA-256").digest((storageScope+":"+token+":"+purpose+":"+clipStart+":"+clipEnd+":"+checksum).toByteArray()).joinToString(""){"%02x".format(it)}
             val requestKey=preferences.getString(pendingKey,null) ?: java.util.UUID.randomUUID().toString().also{preferences.edit().putString(pendingKey,it).commit()}
             val session=request("/api/uploads","POST",JSONObject().put("purpose",purpose).put("size",temporary.length()).put("sha256",checksum).put("clip_start",clipStart).put("clip_end",clipEnd).put("request_key",requestKey))
             val id=session.getString("id");var offset=session.getLong("offset")

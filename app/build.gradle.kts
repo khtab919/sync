@@ -31,6 +31,16 @@ android {
       "LAYALI_API_URL must be an HTTPS origin"
     }
     buildConfigField("String", "LAYALI_API_URL", "\"$backendUrl\"")
+    // Both independent gates are OFF in review/default builds. Set true only
+    // after the public TLS endpoints and their intended backend are verified.
+    val apiDomainVerified = providers.gradleProperty("RELAXIA_API_DOMAIN_VERIFIED").orElse("false").get() == "true"
+    val websiteVerified = providers.gradleProperty("RELAXIA_WEBSITE_VERIFIED").orElse("false").get() == "true"
+    require(backendUrl != "https://api.relaxiaapp.com" || apiDomainVerified) {
+      "Do not configure the branded API origin before its deployment is verified"
+    }
+    buildConfigField("boolean", "RELAXIA_API_DOMAIN_VERIFIED", apiDomainVerified.toString())
+    buildConfigField("boolean", "RELAXIA_WEBSITE_VERIFIED", websiteVerified.toString())
+
     versionCode = 80
     versionName = "11.7.39"
     val revision = providers.environmentVariable("GITHUB_SHA").orElse("local").get().take(12)

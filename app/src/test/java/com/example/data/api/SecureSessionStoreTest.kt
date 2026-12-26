@@ -32,6 +32,20 @@ class SecureSessionStoreTest {
         assertFalse(LayaliApi(origin, SecureSessionStore.forTest(directory, origin, key)).restoreSession())
     }
 
+    @Test fun verifiedProductionAliasUsesExistingEncryptedTokenNamespace() = runBlocking {
+        val key = key()
+        val directory = temp.newFolder()
+        SecureSessionStore.forTest(directory, RelaxiaLegacyApiOrigin, key).write(token)
+        val branded = LayaliApi(RelaxiaBrandedApiOrigin,
+            SecureSessionStore.forTest(directory, relaxiaStorageScope(RelaxiaBrandedApiOrigin), key))
+        assertEquals(RelaxiaBrandedApiOrigin, branded.origin)
+        assertEquals(RelaxiaLegacyApiOrigin, branded.storageScope)
+        assertTrue(branded.restoreSession())
+        assertEquals(token, branded.token)
+        branded.forgetSession()
+        assertNull(SecureSessionStore.forTest(directory, RelaxiaLegacyApiOrigin, key).read())
+    }
+
     @Test fun alteredCiphertextAndInvalidatedKeyClearTheSession() {
         val directory = temp.newFolder()
         val key = key()

@@ -55,6 +55,24 @@ class ReferenceDesignTest {
         }
     }
 
+    @Test fun verifiedWebsiteAndDepositUseOnlyExactHttpsEndpoints() {
+        val publicSite = officialWebsiteIntent(verified = true)
+        org.junit.Assert.assertEquals("https://relaxiaapp.com", publicSite.dataString)
+        org.junit.Assert.assertNull(publicSite.extras)
+        org.junit.Assert.assertNull(externalDepositIntent("https://api.relaxiaapp.com/deposit/", apiDomainVerified = false))
+        val deposit = requireNotNull(externalDepositIntent("https://api.relaxiaapp.com/deposit/", apiDomainVerified = true))
+        org.junit.Assert.assertEquals("https://api.relaxiaapp.com/deposit/", deposit.dataString)
+        org.junit.Assert.assertNull(deposit.extras)
+        for (bad in listOf("https://relaxiaapp.com/deposit/", "https://api.relaxiaapp.com/deposit/?token=example",
+            "https://api.relaxiaapp.com:444/deposit/", "http://api.relaxiaapp.com/deposit/",
+            "https://api.relaxiaapp.com.evil.invalid/deposit/")) {
+            org.junit.Assert.assertNull(externalDepositIntent(bad, apiDomainVerified = true))
+        }
+        // Live and call bridge origins remain strict; the alias is NOT a universal allowlist.
+        org.junit.Assert.assertTrue(trustedCallOrigin("https://api.relaxiaapp.com", "https://api.relaxiaapp.com"))
+        org.junit.Assert.assertFalse(trustedCallOrigin("https://relaxia-mobile-production.up.railway.app", "https://api.relaxiaapp.com"))
+    }
+
     @Test fun loginSwitchesToRealRegistrationFields() {
         compose.setContent {
             var register by remember { mutableStateOf(false) }
