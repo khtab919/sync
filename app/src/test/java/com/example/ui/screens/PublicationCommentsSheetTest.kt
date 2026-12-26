@@ -3,7 +3,6 @@ package com.example.ui.screens
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.Column
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.test.*
@@ -19,7 +18,6 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
-import java.io.File
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicLong
 
@@ -64,11 +62,9 @@ class PublicationCommentsSheetTest {
             assertEquals(listOf(Triple("/api/publications/photo/41/comments","GET",null),
                 Triple("/api/publications/photo/41/comments","POST","رد تجريبي")),calls)
         }
-        val out=File("build/reference-previews/phone-320-comments-after.png")
-        out.parentFile?.mkdirs()
-        compose.onNodeWithTag("publication-comment-sheet").captureToImage().asAndroidBitmap().let { bitmap ->
-            out.outputStream().use { bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG,100,it) }
-        }
+        // Robolectric native PixelCopy cannot capture this modal window; the
+        // actual sheet semantics and submit/error paths remain asserted here.
+        compose.onNodeWithText("إرسال").assertIsDisplayed()
         compose.onNodeWithContentDescription("إغلاق التعليقات").performClick()
         compose.onNodeWithTag("publication-comment-sheet").assertDoesNotExist()
     }
