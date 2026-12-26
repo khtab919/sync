@@ -13,7 +13,7 @@ if [[ "${LAYALI_PUSH_ENABLED:-0}" == "1" ]] && python -c 'from core.fcm_credenti
   python manage.py deliver_push --loop &
   pids+=("$!")
 fi
-gunicorn config.wsgi:application --bind "0.0.0.0:${PORT:-8000}" --workers 2 --threads 4 --timeout 90 --access-logfile - &
+gunicorn config.wsgi:application --bind "0.0.0.0:${PORT:-8000}" --workers 2 --threads 4 --timeout 90 --access-logfile - --access-logformat '%(m)s %(U)s %(s)s %(B)s %(L)s' &
 pids+=("$!")
 trap 'kill "${pids[@]}" 2>/dev/null || true' EXIT
 trap 'exit 0' TERM INT

@@ -157,6 +157,11 @@ def apply_payment(data):
     with transaction.atomic():
         invoice=GatewayInvoice.objects.select_for_update().select_related('quote').filter(quote_id=quote_id,quote__method='nowpayments').first()
         if not invoice:raise ValueError('unknown invoice')
+        # As with Stripe, a signed callback cannot establish the first provider
+        # identifier during a creation race. Wait for the immutable merchant
+        # invoice/payment to be bound, otherwise require reconciliation.
+        if not invoice.invoice_id and not invoice.payment_id:
+            raise ValueError('provider binding pending')
         # The signed merchant order id is mandatory; invoice id is additionally bound when present.
         incoming_invoice=data.get('invoice_id')
         if incoming_invoice is not None and invoice.invoice_id is not None and str(incoming_invoice)!=invoice.invoice_id:raise ValueError('invoice mismatch')

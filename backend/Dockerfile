@@ -13,7 +13,7 @@ USER layali
 EXPOSE 8000
 # The named static volume may persist across image upgrades. Refresh on every start
 # and fail loudly if the LiveKit SDK never reaches the files served by Caddy.
-CMD ["sh", "-ec", "python manage.py collectstatic --noinput && python fetch_live_sdk.py --verify-static && exec gunicorn config.wsgi:application --bind 0.0.0.0:8000 --workers 2 --timeout 90 --access-logfile -"]
+CMD ["sh", "-ec", "python manage.py collectstatic --noinput && python fetch_live_sdk.py --verify-static && exec gunicorn config.wsgi:application --bind 0.0.0.0:8000 --workers 2 --timeout 90 --access-logfile - --access-logformat '%(m)s %(U)s %(s)s %(B)s %(L)s'"]
 
 # Railway mounts the volume after build-time ownership is set.
 USER root

@@ -67,12 +67,12 @@ def media_file(request, media_id):
     # blurred cover is public; paid originals require a short signed viewer grant.
     public = media.owner.is_active and (
         (media.purpose=='avatar' and Profile.objects.filter(user=media.owner,avatar_url__endswith=f'/api/media/{media.pk}').exists())
-        or Service.objects.filter(image=media,active=True,approved=True).exists()
+        or Service.objects.filter(image=media,active=True,approved=True,owner_only=False).exists()
         or Reel.objects.filter(preview=media,active=True,approved=True,owner_only=False,price_cents=0).exists()
         or (media.purpose=='paid_preview' and (
-            PaidPost.objects.filter(preview=media,active=True).exists()
+            PaidPost.objects.filter(preview=media,active=True,owner_only=False).exists()
             or Reel.objects.filter(preview=media,approved=True,active=True,owner_only=False).exists()))
-        or Reel.objects.filter(media=media,approved=True,active=True,price_cents=0).exists()
+        or Reel.objects.filter(media=media,approved=True,active=True,owner_only=False,price_cents=0).exists()
     )
     if not public:
         try:
@@ -95,11 +95,14 @@ def stream_media(request, media):
     """After caller has independently authorized this exact media for this viewer."""
     # Android video players request byte ranges to read MP4 metadata and seek.
     # Keep media authorization above this block; partial responses never bypass it.
-    size = media.file.size
+    try:
+        size = media.file.size
+    except (OSError,ValueError):
+        return HttpResponse(status=404)
     requested_range = request.headers.get('Range', '').strip()
     start, end = 0, size - 1
     if requested_range:
-        match = re.fullmatch(r'bytes=(\d*)-(\d*)', requested_range)
+        match = re.fullmatch(r'bytes=([0-9]{0,20})-([0-9]{0,20})', requested_range)
         if not match or (not match.group(1) and not match.group(2)):
             response = HttpResponse(status=416)
             response['Content-Range'] = f'bytes */{size}'
@@ -139,7 +142,8 @@ def stream_media(request, media):
             response = HttpResponse(content_type=media.mime)
             response['Content-Length'] = str(size)
         else:
-            response = FileResponse(media.file.open('rb'), content_type=media.mime)
+            try:response = FileResponse(media.file.open('rb'), content_type=media.mime)
+            except (OSError,ValueError):return HttpResponse(status=404)
     response['Accept-Ranges'] = 'bytes'
     response['Cache-Control'] = 'private, no-store'
     response['X-Content-Type-Options'] = 'nosniff'
@@ -286,8 +290,8 @@ def topups(request):
     if request.method=='GET':
         from .models import GatewayInvoice, StripeCheckout
         manual=[{'id':r.pk,'method':r.method,'amount_cents':r.amount_cents,'bonus_cents':r.bonus_cents,'status':r.status,'transaction_hash':r.transaction_hash,'review_note':r.review_note,'late_submission':r.late_submission} for r in TopUp.objects.filter(user=request.actor).order_by('-created_at')[:100]]
-        automatic=[{'id':str(r.quote_id),'method':'nowpayments','amount_cents':r.quote.amount_cents,'bonus_cents':r.quote.bonus_cents,'status':'approved' if r.credited_at else 'rejected' if r.status in ('failed','expired','refunded') else 'pending','review_note':r.status} for r in GatewayInvoice.objects.filter(quote__user=request.actor).select_related('quote').order_by('-created_at')[:100]]
-        stripe_rows=[{'id':str(r.quote_id),'method':'stripe','amount_cents':r.quote.amount_cents,'bonus_cents':r.quote.bonus_cents,'status':'approved' if r.credited_at else 'rejected' if r.status in ('failed','expired','refunded','disputed') else 'pending','review_note':r.status,'review_required':r.review_required} for r in StripeCheckout.objects.filter(quote__user=request.actor).select_related('quote').order_by('-created_at')[:100]]
+        automatic=[{'id':str(r.quote_id),'method':'nowpayments','amount_cents':r.quote.amount_cents,'bonus_cents':r.quote.bonus_cents,'status':'review_required' if r.review_required else 'approved' if r.credited_at else 'rejected' if r.status in ('failed','expired','refunded') else 'pending','review_note':r.status,'review_required':r.review_required} for r in GatewayInvoice.objects.filter(quote__user=request.actor).select_related('quote').order_by('-created_at')[:100]]
+        stripe_rows=[{'id':str(r.quote_id),'method':'stripe','amount_cents':r.quote.amount_cents,'bonus_cents':r.quote.bonus_cents,'status':'review_required' if r.review_required else 'approved' if r.credited_at else 'rejected' if r.status in ('failed','expired','refunded','disputed') else 'pending','review_note':r.status,'review_required':r.review_required} for r in StripeCheckout.objects.filter(quote__user=request.actor).select_related('quote').order_by('-created_at')[:100]]
         return JsonResponse({'items':stripe_rows+automatic+manual})
     with transaction.atomic():
         User.objects.select_for_update().get(pk=request.actor.pk)
@@ -323,6 +327,10 @@ def topups(request):
 @endpoint(['GET','POST'])
 def payment_settings(request):
     require_admin(request)
+    if request.method=='POST':
+        # Financial approval alone is not authority to redirect customer funds.
+        from .admin_security import require
+        require(request,'settings.edit')
     from decimal import Decimal, InvalidOperation
     from .models import PaymentSettings
     with transaction.atomic():
@@ -412,10 +420,14 @@ def review_requests(request):
                 row.status, row.reviewer, row.review_note = wanted, request.actor, note
                 row.save(update_fields=['status', 'reviewer', 'review_note'])
                 audit(request.actor, row, f'{wanted}: {note}')
-    payments = [{'id': str(r.pk), 'kind': 'topup', 'user_id':r.user_id,'public_id':r.user.profile.public_id, 'username': r.user.username, 'amount_cents': r.amount_cents, 'bonus_cents': r.bonus_cents, 'transaction_hash': r.transaction_hash, 'method': r.method, 'payment_amount': str(r.quote.payment_amount) if r.quote_id else str(r.amount_cents / 100), 'payment_currency': r.quote.payment_currency if r.quote_id else 'USDT', 'late_submission': r.late_submission, 'receipt_url': grant_url(request, r.receipt), 'status': r.status, 'review_note': r.review_note} for r in TopUp.objects.select_related('user', 'receipt').order_by(Case(When(status='pending', then=Value(0)), default=Value(1), output_field=IntegerField()), '-created_at')[:100]]
-    sellers = [{'id': str(r.pk), 'kind': 'seller', 'user_id':r.user_id,'public_id':r.user.profile.public_id, 'username': r.user.username, 'description': r.description, 'status': r.status, 'review_note': r.review_note} for r in SellerApplication.objects.select_related('user').order_by(Case(When(status='pending', then=Value(0)), default=Value(1), output_field=IntegerField()), '-id')[:100]]
+    from .admin_security import scopes
+    allowed=set(scopes(request.actor))
+    finance_visible='finance.view' in allowed
+    sellers_visible='users.view' in allowed
+    payments = [{'id': str(r.pk), 'kind': 'topup', 'user_id':r.user_id,'public_id':r.user.profile.public_id, 'username': r.user.username, 'amount_cents': r.amount_cents, 'bonus_cents': r.bonus_cents, 'transaction_hash': r.transaction_hash, 'method': r.method, 'payment_amount': str(r.quote.payment_amount) if r.quote_id else str(r.amount_cents / 100), 'payment_currency': r.quote.payment_currency if r.quote_id else 'USDT', 'late_submission': r.late_submission, 'receipt_url': grant_url(request, r.receipt), 'status': r.status, 'review_note': r.review_note} for r in TopUp.objects.select_related('user', 'receipt').order_by(Case(When(status='pending', then=Value(0)), default=Value(1), output_field=IntegerField()), '-created_at')[:100]] if finance_visible else []
+    sellers = [{'id': str(r.pk), 'kind': 'seller', 'user_id':r.user_id,'public_id':r.user.profile.public_id, 'username': r.user.username, 'description': r.description, 'status': r.status, 'review_note': r.review_note} for r in SellerApplication.objects.select_related('user').order_by(Case(When(status='pending', then=Value(0)), default=Value(1), output_field=IntegerField()), '-id')[:100]] if sellers_visible else []
     from .models import GatewayInvoice
-    gateway=[{'id':str(r.quote_id),'kind':'gateway','username':r.quote.user.username,'user_id':r.quote.user_id,'amount_cents':r.quote.amount_cents,'bonus_cents':r.quote.bonus_cents,'status':'approved' if r.credited_at else r.status,'review_note':'تحتاج مراجعة التاجر' if r.review_required else '','provider_id':r.payment_id or r.invoice_id or ''} for r in GatewayInvoice.objects.select_related('quote__user').order_by('-created_at')[:100]]
+    gateway=[{'id':str(r.quote_id),'kind':'gateway','username':r.quote.user.username,'user_id':r.quote.user_id,'amount_cents':r.quote.amount_cents,'bonus_cents':r.quote.bonus_cents,'status':'approved' if r.credited_at else r.status,'review_note':'تحتاج مراجعة التاجر' if r.review_required else '','provider_id':r.payment_id or r.invoice_id or ''} for r in GatewayInvoice.objects.select_related('quote__user').order_by('-created_at')[:100]] if finance_visible else []
     from .models import StripeCheckout
     stripe_rows=[{
         'id':str(r.quote_id),'kind':'gateway','method':'stripe',
@@ -425,7 +437,7 @@ def review_requests(request):
         'review_note':'Stripe: مراجعة استرداد أو اعتراض مطلوبة' if r.review_required else '',
         'provider_id':r.payment_intent_id or r.session_id or '',
         'review_required':r.review_required,
-    } for r in StripeCheckout.objects.select_related('quote__user').order_by('-created_at')[:100]]
+    } for r in StripeCheckout.objects.select_related('quote__user').order_by('-created_at')[:100]] if finance_visible else []
     return JsonResponse({'items': payments + sellers + gateway + stripe_rows})
 
 

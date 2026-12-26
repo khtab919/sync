@@ -775,8 +775,23 @@ async function refresh(){
    $('reconnectAction').hidden=connecting||retrying||!late;
   }
  }else{
-  reconnectSince=0;$('reconnectAction').hidden=true;
-  if(!mediaFault&&room?.state===ConnectionState.Connected&&(!(config.owner||speaking)||mediaReady)){$('status').textContent='مباشر';$('connection').classList.add('is-ready')}else $('connection').classList.remove('is-ready');
+  const locallyReady=!mediaFault&&room?.state===ConnectionState.Connected&&(!(config.owner||speaking)||mediaReady);
+  if(locallyReady){
+   reconnectSince=0;$('reconnectAction').hidden=true;$('status').textContent='مباشر';$('connection').classList.add('is-ready');
+  }else{
+   $('connection').classList.remove('is-ready');
+   // An active server room is not proof this device is connected. Keep the
+   // recovery action exposed after retries are exhausted; only an actual
+   // ready local connection may clear it. Permission repair remains separate.
+   if(mediaFault){$('reconnectAction').hidden=true}
+   else if(connecting||retrying){$('reconnectAction').hidden=true}
+   else{
+    if(!reconnectSince)reconnectSince=Date.now();
+    const late=Date.now()-reconnectSince>=12000||!$('reconnectAction').hidden;
+    $('reconnectAction').hidden=!late;
+    $('status').textContent=late?'تعذّر الاتصال. جرّب إعادة الاتصال دون شراء دخول جديد.':'جارٍ إعادة ربط هذا الجهاز…';
+   }
+  }
  }
  return result;
 }
