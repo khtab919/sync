@@ -5,6 +5,7 @@ import android.content.ClipboardManager
 import android.content.Context
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.activity.result.PickVisualMediaRequest
 import androidx.compose.foundation.layout.*
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
@@ -37,6 +38,9 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Storefront
+import androidx.compose.material.icons.rounded.Public
+import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.DateRange
 import androidx.compose.material.icons.rounded.PhotoCamera
 import androidx.compose.material.icons.rounded.SmartDisplay
 import androidx.compose.material.icons.rounded.CheckCircle
@@ -68,6 +72,11 @@ internal fun commerceError(e: Exception): String = when(e.message) {
     "server_error_401" -> "انتهت جلسة الحساب؛ سجّل الدخول مجددًا."
     "server_error_403" -> "لا تملك صلاحية تنفيذ هذا الإجراء."
     "server_error_404" -> "الصفحة أو الحساب المطلوب غير متاح حاليًا."
+    "invalid_upload_offset","invalid_offset" -> "تعذّر استئناف الرفع. أعد المحاولة لاحقًا."
+    "processing_pending" -> "الفيديو ما زال قيد المعالجة. احتفظ بالمسودة وأعد المحاولة بعد قليل."
+    "server_update_required" -> "يحتاج خادم Relaxia للتحديث لدعم تجهيز هذا الفيديو."
+    "invalid_clip" -> "حدود القص غير صالحة. اختر مقطعًا ضمن أول 600 ثانية."
+    "draft_save_failed" -> "تعذّر حفظ المسودة بأمان. لم يُرسل طلب النشر."
     "file_too_large" -> "الحد الأقصى للصورة أو الصوت 8MB، وللريلز 96MB."
     "invalid_image", "invalid_file", "invalid_media" -> "الملف غير مدعوم. اختر صورة JPG/PNG/WEBP أو فيديو MP4."
     "creator_account_required" -> "صلاحية النشر موقوفة لهذا الحساب. تواصل مع الدعم."
@@ -249,7 +258,11 @@ private fun PublicationEditor(api:LayaliApi, mode:String, accountId:Int, returnT
     var leaveDialog by remember { mutableStateOf(false) }
     var modeTarget by remember { mutableStateOf<String?>(null) }
     var stage by androidx.compose.runtime.saveable.rememberSaveable { mutableIntStateOf(1) }
-    var coverSecond by androidx.compose.runtime.saveable.rememberSaveable { mutableFloatStateOf(drafts.getFloat("coverSecond",.5f)) }
+    var coverSecond by androidx.compose.runtime.saveable.rememberSaveable {
+        mutableFloatStateOf(((drafts.all["coverSecond"] as? Number)?.toFloat()?:.5f).takeIf{it.isFinite()&&it>=0f}?:.5f)
+    }
+    var legacyCoverUri by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(drafts.getString("coverUri","").orEmpty()) }
+    var viewerDialog by remember { mutableStateOf(false) }
     var pendingCreate by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(drafts.getString("pendingCreate","").orEmpty()) }
     val createLocked=pendingCreate.isNotBlank()
     LaunchedEffect(createLocked){if(createLocked)stage=2}
@@ -334,7 +347,7 @@ private fun PublicationEditor(api:LayaliApi, mode:String, accountId:Int, returnT
             .putString("reelJson",reelJson).putString("reelUri",reelUri).putString("offerUri",offerUri)
             .putString("videoSource",videoSource).putBoolean("reelPaid",reelPaid).putBoolean("private",privatePost)
             .putBoolean("comments",allowComments).putString("cover",coverId).putString("start",clipStart)
-            .putString("end",clipEnd).putFloat("coverSecond",coverSecond).putString("publishKey",publishKey)
+            .putString("end",clipEnd).putFloat("coverSecond",coverSecond).putString("coverUri",legacyCoverUri).putString("publishKey",publishKey)
             .putBoolean("bookingMode",bookingMode).putInt("bookingServiceId",bookingServiceId).putString("pendingCreate",pendingCreate).commit()
     }
     fun importMedia(uri:android.net.Uri){
@@ -343,10 +356,15 @@ private fun PublicationEditor(api:LayaliApi, mode:String, accountId:Int, returnT
         activeJob=scope.launch {
             try{
                 val imported=importStudioFile(context,accountId,mode,uri)
-                discardStudioFile(context,accountId,mode,localSource)
-                if(reel){videoSource=imported.uri;reelUri=imported.uri;reelJson="{}"; coverId="";clipStart="";clipEnd="";coverSecond=.5f}
+                val previousSource=localSource
+                if(reel){videoSource=imported.uri;reelUri=imported.uri;reelJson="{}"; coverId="";legacyCoverUri="";clipStart="";clipEnd="";coverSecond=.5f}
                 else{offerUri=imported.uri;offerJson="{}"}
-                saveDraft()
+                if(saveDraft()){
+                    discardStudioFile(context,accountId,mode,previousSource)
+                    // Only the app's own camera capture provider may be cleaned;
+                    // never delete a user's original gallery file.
+                    if(uri.authority==context.packageName+".publish.files")runCatching{context.contentResolver.delete(uri,null,null)}
+                }else{note="تعذّر حفظ المسودة. احفظها مجددًا قبل الخروج.";noteIsError=true}
             }catch(e:CancellationException){throw e}
             catch(e:Exception){note=commerceError(e);noteIsError=true}
             finally{importing=false;cancelRequested=false;activeJob=null}
@@ -369,7 +387,7 @@ private fun PublicationEditor(api:LayaliApi, mode:String, accountId:Int, returnT
             finally{saveDraft();uploadProgress=-1f;busy=false;cancelRequested=false;activeJob=null}
         }
     }
-    val picker=rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()){uri->if(uri!=null)importMedia(uri)}
+    val picker=rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()){uri->if(uri!=null)importMedia(uri)}
     fun captured(ok:Boolean){
         if(ok && captureUri.isNotBlank())importMedia(android.net.Uri.parse(captureUri))
     }
@@ -401,10 +419,10 @@ private fun PublicationEditor(api:LayaliApi, mode:String, accountId:Int, returnT
     }
     if(trimDialog && mediaInfo!=null){
         val info=mediaInfo!!
-        val maximum=minOf(info.seconds,600L).toFloat()
-        var range by remember(info.uri){
-            mutableStateOf((clipStart.toFloatOrNull()?:0f)..(clipEnd.toFloatOrNull()?:maximum))
-        }
+        val maximum=minOf(info.seconds,600L).toFloat().coerceAtLeast(1f)
+        val initialStart=(clipStart.toFloatOrNull()?:0f).coerceIn(0f,(maximum-1f).coerceAtLeast(0f))
+        val initialEnd=(clipEnd.toFloatOrNull()?.takeIf{it>0f}?:maximum).coerceIn((initialStart+1f).coerceAtMost(maximum),maximum)
+        var range by remember(info.uri,clipStart,clipEnd){mutableStateOf(initialStart..initialEnd)}
         AlertDialog(onDismissRequest={trimDialog=false},title={Text("قص المقطع")},text={
             Column(verticalArrangement=Arrangement.spacedBy(12.dp)){
                 Text("حدد البداية والنهاية · دقة القص ثانية واحدة",style=MaterialTheme.typography.bodySmall)
@@ -420,7 +438,7 @@ private fun PublicationEditor(api:LayaliApi, mode:String, accountId:Int, returnT
                     Text("النهاية "+studioTime(range.endInclusive.toLong()))
                 }
                 Text("المدة "+studioTime((range.endInclusive-range.start).toLong()),style=MaterialTheme.typography.bodyMedium)
-                TextButton({clipStart="";clipEnd="";reelJson="{}";reelUri=localSource;coverId="";trimDialog=false;saveDraft()}){
+                TextButton({clipStart="";clipEnd="";reelJson="{}";reelUri=localSource;coverId="";legacyCoverUri="";trimDialog=false;saveDraft()}){
                     Text("استعادة الفيديو الأصلي")
                 }
             }
@@ -428,15 +446,15 @@ private fun PublicationEditor(api:LayaliApi, mode:String, accountId:Int, returnT
             val a=range.start.toInt();val b=range.endInclusive.toInt()
             if(studioTrimSeconds(info.seconds,a,b)!=null){
                 clipStart=a.toString();clipEnd=b.toString();reelJson="{}";reelUri=localSource
-                coverId="";coverSecond=studioCoverSecond(info.seconds,a,b,coverSecond);trimDialog=false;saveDraft()
+                coverId="";legacyCoverUri="";coverSecond=studioCoverSecond(info.seconds,a,b,coverSecond);trimDialog=false;saveDraft()
             }
         },enabled=maximum>=2f && range.endInclusive.toInt()>range.start.toInt()){Text("حفظ حدود القص")}},
             dismissButton={TextButton({trimDialog=false}){Text("إلغاء")}})
     }
     if(coverDialog && mediaInfo!=null){
         val duration=mediaInfo!!.seconds.toFloat()
-        val a=clipStart.toFloatOrNull()?:0f
-        val b=(clipEnd.toFloatOrNull()?:duration).coerceAtLeast(a+.01f)
+        val a=(clipStart.toFloatOrNull()?:0f).coerceIn(0f,(duration-.1f).coerceAtLeast(0f))
+        val b=(clipEnd.toFloatOrNull()?.takeIf{it>0f}?:duration).coerceIn(a+.01f,duration.coerceAtLeast(a+.01f))
         var chosen by remember(localSource){mutableFloatStateOf(coverSecond.coerceIn(a,b))}
         val chosenFrame by produceState<android.graphics.Bitmap?>(null,localSource,chosen){
             kotlinx.coroutines.delay(100L)
@@ -451,7 +469,7 @@ private fun PublicationEditor(api:LayaliApi, mode:String, accountId:Int, returnT
             }
         },confirmButton={TextButton({
             coverSecond=studioCoverSecond(mediaInfo!!.seconds,a.toInt(),clipEnd.toIntOrNull()?:0,chosen)
-            coverId="";coverDialog=false;saveDraft()
+            coverId="";legacyCoverUri="";coverDialog=false;saveDraft()
         },enabled=chosenFrame!=null){Text("اعتماد الغلاف")}},dismissButton={TextButton({coverDialog=false}){Text("إلغاء")}})
     }
     fun goBack(){
@@ -482,6 +500,9 @@ private fun PublicationEditor(api:LayaliApi, mode:String, accountId:Int, returnT
     }
     val selectedMedia=if(reel)reelMedia else offerMedia
     val readyMedia=publicationMediaReady(selectedMedia)||mediaInfo!=null
+    val validClip=!reel||publicationMediaReady(selectedMedia)||(mediaInfo?.let{
+        studioTrimSeconds(it.seconds,clipStart.toIntOrNull()?:0,clipEnd.toIntOrNull()?:0)!=null
+    }==true)
     val validMoney=price.trim().toIntOrNull() in 1..1000000
     val validOffer=title.trim().length>=3 && description.trim().length>=10 &&
         (category=="منتج"||duration.toIntOrNull() in 1..1440) && validMoney
@@ -490,7 +511,7 @@ private fun PublicationEditor(api:LayaliApi, mode:String, accountId:Int, returnT
     val retainedBody=publicationDraftMedia(pendingCreate)
     val retainedValid=createLocked&&studioPendingCreateValid(mode,retainedBody)
     val publishEnabled=!busy&&!importing&&(
-        retainedValid || (!createLocked && readyMedia && bookingSelectionValid && (if(reel||photo)validReelPrice else validOffer))
+        retainedValid || (!createLocked && readyMedia && validClip && bookingSelectionValid && (if(reel||photo)validReelPrice else validOffer))
     )
     val readinessHint=when{
         createLocked&&!retainedValid->"مسودة الطلب غير صالحة. راجع الدعم لتجنب تكرار منشور."
@@ -499,6 +520,7 @@ private fun PublicationEditor(api:LayaliApi, mode:String, accountId:Int, returnT
         !readyMedia&&localSource.isNotBlank()->"تعذّر قراءة الملف المحفوظ. استبدله بملف صالح."
         !readyMedia->if(reel)"أضف فيديو MP4 للمتابعة." else "أضف صورة للمتابعة."
         stage==1->""
+        !validClip->"أعد تحديد حدود القص في مرحلة إضافة المحتوى."
         reel&&bookingMode&&!bookingSelectionValid->if(reelPaid||privatePost)"ريلز الحجز يجب أن يكون مجانيًا ومتاحًا للجميع." else "اختر خدمة مراجَعة ومتاحة للحجز."
         (reel||photo)&&!validReelPrice->"أدخل سعر فتح صالحًا بالكوينز."
         !reel&&!photo&&title.trim().length<3->"العنوان يحتاج إلى 3 أحرف على الأقل."
@@ -522,15 +544,22 @@ private fun PublicationEditor(api:LayaliApi, mode:String, accountId:Int, returnT
                 }
                 coroutineContext.ensureActive()
                 // Never transmit an unblurred source frame for paid or owner-only content.
-                if(reel&&!reelPaid&&!privatePost && localSource.isNotBlank() && coverId.isBlank() && mediaInfo!=null){
+                if(reel&&!reelPaid&&!privatePost && coverId.isBlank() &&
+                    (legacyCoverUri.isNotBlank() || localSource.isNotBlank()&&mediaInfo!=null)){
                     operation=PublicationWork.COVER;uploadProgress=-1f
-                    val file=writeStudioCover(context,android.net.Uri.parse(localSource),
-                        studioCoverSecond(mediaInfo!!.seconds,clipStart.toIntOrNull()?:0,clipEnd.toIntOrNull()?:0,coverSecond))
+                    var temporaryCover:java.io.File?=null
                     try{
-                        val result=api.upload(context,android.net.Uri.fromFile(file),"offer"){uploadProgress=it}
+                        // Preserve a cover explicitly chosen in the prior installed version.
+                        // New selections come from the video itself, never from paid/private media.
+                        val coverSource=if(legacyCoverUri.isNotBlank())android.net.Uri.parse(legacyCoverUri)else{
+                            val file=writeStudioCover(context,android.net.Uri.parse(localSource),
+                                studioCoverSecond(mediaInfo!!.seconds,clipStart.toIntOrNull()?:0,clipEnd.toIntOrNull()?:0,coverSecond))
+                            temporaryCover=file;android.net.Uri.fromFile(file)
+                        }
+                        val result=api.upload(context,coverSource,"offer"){uploadProgress=it}
                         if(!publicationMediaReady(result))throw com.example.data.api.ApiException("invalid_media")
                         coverId=result.getString("id");saveDraft()
-                    }finally{file.delete()}
+                    }finally{temporaryCover?.delete()}
                 }
                 coroutineContext.ensureActive()
                 val body=if(reel||photo)JSONObject().put("media_id",media.getString("id")).put("owner_only",privatePost)
@@ -554,7 +583,7 @@ private fun PublicationEditor(api:LayaliApi, mode:String, accountId:Int, returnT
             if(publicationConfirmed(response)){
                 publishedJson=response.toString();showPhoto=false;pendingCreate=""
                 discardStudioFile(context,accountId,mode,localSource)
-                publishKey=java.util.UUID.randomUUID().toString();coverId="";clipStart="";clipEnd="";coverSecond=.5f
+                publishKey=java.util.UUID.randomUUID().toString();coverId="";legacyCoverUri="";clipStart="";clipEnd="";coverSecond=.5f
                 if(reel||photo){caption="";reelPaid=false;reelPrice=""}
                 if(reel){videoSource="";reelUri="";reelJson="{}";bookingMode=false;bookingServiceId=0}
                 else{offerJson="{}";offerUri="";title="";description="";price="";duration="30";terms=""}
@@ -563,6 +592,41 @@ private fun PublicationEditor(api:LayaliApi, mode:String, accountId:Int, returnT
         }
     }
 
+    val addition=when{reel&&bookingMode->"booking";reelPaid->"paid";else->"normal"}
+    fun chooseAddition(value:String){
+        when(value){
+            "booking"->if(reel){bookingMode=true;reelPaid=false;privatePost=false;bookingChoicesReady=false;bookingChoiceRevision++}
+            "paid"->{bookingMode=false;bookingServiceId=0;reelPaid=true}
+            else->{bookingMode=false;bookingServiceId=0;reelPaid=false}
+        }
+        saveDraft()
+    }
+    if(viewerDialog){
+        val selectedService=bookingChoices.firstOrNull{it.positiveServerId("id")==bookingServiceId}
+        AlertDialog(onDismissRequest={viewerDialog=false},title={Text("معاينة المشاهد")},text={
+            Column(verticalArrangement=Arrangement.spacedBy(10.dp)){
+                if(privatePost||((reel||photo)&&reelPaid)){
+                    Surface(Modifier.fillMaxWidth().height(180.dp),shape=RoundedCornerShape(20.dp),color=MaterialTheme.colorScheme.primaryContainer){
+                        Column(Modifier.fillMaxSize().padding(12.dp),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.Center){
+                            Icon(Icons.Rounded.Lock,null,Modifier.size(38.dp),tint=MaterialTheme.colorScheme.onPrimaryContainer)
+                            Text(if(privatePost)"محتوى خاص · أنت فقط" else "محتوى مدفوع",fontWeight=FontWeight.Bold)
+                            if(!privatePost)Text(if(validReelPrice)"فتح المحتوى · "+reelPrice+" كوينز" else "حدد السعر أولًا")
+                            Text("معاينة محمية دون إظهار الملف الأصلي",style=MaterialTheme.typography.bodySmall,textAlign=TextAlign.Center)
+                        }
+                    }
+                }else StudioLocalMedia(localSource,reel,frame,Modifier.fillMaxWidth().height(190.dp))
+                Text(if(reel||photo)caption.ifBlank{"وصف المحتوى"}else title.ifBlank{"عنوان العرض"},maxLines=3,overflow=TextOverflow.Ellipsis)
+                if(reel&&bookingMode&&selectedService!=null&&bookingSelectionValid){
+                    Surface(shape=RoundedCornerShape(16.dp),color=MaterialTheme.colorScheme.surfaceVariant){
+                        Column(Modifier.fillMaxWidth().padding(12.dp),verticalArrangement=Arrangement.spacedBy(6.dp)){
+                            Text(selectedService.optString("title"),fontWeight=FontWeight.Bold)
+                            Text("معاينة زر احجز الآن · لا يتم تقديم طلب أو خصم رصيد.",style=MaterialTheme.typography.bodySmall)
+                        }
+                    }
+                }
+            }
+        },confirmButton={TextButton({viewerDialog=false}){Text("إغلاق المعاينة")}})
+    }
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
         Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
             Column(
@@ -570,37 +634,28 @@ private fun PublicationEditor(api:LayaliApi, mode:String, accountId:Int, returnT
                     .padding(horizontal = 12.dp)
             ) {
                 if(returnToRoom!=null) TextButton({saveDraft();returnToRoom()},enabled=!busy&&!importing,modifier=Modifier.heightIn(min=44.dp)){Text("↩ العودة إلى الغرفة الصوتية",fontSize=12.sp)}
-                Box(Modifier.fillMaxWidth().heightIn(min=52.dp), contentAlignment = Alignment.Center) {
-                    Text(
-                        "إنشاء محتوى",
-                        style = MaterialTheme.typography.headlineSmall,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        textAlign = TextAlign.Center
-                    )
-                    IconButton(
-                        onClick = {goBack()}, enabled = !busy&&!importing,
-                        modifier = Modifier.align(Alignment.CenterStart).size(48.dp)
-                    ) {
-                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, "رجوع", tint = MaterialTheme.colorScheme.onSurface)
-                    }
-                    TextButton({if(saveDraft()){note="تم حفظ المسودة";noteIsError=false}},enabled=!busy&&!importing,modifier=Modifier.align(Alignment.CenterEnd)){Text("مسودة")}
+                Row(Modifier.fillMaxWidth().heightIn(min=56.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(6.dp)){
+                    IconButton({goBack()},enabled=!busy&&!importing){Icon(Icons.AutoMirrored.Rounded.ArrowBack,"رجوع")}
+                    Text("إنشاء محتوى",Modifier.weight(1f),style=MaterialTheme.typography.titleLarge,fontWeight=FontWeight.Bold)
+                    TextButton({if(saveDraft()){note="تم حفظ المسودة";noteIsError=false}},enabled=!busy&&!importing){Text("مسودة")}
                 }
-                if(!createLocked && stage==1) Row(
-                    Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 8.dp).selectableGroup(),
+                if(!createLocked && stage==1) Surface(shape=RoundedCornerShape(17.dp),color=MaterialTheme.colorScheme.surfaceVariant){
+                Row(
+                    Modifier.fillMaxWidth().padding(4.dp).selectableGroup(),
                     horizontalArrangement = Arrangement.spacedBy(5.dp)
                 ) {
-                    PublishSegment("عرض", !reel&&!photo, fieldsEnabled, Modifier.weight(1f)) {
-                        if(mode!="service"){if(readyMedia)modeTarget="service" else {saveDraft();changeMode("service")}}
-                    }
                     PublishSegment("ريلز", reel, fieldsEnabled, Modifier.weight(1f)) {
                         if(!reel){if(readyMedia)modeTarget="reel" else {saveDraft();changeMode("reel")}}
                     }
                     PublishSegment("صورة", photo, fieldsEnabled, Modifier.weight(1f)){
                         if(!photo){if(readyMedia)modeTarget="photo" else {saveDraft();changeMode("photo")}}
                     }
+                    PublishSegment("عرض", !reel&&!photo, fieldsEnabled, Modifier.weight(1f)) {
+                        if(mode!="service"){if(readyMedia)modeTarget="service" else {saveDraft();changeMode("service")}}
+                    }
                 }
 
+                }
                 Row(Modifier.fillMaxWidth().padding(vertical=8.dp),horizontalArrangement=Arrangement.spacedBy(8.dp),verticalAlignment=Alignment.CenterVertically){
                     StudioStep("1","إضافة المحتوى",stage==1,Modifier.weight(1f))
                     StudioStep("2","تفاصيل النشر",stage==2,Modifier.weight(1f))
@@ -628,81 +683,48 @@ private fun PublicationEditor(api:LayaliApi, mode:String, accountId:Int, returnT
                         Text(if(reel)"اختر فيديو من هاتفك، ثم عدّل المعاينة قبل النشر." else "اختر صورة من المعرض أو التقط صورة جديدة.",color=MaterialTheme.colorScheme.onSurfaceVariant)
                         PublishMediaPanel(selected=readyMedia,pending=importing,isReel=reel,enabled=fieldsEnabled,
                             preparing=importing,failed=mediaFailure,imageUrl=if(reel)"" else offerMedia.optString("url"),
-                            onPick={picker.launch(arrayOf(if(reel)"video/mp4" else "image/*"))},
+                            onPick={picker.launch(PickVisualMediaRequest(if(reel)ActivityResultContracts.PickVisualMedia.SingleMimeType("video/mp4") else ActivityResultContracts.PickVisualMedia.ImageOnly))},
                             onCamera={cameraPermission.launch(android.Manifest.permission.CAMERA)},
                             onRemove={
                                 discardStudioFile(context,accountId,mode,localSource)
-                                if(reel){videoSource="";reelJson="{}";reelUri="";coverId="";clipStart="";clipEnd="";coverSecond=.5f}
+                                if(reel){videoSource="";reelJson="{}";reelUri="";coverId="";legacyCoverUri="";clipStart="";clipEnd="";coverSecond=.5f}
                                 else{offerJson="{}";offerUri=""}
                                 note="";noteIsError=false;mediaFailure=false;saveDraft()
                             },localUri=localSource,frame=frame,meta=studioFileMeta(mediaInfo),
                             onPreview=if(reel&&mediaInfo!=null)({previewVideo=true})else null)
+                        if(reel&&legacyCoverUri.isNotBlank()){
+                            TextButton({legacyCoverUri="";coverId="";saveDraft()},enabled=fieldsEnabled){Text("استعادة الغلاف التلقائي")}
+                        }
                         if(reel&&mediaInfo!=null){
                             Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(6.dp)){
                                 OutlinedButton({trimDialog=true},enabled=fieldsEnabled,modifier=Modifier.weight(1f),contentPadding=PaddingValues(4.dp)){Text("قص المقطع")}
                                 OutlinedButton({coverDialog=true},enabled=fieldsEnabled,modifier=Modifier.weight(1f),contentPadding=PaddingValues(4.dp)){Text("الغلاف")}
                                 OutlinedButton({previewVideo=true},enabled=fieldsEnabled,modifier=Modifier.weight(1f),contentPadding=PaddingValues(4.dp)){Text("معاينة")}
                             }
-                            Text("يُجهّز الفيديو والغلاف تلقائيًا عند النشر.",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+                            if(clipStart.isNotBlank()||clipEnd.isNotBlank())Text("القص: "+studioTime(clipStart.toLongOrNull()?:0L)+" – "+studioTime(clipEnd.toLongOrNull()?.takeIf{it>0}?:mediaInfo!!.seconds),style=MaterialTheme.typography.bodySmall)
+                            Text(if(legacyCoverUri.isNotBlank())"غلاف سابق محفوظ. اختر إطارًا جديدًا لتغييره." else "يُجهّز الفيديو والغلاف تلقائيًا عند النشر.",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }else{
                         Text("تفاصيل النشر",style=MaterialTheme.typography.titleLarge,fontWeight=FontWeight.Bold)
                         Surface(shape=RoundedCornerShape(20.dp),color=MaterialTheme.colorScheme.surfaceContainerLow,
                             border=BorderStroke(1.dp,MaterialTheme.colorScheme.outlineVariant)){
                             Row(Modifier.fillMaxWidth().padding(10.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)){
-                                StudioLocalMedia(localSource,reel,frame,Modifier.size(70.dp))
+                                if(!reel&&mediaInfo==null&&offerMedia.optString("url").isNotBlank())ReferenceImage(offerMedia.optString("url"),Modifier.size(70.dp),ContentScale.Fit)
+                                else StudioLocalMedia(localSource,reel,frame,Modifier.size(70.dp))
                                 Column(Modifier.weight(1f)){Text(if(reel)"ريلز جديد" else if(photo)"منشور مصوّر" else "عرض جديد",fontWeight=FontWeight.Bold)
                                     Text(studioFileMeta(mediaInfo).ifBlank{if(publicationMediaReady(selectedMedia))"ملف جاهز" else "الملف غير متاح"},style=MaterialTheme.typography.bodySmall)}
                                 TextButton({stage=1},enabled=fieldsEnabled){Text("تعديل")}
                             }
                         }
                     if(reel||photo) {
-                        if(reel) Surface(shape=RoundedCornerShape(16.dp),color=MaterialTheme.colorScheme.surface,
-                            border=BorderStroke(1.dp,MaterialTheme.colorScheme.outlineVariant)) {
-                            Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement=Arrangement.spacedBy(8.dp)) {
-                                Text("نوع الريلز",fontWeight=FontWeight.Bold,style=MaterialTheme.typography.titleSmall)
-                                Row(Modifier.fillMaxWidth().selectableGroup(),horizontalArrangement=Arrangement.spacedBy(6.dp)) {
-                                    PublishSegment("فيديو عادي",!bookingMode,fieldsEnabled,Modifier.weight(1f)){
-                                        bookingMode=false;bookingServiceId=0
-                                    }
-                                    PublishSegment("احجز الآن",bookingMode,fieldsEnabled,Modifier.weight(1f)){bookingMode=true;reelPaid=false;privatePost=false}
-                                }
-                                if(bookingMode) {
-                                    Text("اختر من خدماتك المعتمدة. الزر يفتح تفاصيل الخدمة، ولا يُحجز مبلغ عند مشاهدة الفيديو.",
-                                        style=MaterialTheme.typography.bodySmall)
-                                    if(bookingChoicesLoading) LinearProgressIndicator(Modifier.fillMaxWidth())
-                                    if(bookingChoicesError.isNotBlank()) Text(bookingChoicesError,color=MaterialTheme.colorScheme.error)
-                                    if(bookingChoicesReady && bookingChoices.isEmpty()) {
-                                        Text("لا توجد خدمة مؤهلة حاليًا. اكتب نوع الخدمة وعنوانها في تبويب خدمة أو منتج، ثم انتظر مراجعة الإدارة.",
-                                            style=MaterialTheme.typography.bodySmall)
-                                        OutlinedButton({saveDraft();changeMode("service")},enabled=fieldsEnabled){Text("إنشاء خدمة للمراجعة")}
-                                    }
-                                    bookingChoices.forEach { service ->
-                                        val id=service.positiveServerId("id") ?: return@forEach
-                                        PublishSegment(service.optString("title"),bookingServiceId==id,fieldsEnabled,
-                                            Modifier.fillMaxWidth()){bookingServiceId=id}
-                                    }
-                                    TextButton({bookingChoiceRevision++},enabled=fieldsEnabled&&!bookingChoicesLoading){Text("تحديث خدماتي")}
-                                    if(reelPaid || privatePost) Text("اجعل الريل مجانيًا واختر الجميع لتفعيل الحجز.",
-                                        color=MaterialTheme.colorScheme.error,style=MaterialTheme.typography.bodySmall)
-                                }
-                            }
-                        }
-                        PublishInput(
-                            value = caption, onChange = { caption = it.take(500) },
-                            label = "وصف المحتوى",
-                            hint = "اكتب وصفاً لمحتواك...",
-                            modifier = Modifier.fillMaxWidth(), lines = 2, enabled = fieldsEnabled,
-                            counter = "${caption.length} / 500"
-                        )
-                        PublicationToggle("محتوى مدفوع", "معاينة مموّهة قبل الشراء",reelPaid,fieldsEnabled&&!bookingMode){reelPaid=it}
-                        if(reelPaid)PublishInput(
-                            value=reelPrice,
-                            onChange={reelPrice=it.filter(Char::isDigit).take(7)},
-                            label="سعر الفتح بالكوينز",numeric=true,
-                            modifier=Modifier.fillMaxWidth(),enabled=fieldsEnabled
-                        )
+                        PublishInput(value=caption,onChange={caption=it.take(500)},label="وصف المحتوى",hint="اكتب وصفاً لمحتواك…",
+                            modifier=Modifier.fillMaxWidth(),lines=2,enabled=fieldsEnabled,counter="${caption.length} / 500")
+                        PublicationAdditions(reel,addition,fieldsEnabled,reelPrice,{reelPrice=it.filter(Char::isDigit).take(7)},
+                            ::chooseAddition,bookingMode,bookingChoicesLoading,bookingChoicesReady,bookingChoicesError,bookingChoices,
+                            bookingServiceId,{bookingServiceId=it;saveDraft()},{bookingChoicesReady=false;bookingChoiceRevision++},
+                            {saveDraft();changeMode("service")})
                     } else {
+                        PublicationSection("نوع العرض"){
                         PublishInput(
                             value = title, onChange = { title = it.take(150) },
                             label = "عنوان العرض",
@@ -745,18 +767,17 @@ private fun PublicationEditor(api:LayaliApi, mode:String, accountId:Int, returnT
                             label = "شروط الخدمة والإلغاء", lines = 2,
                             modifier = Modifier.fillMaxWidth(), enabled = fieldsEnabled
                         )
+                        }
                     }
-                    Surface(shape=RoundedCornerShape(16.dp),color=MaterialTheme.colorScheme.surface,
-                        border=BorderStroke(1.dp,MaterialTheme.colorScheme.outlineVariant)) {
-                        Column(Modifier.fillMaxWidth().padding(12.dp),verticalArrangement=Arrangement.spacedBy(4.dp)){
-                            Text("خصوصية النشر",fontWeight=FontWeight.Bold,style=MaterialTheme.typography.titleSmall)
+                    PublicationSection("إعدادات النشر"){
+                            Text("من يمكنه المشاهدة؟",fontWeight=FontWeight.Medium,style=MaterialTheme.typography.titleSmall)
                             Row(Modifier.fillMaxWidth().selectableGroup(),horizontalArrangement=Arrangement.spacedBy(6.dp)){
                                 PublishSegment("الجميع",!privatePost,fieldsEnabled,Modifier.weight(1f)){privatePost=false}
                                 PublishSegment("أنا فقط",privatePost,fieldsEnabled&&!bookingMode,Modifier.weight(1f)){privatePost=true}
                             }
                             HorizontalDivider(color=MaterialTheme.colorScheme.outlineVariant)
                             PublicationToggle("السماح بالتعليقات","",allowComments,fieldsEnabled){allowComments=it}
-                        }
+                            OutlinedButton({viewerDialog=true},enabled=!busy&&readyMedia,modifier=Modifier.fillMaxWidth()){Text("معاينة كما يراها المشاهد")}
                     }
                     }
                     Spacer(Modifier.height(6.dp))
@@ -798,6 +819,78 @@ private fun PublicationEditor(api:LayaliApi, mode:String, accountId:Int, returnT
         }
     }
 }
+
+@Composable
+private fun PublicationSection(title:String,content:@Composable ColumnScope.()->Unit){
+    val colors=MaterialTheme.colorScheme
+    Surface(Modifier.fillMaxWidth(),shape=RoundedCornerShape(20.dp),color=colors.surface,border=BorderStroke(1.dp,colors.outlineVariant)){
+        Column(Modifier.fillMaxWidth().padding(12.dp),verticalArrangement=Arrangement.spacedBy(9.dp)){
+            Text(title,style=MaterialTheme.typography.titleSmall,fontWeight=FontWeight.Bold)
+            content()
+        }
+    }
+}
+
+@Composable
+private fun PublicationAdditions(reel:Boolean,selected:String,enabled:Boolean,paidPrice:String,onPaidPrice:(String)->Unit,
+    onSelect:(String)->Unit,booking:Boolean,loading:Boolean,ready:Boolean,error:String,services:List<JSONObject>,
+    serviceId:Int,onService:(Int)->Unit,onRefresh:()->Unit,onCreateService:()->Unit){
+    val colors=MaterialTheme.colorScheme
+    PublicationSection("إضافات المحتوى"){
+        Row(Modifier.fillMaxWidth().selectableGroup(),horizontalArrangement=Arrangement.spacedBy(6.dp)){
+            PublicationChoice("مجاني",Icons.Rounded.Public,selected=="normal",enabled,Modifier.weight(1f)){onSelect("normal")}
+            PublicationChoice("مدفوع",Icons.Rounded.Lock,selected=="paid",enabled,Modifier.weight(1f)){onSelect("paid")}
+            if(reel)PublicationChoice("حجز",Icons.Rounded.DateRange,selected=="booking",enabled,Modifier.weight(1f)){onSelect("booking")}
+        }
+        if(selected=="paid"){
+            PublishInput(paidPrice,onPaidPrice,"سعر فتح المحتوى بالكوينز",Modifier.fillMaxWidth(),numeric=true,enabled=enabled)
+            Text("تظهر معاينة محمية قبل الشراء.",style=MaterialTheme.typography.bodySmall,color=colors.onSurfaceVariant)
+        }
+        if(reel&&booking){
+            Text("يرتبط الفيديو بخدمة معتمدة؛ المشاهدة مجانية.",style=MaterialTheme.typography.bodySmall,color=colors.onSurfaceVariant)
+            if(loading)LinearProgressIndicator(Modifier.fillMaxWidth())
+            if(error.isNotBlank())Text(error,color=colors.error,style=MaterialTheme.typography.bodySmall)
+            if(ready&&services.isEmpty()){
+                Text("لا توجد خدمة مؤهلة حاليًا.",style=MaterialTheme.typography.bodySmall)
+                OutlinedButton(onCreateService,enabled=enabled){Text("إنشاء خدمة للمراجعة")}
+            }
+            services.forEach{s->
+                val id=s.positiveServerId("id")?:return@forEach
+                val isSelected=id==serviceId
+                Surface(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).selectable(isSelected,enabled=enabled,role=Role.RadioButton,onClick={onService(id)}),
+                    shape=RoundedCornerShape(14.dp),color=if(isSelected)colors.primaryContainer else colors.surfaceContainerLow,
+                    border=BorderStroke(1.dp,if(isSelected)colors.primary else colors.outlineVariant)){
+                    Row(Modifier.fillMaxWidth().padding(11.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)){
+                        Column(Modifier.weight(1f)){
+                            Text(s.optString("title"),fontWeight=FontWeight.Bold,maxLines=2,overflow=TextOverflow.Ellipsis)
+                            Text("${s.optInt("duration_minutes")} دقيقة · ${s.optLong("price_cents")} كوينز",style=MaterialTheme.typography.bodySmall)
+                        }
+                        RadioButton(isSelected,null,enabled=enabled)
+                    }
+                }
+            }
+            TextButton(onRefresh,enabled=enabled&&!loading){Text("تحديث خدماتي")}
+        }
+    }
+}
+
+@Composable
+private fun PublicationChoice(title:String,icon:androidx.compose.ui.graphics.vector.ImageVector,selected:Boolean,enabled:Boolean,modifier:Modifier,onClick:()->Unit){
+    val colors=MaterialTheme.colorScheme
+    Surface(modifier.heightIn(min=74.dp).clip(RoundedCornerShape(14.dp)).selectable(selected,enabled=enabled,role=Role.RadioButton,onClick=onClick),
+        shape=RoundedCornerShape(14.dp),color=if(selected)colors.primaryContainer else colors.surfaceContainerLow,
+        border=BorderStroke(1.dp,if(selected)colors.primary else colors.outlineVariant)){
+        Column(Modifier.fillMaxWidth().padding(vertical=8.dp,horizontal=3.dp),horizontalAlignment=Alignment.CenterHorizontally,
+            verticalArrangement=Arrangement.spacedBy(5.dp,Alignment.CenterVertically)){
+            Surface(shape=RoundedCornerShape(10.dp),color=if(selected)colors.primary else colors.surfaceVariant){
+                Icon(icon,null,Modifier.padding(6.dp).size(20.dp),tint=if(selected)colors.onPrimary else colors.onSurfaceVariant)
+            }
+            Text(title,fontWeight=FontWeight.Bold,style=MaterialTheme.typography.labelLarge,maxLines=2,textAlign=TextAlign.Center)
+        }
+    }
+}
+
+
 
 @Composable
 private fun StudioStep(number:String,title:String,active:Boolean,modifier:Modifier=Modifier){

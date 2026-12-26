@@ -195,7 +195,7 @@ class Reel1140SyntheticPreviewTest {
             SellerPublishScreen(api,initialReel=true,accountId=account,back={})
         }}
         compose.onNodeWithText("متابعة").assertIsEnabled().performClick()
-        compose.onNodeWithText("احجز الآن").performScrollTo().performClick().assertIsSelected()
+        compose.onNodeWithText("حجز").performScrollTo().performClick().assertIsSelected()
         compose.waitUntil(10_000){compose.onAllNodesWithText("درس لغة تجريبي").fetchSemanticsNodes().isNotEmpty()}
         compose.onNodeWithText("درس لغة تجريبي").performScrollTo().assertIsDisplayed()
         capture("04-creator-type-selector-synthetic")

@@ -109,7 +109,7 @@ class PublicationLayoutTest {
     @Test fun ordinaryReelPublishOmitsBookingServiceByDefault() {
         val posts=CopyOnWriteArrayList<JSONObject>()
         prepareReel(180021,choices(),posts)
-        compose.onNodeWithText("فيديو عادي").performScrollTo().assertIsSelected()
+        compose.onNodeWithText("مجاني").performScrollTo().assertIsSelected()
         compose.onNodeWithTag("publicationSubmit").assertIsEnabled().performClick()
         compose.waitUntil(10_000){posts.size==1}
         assertFalse(posts[0].has("booking_service_id"))
@@ -119,7 +119,7 @@ class PublicationLayoutTest {
         val account=180022
         val posts=CopyOnWriteArrayList<JSONObject>()
         prepareReel(account,choices(choice(91,account,"درس تجريبي"),choice(92,123,"خدمة حساب آخر")),posts)
-        compose.onNodeWithText("احجز الآن").performScrollTo().performClick().assertIsSelected()
+        compose.onNodeWithText("حجز").performScrollTo().performClick().assertIsSelected()
         compose.waitUntil(10_000){compose.onAllNodesWithText("درس تجريبي").fetchSemanticsNodes().isNotEmpty()}
         compose.onNodeWithText("خدمة حساب آخر").assertDoesNotExist()
         compose.onNodeWithTag("publicationSubmit").assertIsNotEnabled()
@@ -134,11 +134,11 @@ class PublicationLayoutTest {
     @Test fun noReviewedServiceCannotPublishBookingReel() {
         val posts=CopyOnWriteArrayList<JSONObject>()
         prepareReel(180023,choices(),posts)
-        compose.onNodeWithText("احجز الآن").performScrollTo().performClick()
+        compose.onNodeWithText("حجز").performScrollTo().performClick()
         compose.waitUntil(10_000){compose.onAllNodesWithText("إنشاء خدمة للمراجعة").fetchSemanticsNodes().isNotEmpty()}
         compose.onNodeWithTag("publicationSubmit").assertIsNotEnabled()
         assertTrue(posts.isEmpty())
-        compose.onNodeWithText("فيديو عادي").performScrollTo().performClick()
+        compose.onNodeWithText("مجاني").performScrollTo().performClick()
         compose.onNodeWithTag("publicationSubmit").assertIsEnabled()
     }
 

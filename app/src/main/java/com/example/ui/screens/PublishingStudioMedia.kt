@@ -113,7 +113,7 @@ internal suspend fun studioFrame(context:Context,uri:Uri,second:Float):Bitmap?=w
             val factor=minOf(1f,640f/maxOf(w,h))
             val targetW=(w*factor).toInt().coerceAtLeast(1);val targetH=(h*factor).toInt().coerceAtLeast(1)
             if(Build.VERSION.SDK_INT>=27)r.getScaledFrameAtTime(time,MediaMetadataRetriever.OPTION_CLOSEST,targetW,targetH)
-            else if(w.toLong()*h>3840L*2160L)null else r.getFrameAtTime(time,MediaMetadataRetriever.OPTION_CLOSEST)?.let{b->
+            else if(w.toLong()*h>1920L*1080L)null else r.getFrameAtTime(time,MediaMetadataRetriever.OPTION_CLOSEST)?.let{b->
                 if(b.width==targetW && b.height==targetH)b else Bitmap.createScaledBitmap(b,targetW,targetH,true).also{b.recycle()}
             }
         }finally{r.release()}
@@ -133,7 +133,8 @@ internal suspend fun writeStudioCover(context:Context,uri:Uri,second:Float):File
 internal fun studioTrimSeconds(seconds:Long,start:Int,end:Int):Pair<Int,Int>? {
     if(seconds<=0||start<0||end<0)return null
     if(start==0&&end==0)return 0 to 0
-    if(start>600||end>600||end<=start||end.toLong()>seconds)return null
+    // The existing API also accepts a positive start with end=0 (to the end).
+    if(start>600||end>600||start.toLong()>=seconds||(end!=0&&(end<=start||end.toLong()>seconds)))return null
     return start to end
 }
 internal fun studioCoverSecond(seconds:Long,start:Int,end:Int,chosen:Float):Float {

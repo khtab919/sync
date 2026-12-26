@@ -13,6 +13,8 @@ import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import com.example.data.api.ApiException
 import com.example.data.api.LayaliApi
+import com.example.data.api.SessionStore
+import org.json.JSONArray
 import com.example.ui.theme.MyApplicationTheme
 import java.io.File
 import java.util.concurrent.CopyOnWriteArrayList
@@ -211,9 +213,113 @@ class PublishingStudioFlowTest {
         compose.onNodeWithText("نشر الآن").assertIsEnabled()
         assertFalse(sent.contains("/api/paid-posts"))
     }
+    @Test fun paidReelRetainsOldDraftWithoutUploadingOrSendingUnblurredCover(){
+        val account=180055
+        val oldCover="36eaa88a-181a-4aa7-8894-61d729a87ad1"
+        compose.activity.getSharedPreferences("publish_draft_"+account+"_reel",0).edit()
+            .putString("reelJson",JSONObject().put("id",mediaId).toString())
+            .putString("cover",oldCover).putString("coverUri","file:///nonexistent-old-cover.jpg")
+            .putInt("coverSecond",3).putBoolean("reelPaid",true).putString("reelPrice","50").commit()
+        val bodies=CopyOnWriteArrayList<JSONObject>()
+        val api=LayaliApi("https://fixture.invalid",fixtureRequest={path,method,body->
+            check(path=="/api/reels"&&method=="POST")
+            bodies.add(JSONObject(body!!.toString()));JSONObject().put("status","published").put("id",41)
+        })
+        compose.setContent{MyApplicationTheme(darkTheme=true){SellerPublishScreen(api,initialReel=true,accountId=account,back={})}}
+        compose.onNodeWithText("متابعة").assertIsEnabled().performClick()
+        compose.onNodeWithText("مدفوع").performScrollTo().assertIsSelected()
+        compose.onNodeWithText("معاينة كما يراها المشاهد").performScrollTo().performClick()
+        compose.mainClock.advanceTimeBy(1000)
+        compose.onNodeWithText("معاينة محمية دون إظهار الملف الأصلي").assertIsDisplayed()
+        compose.onNodeWithText("إغلاق المعاينة").performClick()
+        compose.onNodeWithText("نشر الآن").assertIsEnabled().performClick()
+        compose.waitUntil(10_000){compose.onAllNodesWithText("تم النشر بنجاح").fetchSemanticsNodes().isNotEmpty()}
+        assertEquals(1,bodies.size);assertEquals("",bodies[0].getString("cover_id"));assertEquals(50,bodies[0].getInt("price_cents"))
+    }
+
+    @Test fun ownerOnlyReelOmitsPreviouslyChosenCover(){
+        val account=180056
+        compose.activity.getSharedPreferences("publish_draft_"+account+"_reel",0).edit()
+            .putString("reelJson",JSONObject().put("id",mediaId).toString())
+            .putString("cover","36eaa88a-181a-4aa7-8894-61d729a87ad1")
+            .putBoolean("private",true).putInt("coverSecond",-1).commit()
+        val bodies=CopyOnWriteArrayList<JSONObject>()
+        val api=LayaliApi("https://fixture.invalid",fixtureRequest={path,method,body->
+            check(path=="/api/reels"&&method=="POST")
+            bodies.add(JSONObject(body!!.toString()));JSONObject().put("status","published").put("id",42)
+        })
+        compose.setContent{MyApplicationTheme(darkTheme=false){SellerPublishScreen(api,initialReel=true,accountId=account,back={})}}
+        compose.onNodeWithText("متابعة").performClick()
+        compose.onNodeWithText("أنا فقط").performScrollTo().assertIsSelected()
+        compose.onNodeWithText("نشر الآن").performClick()
+        compose.waitUntil(10_000){compose.onAllNodesWithText("تم النشر بنجاح").fetchSemanticsNodes().isNotEmpty()}
+        assertEquals(1,bodies.size);assertEquals("",bodies[0].getString("cover_id"));assertTrue(bodies[0].getBoolean("owner_only"))
+    }
+
+    @Test fun failedNetworkUploadKeepsDraftAndRetriesSameUploadKey(){
+        val account=180057;val file=photoFixture(account)
+        val requestKeys=CopyOnWriteArrayList<String>();val posts=AtomicInteger()
+        val api=LayaliApi("https://fixture.invalid",fixtureRequest={path,_,body->
+            when{
+                path=="/health/"->JSONObject().put("upload_version",3)
+                path=="/api/uploads"->{
+                    requestKeys.add(body!!.getString("request_key"))
+                    if(requestKeys.size==1)throw ApiException("server_unavailable")
+                    JSONObject().put("id","retry-upload").put("offset",0)
+                }
+                path.endsWith("/chunk")->JSONObject().put("offset",body!!.getLong("offset")+android.util.Base64.decode(body.getString("data"),android.util.Base64.NO_WRAP).size)
+                path.endsWith("/finish")->JSONObject().put("id",mediaId)
+                path=="/api/paid-posts"->{posts.incrementAndGet();JSONObject().put("status","published").put("id",43)}
+                else->error("Unexpected isolated request")
+            }
+        })
+        compose.setContent{MyApplicationTheme(darkTheme=false){SellerPublishScreen(api,initialPhoto=true,accountId=account,back={})}}
+        waitForReady();compose.onNodeWithText("متابعة").performClick()
+        compose.onNodeWithText("وصف المحتوى").performScrollTo().performTextInput("مسودة محفوظة")
+        compose.onNodeWithText("نشر الآن").performClick()
+        compose.waitUntil(10_000){requestKeys.size==1&&compose.onAllNodesWithText("نشر الآن").fetchSemanticsNodes().isNotEmpty()}
+        assertTrue(file.exists());assertEquals(0,posts.get());compose.onNodeWithText("مسودة محفوظة").assertExists()
+        compose.onNodeWithText("نشر الآن").assertIsEnabled().performClick()
+        compose.waitUntil(15_000){compose.onAllNodesWithText("تم النشر بنجاح").fetchSemanticsNodes().isNotEmpty()}
+        assertEquals(2,requestKeys.size);assertEquals(requestKeys[0],requestKeys[1]);assertEquals(1,posts.get())
+    }
+
+    @Test fun realHomeMenuRoutesToStudioWithoutCreatingContent(){
+        val account=180058
+        val session=object:SessionStore{
+            override fun read()="synthetic-not-a-real-session"
+            override fun write(token:String)=Unit
+            override fun clear()=Unit
+        }
+        val posts=AtomicInteger()
+        val origin="https://fixture.invalid"
+        val api=LayaliApi(origin,session,fixtureRequest={path,method,_->
+            if(method=="POST"&&path in setOf("/api/reels","/api/paid-posts","/api/services"))posts.incrementAndGet()
+            when(path){
+                "/api/me"->JSONObject().put("id",account).put("public_id","12345").put("display_name","حساب تجريبي").put("publishing_allowed",true)
+                "/api/wallet"->JSONObject().put("available_cents",0)
+                else->JSONObject().put("items",JSONArray())
+            }
+        })
+        compose.setContent{ServerAppScreenContent(origin,testApi=api)}
+        compose.waitUntil(10_000){compose.onAllNodesWithContentDescription("خيارات التصفح").fetchSemanticsNodes().isNotEmpty()}
+        compose.onNodeWithContentDescription("خيارات التصفح").performClick()
+        compose.onNodeWithText("إنشاء محتوى").performClick()
+        compose.mainClock.advanceTimeBy(1000)
+        compose.waitUntil(10_000){compose.onAllNodesWithText("نشر ريلز").fetchSemanticsNodes().isNotEmpty()}
+        compose.onNodeWithText("نشر ريلز").performTouchInput{click()}
+        compose.mainClock.advanceTimeBy(1000)
+        compose.waitUntil(10_000){compose.onAllNodesWithText("إضافة المحتوى").fetchSemanticsNodes().isNotEmpty()}
+        compose.onNodeWithText("أضف الفيديو").assertExists()
+        compose.onNodeWithText("متابعة").assertIsNotEnabled()
+        assertEquals(0,posts.get())
+        capture("06-entry-reel-empty")
+    }
+
     @Test fun trimCoverAndRetryGuardsMatchServerContract(){
         assertEquals(0 to 0,studioTrimSeconds(900,0,0))
         assertEquals(12 to 39,studioTrimSeconds(60,12,39))
+        assertEquals(12 to 0,studioTrimSeconds(60,12,0))
         assertNull(studioTrimSeconds(60,39,12));assertNull(studioTrimSeconds(900,500,701))
         assertEquals(12f,studioCoverSecond(60,12,39,.5f))
         val body=JSONObject().put("media_id",mediaId).put("owner_only",false).put("comments_allowed",true)
