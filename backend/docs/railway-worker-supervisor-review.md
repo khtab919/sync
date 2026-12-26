@@ -1,0 +1,13 @@
+# Railway worker process supervision (source-only review)
+
+Base: 46ca419a9aa3ad8d302f2bb76fbf32a759c46557. Existing startup exits when *any* child exits, so a transient reel or push worker failure restarts an otherwise healthy API. Critical Gunicorn exit must still terminate the service for the platform to supervise.
+
+New behavior (isolated review only):
+- Keep collectstatic, pinned SDK verification and writable media mount checks before starting. Keep the existing push pilot+credential gate; worker's own readiness gate remains unchanged.
+- One process group per child; Linux subreaper for adopted descendants. Restart a failed noncritical loop only after its old group has exited; TERM then KILL on bounded group cleanup. Failed starts retry, exponential 2/4/8/16/32/60s capped, reset after sustained 120s run. A persistent failure stays degraded and retries at bounded frequency, not a tight restart storm. An unkillable group never gets a duplicate.
+- Critical web failure stops all tracked groups and exits nonzero. TERM/INT shutdown stops retries, TERM group shutdown up to 20s then KILL up to 5s and reap. No new service, DB schema, queue, worker commands, credentials or payment semantics.
+- Health endpoint continues reporting API/DB readiness (SELECT 1). A Railway-only generic background_process_state field adds running/degraded/unknown **process liveness**, not proof of a completed queue, delivered push, or real media. Missing/stale/invalid status returns unknown; Compose behavior unchanged.
+
+Limits: This is a process-exit supervisor, not a watchdog for a hung healthy-looking child; reel encoding can legitimately take up to 900s. Existing transcode/cover subprocesses do not start independent sessions. New commands that daemonize/escape their assigned process group are not supported. A container/runtime SIGKILL cannot be caught; the platform remains responsible for container teardown. Do not infer completed uploads, delivery, live throughput or customer data durability from process-state health. Test an approved isolated ephemeral deployment before any live change. No production restart or data access in this review.
+
+Tests use local fake web and worker commands, a TERM-resistant transcoder-like descendant, actual Linux process groups and synthetic status files. Assert no overlap during retries, bounded retry interval, web survivability on worker failure/missing executable, critical web failure and shutdown during backoff. Django tests verify optional health metadata and fail-closed stale/malformed state. Existing full isolated PG, restore, container/static, gift/media and RTC suites remain mandatory.

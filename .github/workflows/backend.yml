@@ -37,6 +37,8 @@ jobs:
           python-version: '3.12'
       - run: pip install -r backend/requirements.txt
       - run: python backend/manage.py makemigrations --check --dry-run
+      - name: Synthetic worker process supervision and cleanup
+        run: python backend/qa/worker_supervisor_test.py -v
       - name: Install and verify actual frame extraction tool
         run: |
           if ! command -v ffmpeg >/dev/null 2>&1; then
