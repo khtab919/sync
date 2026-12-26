@@ -41,7 +41,8 @@ internal fun RoyalHomeHeader(
             CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
             BoxWithConstraints(Modifier.fillMaxWidth()) {
             val wide=maxWidth>=390.dp
-            val controlSize=if(wide)46.dp else 42.dp
+            val tiny=maxWidth<350.dp
+            val controlSize=if(wide)46.dp else if(tiny)36.dp else 42.dp
             Row(Modifier.fillMaxWidth().heightIn(min=54.dp).padding(horizontal=4.dp),
                 verticalAlignment=Alignment.CenterVertically) {
                 Box {
@@ -87,7 +88,7 @@ internal fun RoyalHomeHeader(
                 Spacer(Modifier.width(4.dp))
                 Spacer(Modifier.height(30.dp).width(1.dp).background(colors.outlineVariant))
                 val name=profile.publicAccountName().ifBlank{"حسابي"}
-                Row(Modifier.width(if(wide)96.dp else 75.dp).heightIn(min=48.dp).clickable(onClick=onProfile).semantics{contentDescription="حسابي: $name"}.padding(start=4.dp),
+                Row(Modifier.width(if(wide)96.dp else 78.dp).heightIn(min=48.dp).clickable(onClick=onProfile).semantics{contentDescription="حسابي: $name"}.padding(start=4.dp),
                     verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(3.dp)) {
                     Icon(Icons.Rounded.ExpandMore,null,Modifier.size(12.dp))
                     Text(name,Modifier.weight(1f),fontSize=11.sp,fontWeight=FontWeight.SemiBold,maxLines=1,overflow=TextOverflow.Ellipsis)

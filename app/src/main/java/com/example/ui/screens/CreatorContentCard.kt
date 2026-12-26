@@ -49,6 +49,7 @@ internal fun CreatorContentCard(
         else->item.optString("image_url")
     }
     val endpoint=when(type){"photo"->"/api/paid-posts/"+id;"reel"->"/api/reels/"+id;else->"/api/services/"+id}
+    var photoAspect by remember(image){mutableFloatStateOf(16f/9f)}
     var liked by remember(id,item.optBoolean("liked")) { mutableStateOf(item.optBoolean("liked")) }
     var likeCount by remember(id,item.optLong("like_count",-1)) { mutableLongStateOf(item.optLong("like_count",-1)) }
     var commentCount by remember(id,item.optLong("comment_count",-1)) { mutableLongStateOf(item.optLong("comment_count",-1)) }
@@ -108,11 +109,11 @@ internal fun CreatorContentCard(
                     }
                 }
             }
-            if(!homePresentation || item.optString("caption").isNotBlank()) Text(if(homePresentation)item.optString("caption") else title,style=MaterialTheme.typography.titleMedium,fontWeight=FontWeight.Bold)
+            if(!homePresentation || item.optString("caption").isNotBlank()) Text(if(homePresentation)item.optString("caption") else title,style=if(homePresentation)MaterialTheme.typography.bodyMedium else MaterialTheme.typography.titleMedium,fontWeight=FontWeight.Bold)
             if(image.startsWith("https://")){
-                Box(Modifier.fillMaxWidth().then(if(homePresentation)Modifier.aspectRatio(16f/9f) else Modifier.height(210.dp))){
-                    if (!locked && type == "photo") OpenableFittedPhoto(image,Modifier.fillMaxSize(),fittedInline=homePresentation)
-                    else ReferenceImage(image,Modifier.fillMaxSize(),if(homePresentation) ContentScale.Fit else ContentScale.Crop)
+                Box(Modifier.fillMaxWidth().then(if(homePresentation)Modifier.aspectRatio(photoAspect.coerceIn(1f,3f)) else Modifier.height(210.dp))){
+                    if (!locked && type == "photo") OpenableFittedPhoto(image,Modifier.fillMaxSize(),fittedInline=homePresentation,onNaturalAspect={if(homePresentation&&it.isFinite()&&it>0)photoAspect=it})
+                    else ReferenceImage(image,Modifier.fillMaxSize(),if(homePresentation) ContentScale.Fit else ContentScale.Crop,onNaturalAspect={if(homePresentation&&it.isFinite()&&it>0)photoAspect=it})
                     if(locked)Surface(
                         color=Color(0xB20F2342),shape=RoundedCornerShape(16.dp),
                         modifier=Modifier.align(Alignment.Center)){

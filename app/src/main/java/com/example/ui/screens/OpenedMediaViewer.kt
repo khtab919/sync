@@ -44,10 +44,10 @@ internal fun FullFittedPhotoDialog(url: String, close: () -> Unit) {
 
 /** Preserve the existing thumbnail crop, unless the image is already opened. */
 @Composable
-internal fun OpenableFittedPhoto(url: String, modifier: Modifier, fittedInline: Boolean = false) {
+internal fun OpenableFittedPhoto(url: String, modifier: Modifier, fittedInline: Boolean = false, onNaturalAspect:(Float)->Unit={}) {
     var opened by remember(url) { mutableStateOf(false) }
     ReferenceImage(url,
         if (url.startsWith("https://")) modifier.clickable { opened = true } else modifier,
-        contentScale = if (fittedInline) OpenedMediaScale else ContentScale.Crop)
+        contentScale = if (fittedInline) OpenedMediaScale else ContentScale.Crop,onNaturalAspect=onNaturalAspect)
     if (opened) FullFittedPhotoDialog(url) { opened = false }
 }

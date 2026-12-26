@@ -16,6 +16,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.util.concurrent.CopyOnWriteArrayList
@@ -67,6 +68,24 @@ class PhotoEngagementUiTest {
         compose.onNodeWithContentDescription("إلغاء الإعجاب").performClick()
         compose.waitUntil(10000){actions.size==2}
         assertEquals(listOf(true,false),actions.toList())
+    }
+    @Test fun actualShareButtonOpensNativeChooserForCanonicalReferenceOnly(){
+        val api=LayaliApi(origin,fixtureRequest={_,_,_->error("sharing must not issue an API write")})
+        compose.setContent{
+            MyApplicationTheme{Surface{
+                CreatorContentCard(api,photo(),false,{}, {}, {}, {},homePresentation=true)
+            }}
+        }
+        compose.onNodeWithContentDescription("مشاركة",substring=true).assertIsDisplayed().performClick()
+        compose.runOnIdle{
+            val chooser=Shadows.shadowOf(compose.activity).nextStartedActivity
+            assertEquals(Intent.ACTION_CHOOSER,chooser.action)
+            val send=chooser.getParcelableExtra(Intent.EXTRA_INTENT,Intent::class.java)
+            assertEquals(Intent.ACTION_SEND,send?.action)
+            assertEquals("text/plain",send?.type)
+            assertEquals("$origin/s/photo/123",send?.getStringExtra(Intent.EXTRA_TEXT))
+            assertNull(send?.data)
+        }
     }
     @Test fun externalPhotoDeepLinkAcceptsOnlyCanonicalPositiveId(){
         NotificationRoutes.pending.value=null

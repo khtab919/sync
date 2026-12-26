@@ -56,7 +56,7 @@ class RoyalHomeReferenceTest {
                     return object:Fetcher{
                         override suspend fun fetch():FetchResult{
                             val w=if(data.path?.contains("photo")==true)640 else 240
-                            val h=if(data.path?.contains("photo")==true)360 else 320
+                            val h=if(data.path?.contains("photo")==true)240 else 320
                             val colors=listOf(0xFF123D7C.toInt(),0xFF764D9A.toInt(),0xFF376C83.toInt(),
                                 0xFF9E643B.toInt(),0xFF22538B.toInt())
                             val base=colors[(data.toString().hashCode() and Int.MAX_VALUE)%colors.size]
@@ -89,7 +89,7 @@ class RoyalHomeReferenceTest {
             .put("avatar_url","https://fixture.invalid/avatar/$i")}
         val photos=(1..2).map{i->JSONObject().put("id",90+i).put("owner_id",80+i).put("owner_name",if(i==1)"ليان" else "كريم")
             .put("identity_verified",true).put("owner_public_id","19876").put("caption","صورة تجريبية $i")
-            .put("created_at","2026-12-26T02:00:00Z").put("comments_allowed",true).put("locked",false).put("price_cents",0)
+            .put("created_at","2026-12-26T02:00:00Z").put("comments_allowed",true).put("locked",false).put("owner_only",false).put("price_cents",0)
             .put("media_url","https://fixture.invalid/photo/$i").put("owner_avatar_url","https://fixture.invalid/avatar/owner$i")
             .put("engagement_version",1).put("can_like",true).put("liked",false).put("like_count",i)
             .put("comment_count",i*2).put("share_url","https://fixture.invalid/s/photo/${90+i}")}
@@ -133,10 +133,12 @@ class RoyalHomeReferenceTest {
         compose.onNodeWithContentDescription("خيارات التصفح").assertIsDisplayed()
         compose.onNodeWithContentDescription("الإشعارات").assertIsDisplayed()
         compose.onNodeWithText("استكشف").assertIsDisplayed()
+        compose.onNodeWithText("نور").assertIsDisplayed()
         (1..4).forEach { i->compose.onNodeWithContentDescription("ريل تجريبي $i",substring=true).assertIsDisplayed() }
         (1..5).forEach { i->compose.onNodeWithContentDescription("حساب تجريبي $i",substring=true).assertIsDisplayed() }
         compose.onNodeWithText("المجتمع").assertIsDisplayed()
         compose.onNodeWithText("ليان").assertIsDisplayed()
+        compose.onAllNodesWithContentDescription("مشاركة",substring=true).onFirst().assertIsDisplayed()
         compose.onNodeWithText("ابدأ بث").assertDoesNotExist()
         compose.onNodeWithText("البث والغرف").assertDoesNotExist()
         compose.onNodeWithText("أتابعهم").assertIsDisplayed().performClick()

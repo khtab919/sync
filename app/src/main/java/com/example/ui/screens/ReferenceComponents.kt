@@ -63,7 +63,7 @@ internal fun ReferenceAvatar(name: String, frame: Int = 0, size: Int = 52, image
 }
 
 @Composable
-internal fun ReferenceImage(url: String, modifier: Modifier = Modifier, contentScale: ContentScale = ContentScale.Crop) {
+internal fun ReferenceImage(url: String, modifier: Modifier = Modifier, contentScale: ContentScale = ContentScale.Crop, onNaturalAspect:(Float)->Unit = {}) {
     val colors = MaterialTheme.colorScheme
     val available = url.startsWith("https://")
     var failed by remember(url) { mutableStateOf(false) }
@@ -82,7 +82,12 @@ internal fun ReferenceImage(url: String, modifier: Modifier = Modifier, contentS
             model = url, contentDescription = null,
             modifier = Modifier.matchParentSize(), contentScale = contentScale,
             onLoading = { loaded = false; failed = false },
-            onSuccess = { loaded = true; failed = false },
+            onSuccess = { state ->
+                loaded = true; failed = false
+                val drawable=state.result.drawable
+                if(drawable.intrinsicWidth>0&&drawable.intrinsicHeight>0)
+                    onNaturalAspect(drawable.intrinsicWidth.toFloat()/drawable.intrinsicHeight)
+            },
             onError = { loaded = false; failed = true }
         )
     }
