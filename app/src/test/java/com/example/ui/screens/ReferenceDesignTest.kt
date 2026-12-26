@@ -320,22 +320,30 @@ class ReferenceDesignTest {
     }
 
     @Test fun sellerUploadsUsePhonePickerInsteadOfUrlField() {
-        compose.setContent { MyApplicationTheme { SellerPublishScreen(com.example.data.api.LayaliApi("https://example.invalid"), back = {}) } }
+        compose.setContent { MyApplicationTheme { SellerPublishScreen(com.example.data.api.LayaliApi("https://example.invalid"), accountId=180099, back = {}) } }
         compose.onNodeWithText("إنشاء محتوى").assertExists()
-        compose.onNodeWithText("خدمة أو منتج").assertExists()
-        compose.onNodeWithText("المدة (دقيقة)").assertExists()
-        compose.onNodeWithText("السعر بالكوينز").assertExists()
+        compose.onNodeWithText("عرض").assertExists()
         compose.onNodeWithText("أضف صورة لمحتواك").performScrollTo().assertExists()
+        compose.onNodeWithText("من المعرض").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("الكاميرا").performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("رابط صورة HTTPS · اختياري").assertDoesNotExist()
-        compose.onNodeWithText("نشر الآن").assertIsNotEnabled()
+        // The new editor exposes offer fields only after a media choice; the
+        // actual details/POST and booking validation are covered by PublicationLayoutTest.
+        compose.onNodeWithText("المدة (دقيقة)").assertDoesNotExist()
+        compose.onNodeWithText("السعر بالكوينز").assertDoesNotExist()
+        compose.onNodeWithTag("publicationSubmit").assertIsNotEnabled()
         screenshot("06-seller-upload")
         compose.onNodeWithText("ريلز").performClick()
         compose.onNodeWithText("إنشاء محتوى").assertExists()
-        compose.onNodeWithText("أضف الفيديو الخاص بك").performScrollTo().assertIsDisplayed()
-        compose.onNodeWithText("وصف المحتوى").performScrollTo().assertExists()
-        compose.onNodeWithText("نشر الآن").assertIsNotEnabled()
+        compose.onNodeWithText("إضافات المحتوى").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("مجاني").assertIsSelected()
+        compose.onNodeWithText("أضف الفيديو").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("من المعرض").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("وصف المحتوى").assertDoesNotExist()
+        compose.onNodeWithTag("publicationSubmit").assertIsNotEnabled()
         screenshot("07-reel-upload")
     }
+
 
     @Test fun walletCardMakesCreditPurchaseVisibleAndDoesNotInventBalance() {
         var bought = 0
