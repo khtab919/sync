@@ -3,7 +3,7 @@
 (function(global){
 'use strict';
 function create({allowed,participant,source}){
- let active=null,selected=null,generation=0,volume=.5,monitorVolume=.35,monitorEnabled=true,root=null,rights=false,error='',busy=false;
+ let active=null,selected=null,generation=0,volume=.5,monitorVolume=.35,monitorEnabled=true,root=null,rights=false,error='',busy=false,directLibrary=false;
  const supported=()=>!!(global.AudioContext&&source&&global.URL?.createObjectURL);
  const can=()=>supported()&&allowed();
  function node(tag,text){const n=document.createElement(tag);if(text)n.textContent=text;return n}
@@ -12,23 +12,28 @@ function create({allowed,participant,source}){
   root.replaceChildren();
   const p=node('p','اختر مقطعًا تملك حق بثه من مكتبة هاتفك. عند الضغط على تشغيل يسمعه المشاركون وأنت. لا يُرفع الملف إلى الخادم.');p.className='music-description';
   root.append(p);
-  const label=node('label','أؤكد أن لدي حق بث الملف المختار');label.className='music-rights';
-  const agreement=node('input');agreement.type='checkbox';agreement.checked=rights;
-  agreement.onchange=()=>{rights=agreement.checked;if(!rights)stop();render();};
-  label.prepend(agreement);root.append(label);
-  const file=node('input');file.type='file';file.accept='audio/*';file.setAttribute('aria-label','اختيار ملف صوتي');file.disabled=!rights||busy||!!active||!can();
+  // New native library browsers acknowledge rights once *after* selection.
+  // Legacy APKs retain the pre-picker checkbox and their existing native flow.
+  if(!directLibrary||selected){
+   const label=node('label','أؤكد أن لدي حق بث الملف المختار');label.className='music-rights';
+   const agreement=node('input');agreement.type='checkbox';agreement.checked=rights;
+   agreement.onchange=()=>{rights=agreement.checked;if(!rights&&(active||busy))stop();render();};
+   label.prepend(agreement);root.append(label);
+  }
+  const file=node('input');file.type='file';file.accept='audio/*';file.setAttribute('aria-label','اختيار ملف صوتي');file.disabled=(!directLibrary&&!rights)||busy||!!active||!can();
   file.className='music-file-input';file.tabIndex=-1;
-  const pick=node('button','فتح مكتبة الهاتف أو اختيار مقطع');pick.type='button';pick.className='music-pick';pick.disabled=file.disabled;pick.onclick=()=>{if(!file.disabled)file.click()};
+  const pick=node('button',directLibrary?'فتح مكتبة الموسيقى':'فتح مكتبة الهاتف أو اختيار مقطع');pick.type='button';pick.className='music-pick';pick.disabled=file.disabled;pick.onclick=()=>{if(!file.disabled)file.click()};
   const fileName=node('span',selected?.name||'مكتبة الهاتف • MP3، WAV أو ملف صوتي مدعوم');fileName.className='music-filename';
   const pickCard=node('div');pickCard.className='music-pick-card';pickCard.append(pick,fileName,file);root.append(pickCard);
-  const hint=node('p','في Android 11 فأحدث امنح تطبيق Relaxia إذن قراءة الموسيقى لفتح المكتبة؛ اختيار ملف واحد بديل عند عدم توفرها.');hint.className='music-description';root.append(hint);
+  const hint=node('p',directLibrary?'اختر مقطعًا من مكتبة هاتفك ثم أكّد حق بثه هنا. اختيار ملف واحد متاح فقط كبديل.':'في Android 11 فأحدث امنح تطبيق Relaxia إذن قراءة الموسيقى لفتح المكتبة؛ اختيار ملف واحد بديل عند عدم توفرها.');hint.className='music-description';root.append(hint);
   file.onchange=()=>{const f=file.files?.[0];if(!f)return;
-   if(!rights){selected=null;error='أكّد حقك في بث المقطع أولًا.';}
+   if(directLibrary)rights=false;
+   if(!directLibrary&&!rights){selected=null;error='أكّد حقك في بث المقطع أولًا.';}
    else if(!f.type.startsWith('audio/')){selected=null;error='صيغة المقطع غير معرّفة كملف صوتي مدعوم.';}
    else if(!f.size){selected=null;error='تعذّرت قراءة المقطع من الهاتف. اختر مقطعًا محليًا آخر.';}
    else if(f.size>24*1024*1024){selected=null;error='حجم المقطع أكبر من 24 ميغابايت.';}
    else{selected=f;error='';}render();};
-  const status=node('p',busy?'جارٍ تجهيز الصوت والاتصال…':active?(active.audio.paused?'متوقف مؤقتًا':monitorEnabled?'الموسيقى تعمل لديك وللمشاركين':'تُبث الموسيقى للمشاركين • المعاينة الشخصية مكتومة'):selected?'المقطع جاهز. اضغط تشغيل للبث.':'لم يتم اختيار مقطع');status.className='music-status';status.setAttribute('role','status');root.append(status);
+  const status=node('p',busy?'جارٍ تجهيز الصوت والاتصال…':active?(active.audio.paused?'متوقف مؤقتًا':monitorEnabled?'الموسيقى تعمل لديك وللمشاركين':'تُبث الموسيقى للمشاركين • المعاينة الشخصية مكتومة'):selected?(rights?'المقطع جاهز. اضغط تشغيل للبث.':'أكّد حق بث المقطع المختار قبل تشغيله.'):'لم يتم اختيار مقطع');status.className='music-status';status.setAttribute('role','status');root.append(status);
   const row=node('div');row.className='music-transport';
   function action(text,fn,disabled,kind){const b=node('button',text);b.type='button';b.className='music-action '+kind;b.disabled=disabled;b.onclick=fn;row.append(b);}
   action(active?.audio.paused?'استئناف':'تشغيل',()=>start(),busy||!rights||!can()||!selected||!!(active&&!active.audio.paused),'primary');
@@ -59,7 +64,7 @@ function create({allowed,participant,source}){
   a.stream?.getTracks().forEach(t=>t.stop());
   a.ctx?.close().catch(()=>{});if(a.url)URL.revokeObjectURL(a.url);
  }
- function stop(){generation++;busy=false;const a=active;active=null;selected=null;error='';monitorEnabled=true;monitorVolume=.35;clean(a);render()}
+ function stop(){generation++;busy=false;const a=active;active=null;selected=null;error='';if(directLibrary)rights=false;monitorEnabled=true;monitorVolume=.35;clean(a);render()}
  function bounded(task,ms,code){let timer;return Promise.race([task,new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error(code)),ms)})]).finally(()=>clearTimeout(timer))}
  function decodeReady(a){
   if(a.audio.readyState>=2)return Promise.resolve();
@@ -109,7 +114,16 @@ function create({allowed,participant,source}){
   }}
   finally{if(id===generation){busy=false;render()}}
  }
- function mount(box){root=node('div');root.className='room-music-content';box.replaceChildren(root);render()}
+ function mount(box,openPicker=false){
+  directLibrary=global.LayaliLive?.canBrowseRoomAudio?.()===true;
+  // Versioned negotiation is consumed by the trusted Android room chooser.
+  // Older APKs lack this bridge method and retain the prior rights flow.
+  global.relaxiaRoomAudioDirectLibraryV1=directLibrary;
+  root=node('div');root.className='room-music-content';box.replaceChildren(root);render();
+  // Synchronous user-gesture path only; no automatic permission or playback.
+  // On reopening an existing selection keep the controls rather than reopening.
+  if(openPicker===true&&directLibrary&&!selected&&!active){const input=root.querySelector('input[type=file]');if(input&&!input.disabled)input.click()}
+ }
  function suspend(){if(active||busy)stop()}
  function invalid(){error="الملف غير صالح أو لا يمكن قراءته. اختر ملفًا صوتيًا لا يتجاوز 24 ميغابايت.";render()}
  return {allowed:can,mount,stop,suspend,invalid,refresh:()=>{if(selected||active)render()}};

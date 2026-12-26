@@ -61,9 +61,9 @@ function roomMusicUnavailableReason(){
  if(room?.state!==ConnectionState.Connected||roomMusicBackground)return 'انتظر حتى يكتمل اتصال الغرفة ثم أعد فتح خيارات الموسيقى.';
  return 'لم يسمح الخادم بنشر مسار الموسيقى بعد. تحقق من اتصال الغرفة ثم أعد فتح الخيارات.';
 }
-function roomMusicSheet(){
+function roomMusicSheet(openPicker=false){
  if(config.owner!==true||config.mode!=='audio')return;
- if(roomMusic?.allowed()){roomMusic.mount(sheet('إضافة موسيقى','music'));return}
+ if(roomMusic?.allowed()){roomMusic.mount(sheet('إضافة موسيقى','music'),openPicker===true);return}
  const box=sheet('موسيقى الغرفة');
  const reason=document.createElement('p');reason.setAttribute('role','status');reason.textContent=roomMusicUnavailableReason();box.append(reason);
  settingTool(box,'music','التحقق مرة أخرى',roomMusicSheet);
@@ -529,7 +529,7 @@ function settingTool(box,icon,label,fn,cls=''){
 function moreSheet(){
  const box=sheet('إعدادات وأدوات البث');
  sectionHeading(box,'الصوت والمقاعد');
- if(config.owner===true&&config.mode==='audio')settingTool(box,'music',roomMusic?.allowed()?'إضافة موسيقى من الهاتف':'موسيقى الغرفة · التحقق من الإتاحة',roomMusicSheet);
+ if(config.owner===true&&config.mode==='audio')settingTool(box,'music',roomMusic?.allowed()?'إضافة موسيقى من الهاتف':'موسيقى الغرفة · التحقق من الإتاحة',()=>roomMusicSheet(true));
  if(config.mode==='audio'&&!config.owner&&hasRemoteRoomMusic())settingTool(box,'music',roomMusicMuted?'تشغيل الموسيقى':'كتم الموسيقى فقط',()=>{roomMusicMuted=!roomMusicMuted;for(const el of document.querySelectorAll('audio[data-room-music]'))el.muted=speakerMuted||roomMusicMuted;moreSheet()});
  if(config.mode==='audio')settingTool(box,'speaker',speakerMuted?'تشغيل صوت الغرفة':'كتم صوت الغرفة',()=>{$('sheet').close();$('speaker').click()});
  if(speaking){
@@ -822,7 +822,7 @@ $('speaker').onclick=async()=>{
  }
 };
 $('follow').onclick=()=>api({action:'follow',following:!state.following}).then(refresh).catch(message);
-if($('roomMusic'))$('roomMusic').onclick=roomMusicSheet;
+if($('roomMusic'))$('roomMusic').onclick=()=>roomMusicSheet(true);
 $('gift').onclick=giftSheet;$('guests').onclick=guestSheet;
 $('micQuick').onclick=()=>{if(speaking)$('mute').click();else guestSheet()};
 if($('requestMic'))$('requestMic').onclick=()=>guestSheet();

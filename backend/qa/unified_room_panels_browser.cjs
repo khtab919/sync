@@ -144,6 +144,27 @@ async function click(page,name){await page.getByRole('button',{name,exact:true})
   await click(restricted,'موسيقى الغرفة · التحقق من الإتاحة');
   assert.ok(await restricted.getByText('الموسيقى متاحة لصاحب الغرفة الصوتية المجانية والعامة وغير المقفلة فقط.',{exact:true}).isVisible());
   assert.equal(await restricted.locator('input[type=file]').count(),0);await restricted.close();
+  if(w===320){
+   const direct=await setup(browser,w,h,'audio','host','dark');
+   // New app bridge capability: one explicit quick-control tap opens the
+   // real chooser event; no rights checkbox is needed just to browse.
+   await direct.evaluate(()=>window.LayaliLive.canBrowseRoomAudio=()=>true);
+   const [firstPicker]=await Promise.all([direct.waitForEvent('filechooser'),direct.locator('#roomMusic').click()]);
+   assert.equal(await direct.evaluate(()=>window.relaxiaRoomAudioDirectLibraryV1),true);
+   assert.equal(await direct.getByRole('checkbox',{name:'أؤكد أن لدي حق بث الملف المختار'}).count(),0);
+   assert.equal(await direct.getByRole('button',{name:'تشغيل',exact:true}).isDisabled(),true);
+   await firstPicker.setFiles({name:'synthetic-direct-a.wav',mimeType:'audio/wav',buffer:Buffer.from('synthetic selection only')});
+   const rights=direct.getByRole('checkbox',{name:'أؤكد أن لدي حق بث الملف المختار'});
+   assert.equal(await rights.isChecked(),false);
+   assert.equal(await direct.getByRole('button',{name:'تشغيل',exact:true}).isDisabled(),true);
+   await rights.check();assert.equal(await direct.getByRole('button',{name:'تشغيل',exact:true}).isEnabled(),true);
+   const [secondPicker]=await Promise.all([direct.waitForEvent('filechooser'),direct.getByRole('button',{name:'فتح مكتبة الموسيقى',exact:true}).click()]);
+   await secondPicker.setFiles({name:'synthetic-direct-b.wav',mimeType:'audio/wav',buffer:Buffer.from('synthetic other selection only')});
+   assert.equal(await rights.isChecked(),false,'new track must have independent rights confirmation');
+   assert.equal(await direct.getByRole('button',{name:'تشغيل',exact:true}).isDisabled(),true);
+   assert.equal(await direct.evaluate(()=>sent.length),0,'browsing does not publish or send any action');
+   await close(direct);await direct.close();
+  }
  }
  }finally{await browser.close()}
 })().catch(e=>{console.error(e);process.exitCode=1});
