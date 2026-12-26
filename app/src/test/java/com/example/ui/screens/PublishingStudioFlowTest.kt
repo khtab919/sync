@@ -11,6 +11,8 @@ import android.view.View
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.test.*
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import com.example.data.api.ApiException
 import com.example.data.api.LayaliApi
@@ -305,10 +307,12 @@ class PublishingStudioFlowTest {
         compose.setContent{ServerAppScreenContent(origin,testApi=api)}
         compose.waitUntil(10_000){compose.onAllNodesWithContentDescription("خيارات التصفح").fetchSemanticsNodes().isNotEmpty()}
         compose.onNodeWithContentDescription("خيارات التصفح").performSemanticsAction(SemanticsActions.OnClick)
-        compose.waitUntil(10_000){compose.onAllNodesWithText("إنشاء محتوى").fetchSemanticsNodes().isNotEmpty()}
-        // Real accessibility action invokes the exact production click callback;
-        // native Robolectric cannot inject touch into a PopupWindow now.
-        compose.onNodeWithText("إنشاء محتوى").performSemanticsAction(SemanticsActions.OnClick)
+        // The empty-home CTA has the same text and a Button role. Target the
+        // distinct clickable dropdown item, not the CTA behind the menu.
+        val menuItem=hasText("إنشاء محتوى") and hasClickAction() and
+            !SemanticsMatcher.expectValue(SemanticsProperties.Role,Role.Button)
+        compose.waitUntil(10_000){compose.onAllNodes(menuItem).fetchSemanticsNodes().size==1}
+        compose.onNode(menuItem).performSemanticsAction(SemanticsActions.OnClick)
         compose.mainClock.advanceTimeBy(1000)
         compose.waitUntil(10_000){compose.onAllNodesWithText("نشر ريلز").fetchSemanticsNodes().isNotEmpty()}
         compose.onNodeWithText("نشر ريلز").performSemanticsAction(SemanticsActions.OnClick)
