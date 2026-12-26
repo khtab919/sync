@@ -4,6 +4,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyRow
@@ -56,7 +57,8 @@ internal fun RelaxiaActiveHomeStreams(
                 val name=room.publicAccountName("owner_name")
                 val audio=room.optString("mode")=="audio"
                 Column(Modifier.width(width).clickable{onOpenRoom(room)}.semantics{
-                    contentDescription=buildList{add(name);add(if(audio)"غرفة صوتية"else "بث فيديو"); if(room.has("viewers")&&room.optLong("viewers",-1)>=0)add("عدد المشاهدين ${room.optLong("viewers")}")}.joinToString("، ")
+                    contentDescription=name
+                    stateDescription=buildList{add(if(audio) "غرفة صوتية" else "بث فيديو"); if(room.has("viewers")&&room.optLong("viewers",-1)>=0)add("عدد المشاهدين ${room.optLong("viewers")}")}.joinToString("، ")
                 }.padding(vertical=2.dp),
                     horizontalAlignment=Alignment.CenterHorizontally) {
                     Box(Modifier.size(width.coerceAtMost(64.dp)).border(1.5.dp,MaterialTheme.colorScheme.primary,CircleShape),contentAlignment=Alignment.Center) {
