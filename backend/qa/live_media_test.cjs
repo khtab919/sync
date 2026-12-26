@@ -61,3 +61,21 @@ test('live room controls are distinct: microphone uses audio-only helper, camera
  assert.match(live,/\$\('camera'\)\.onclick=async/);
  assert.match(live,/if\(hidden\)\{\s*if\(cameraOff\|\|nativeCameraWasOn\)return/);
 });
+
+test('active server heartbeat never hides retry for disconnected local device',async()=>{
+ const fs=require('node:fs'),path=require('node:path'),vm=require('node:vm');
+ const live=fs.readFileSync(path.join(__dirname,'../core/static/core/live-stage.js'),'utf8');
+ const start=live.indexOf('async function refresh(){'),end=live.indexOf('async function poll(){',start);
+ assert.ok(start>=0&&end>start);
+ const el={connection:{classList:{add(){},remove(){}}},reconnectAction:{hidden:false},status:{textContent:''},retryMedia:{hidden:true}};
+ const ctx={api:async()=>({status:'active'}),drawState(){},stop(){throw Error('must not stop active room')},controlFailures:1,mediaFault:false,room:{state:'disconnected'},ConnectionState:{Connected:'connected'},config:{owner:false},speaking:false,mediaReady:false,reconnectSince:0,connecting:false,retrying:false,Date,$:id=>el[id]};
+ await vm.runInNewContext(live.slice(start,end)+'\nrefresh()',ctx);
+ assert.equal(el.reconnectAction.hidden,false,'previously offered retry remains reachable');
+ assert.match(el.status.textContent,/دون شراء دخول جديد/);
+ // Beginning a retry prevents a second concurrent attempt.
+ ctx.retrying=true;await vm.runInNewContext(live.slice(start,end)+'\nrefresh()',ctx);assert.equal(el.reconnectAction.hidden,true);
+ // No manual retry while camera/permission repair is the right action.
+ ctx.retrying=false;ctx.mediaFault=true;el.status.textContent='permission-specific';await vm.runInNewContext(live.slice(start,end)+'\nrefresh()',ctx);assert.equal(el.status.textContent,'permission-specific');assert.equal(el.reconnectAction.hidden,true);
+ // A true successful local connection clears recovery state.
+ ctx.mediaFault=false;ctx.room.state='connected';el.reconnectAction.hidden=false;await vm.runInNewContext(live.slice(start,end)+'\nrefresh()',ctx);assert.equal(el.reconnectAction.hidden,true);assert.equal(ctx.reconnectSince,0);assert.equal(el.status.textContent,'مباشر');
+});

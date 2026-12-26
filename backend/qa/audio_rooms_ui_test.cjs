@@ -74,6 +74,13 @@ const js=fs.readFileSync(path.join(root,'core/static/core/live-stage.js'),'utf8'
    assert.equal(await page.locator('#reconnectAction').isVisible(),true,'stalled startup offers reconnect');
    await page.evaluate(async()=>{qaRoom.status='active';await refresh()});
    assert.equal(await page.locator('#reconnectAction').isVisible(),false,'reconnect hides after startup');
+   await page.evaluate(async()=>{room.state='disconnected';reconnectSince=Date.now()-13000;await refresh()});
+   assert.equal(await page.locator('#reconnectAction').isVisible(),true,'active server room still offers recovery to a disconnected device');
+   await page.evaluate(async()=>{await refresh()});
+   assert.equal(await page.locator('#reconnectAction').isVisible(),true,'healthy heartbeat must not hide a locally disconnected retry');
+   await page.evaluate(async()=>{room.state='connected';await refresh()});
+   assert.equal(await page.locator('#reconnectAction').isVisible(),false,'actual local recovery clears retry');
+
    assert.equal(await page.locator('#speaker').isVisible(),true);
    assert.equal(await page.locator('#share').isVisible(),false);
    assert.equal(await page.locator('#gift').isVisible(),false);
