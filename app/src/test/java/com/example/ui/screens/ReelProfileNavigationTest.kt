@@ -30,7 +30,7 @@ class ReelProfileNavigationTest {
     private fun list(vararg items: JSONObject) = JSONObject().put("items", JSONArray(items.toList()))
     private fun person(id: Int, name: String) = JSONObject().put("id",id).put("public_id","12345")
         .put("display_name",name).put("level",1).put("following",false)
-    private fun openFixture(owner: Any?, result: () -> JSONObject = { person(82,"صاحب المقطع التجريبي") }) {
+    private fun openFixture(owner: Any?, refresh: (() -> JSONObject)? = null, result: () -> JSONObject = { person(82,"صاحب المقطع التجريبي") }) {
         val reel = JSONObject().put("id",31).put("owner_name","صاحب المقطع التجريبي")
             .put("video_url","").put("locked",false).put("following",false).put("caption","مقطع تجريبي")
         if (owner != null) reel.put("owner_id",owner)
@@ -45,6 +45,7 @@ class ReelProfileNavigationTest {
             when {
                 path == "/api/me" -> person(71,"حساب الاختبار")
                 path == "/api/creators/82" -> result()
+                path == "/api/reels?reel_id=31" && refresh != null -> refresh()
                 path.startsWith("/api/reels") -> list(reel)
                 path == "/api/wallet" -> JSONObject().put("available_cents",0)
                 path == "/health/" -> JSONObject()
@@ -91,6 +92,31 @@ class ReelProfileNavigationTest {
         openFixture(71);tapAvatar();waitText("العودة إلى الريلز")
         compose.onNodeWithText("العودة إلى الريلز").performClick();waitAvatar()
         assertFalse(requests.contains("/api/creators/71"))
+    }
+
+    @Test fun retryUsesExactAuthorizedGetAndFailsClosedWhenLocked() {
+        openFixture(82, refresh = {
+            list(JSONObject().put("id",31).put("locked",true).put("video_url","https://fixture.invalid/forbidden"))
+        })
+        compose.onNodeWithText("إعادة المحاولة").performClick()
+        waitText("هذا الريل غير متاح حاليًا.")
+        assertEquals(1, requests.count { it == "/api/reels?reel_id=31" })
+        assertFalse(requests.any { it.contains("/unlock") || it.contains("/like") })
+        compose.onNodeWithContentDescription("فتح ملف صاحب الريل").assertExists()
+    }
+    @Test fun freshReelGrantRequiresExactUnlockedFirstPartyMedia() {
+        val origin="https://fixture.invalid"
+        val url="$origin/api/media/12345678-1234-1234-1234-123456789abc?grant=synthetic"
+        fun row(id:Int=31, locked:Any=false, video:String=url)=JSONObject()
+            .put("id",id).put("locked",locked).put("video_url",video)
+        assertEquals(url,freshReelPlaybackUrl(list(row()),31,origin,""))
+        assertNull(freshReelPlaybackUrl(list(row(id=32)),31,origin,""))
+        assertNull(freshReelPlaybackUrl(list(row(locked=true)),31,origin,""))
+        assertNull(freshReelPlaybackUrl(list(row(locked="false")),31,origin,""))
+        assertNull(freshReelPlaybackUrl(list(row(video="https://outside.invalid/private")),31,origin,""))
+        assertNull(freshReelPlaybackUrl(list(row(video="$origin/other")),31,origin,""))
+        assertNull(freshReelPlaybackUrl(list(row(),row()),31,origin,""))
+        assertNull(freshReelPlaybackUrl(list(),31,origin,""))
     }
     @Test fun sanitizeIdsAndDuplicatePagerRows() {
         val rows=listOf(JSONObject().put("id",31), JSONObject().put("id",31),

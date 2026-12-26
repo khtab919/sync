@@ -699,8 +699,13 @@ internal fun ServerAppScreenContent(baseUrl: String, testApi: LayaliApi? = null)
         catch (e: Exception) { walletError = "تعذّر تحديث الرصيد"; if (api.token == null) signedIn = false }
         finally { walletLoading = false }
     }
-    var noticeCursor by remember(screen, signedIn, revision) { mutableStateOf("") }
-    var requestedNoticeCursor by remember(screen, signedIn, revision) { mutableStateOf("") }
+    var notificationRows by remember(signedIn,profile.optInt("id")) { mutableStateOf<List<JSONObject>>(emptyList()) }
+    var notificationLoaded by remember(signedIn,profile.optInt("id")) { mutableStateOf(false) }
+    var noticeCursor by remember(signedIn,profile.optInt("id")) { mutableStateOf("") }
+    var requestedNoticeCursor by remember(screen,signedIn,profile.optInt("id"),revision) { mutableStateOf("") }
+    fun notificationScopeCurrent(owner:Int,session:String?,requirePage:Boolean=false):Boolean =
+        signedIn && owner>0 && profile.optInt("id")==owner && session!=null && api.token==session &&
+            (!requirePage || page=="الإشعارات")
     // A screen entry captures membership exactly once, even when refresh/polling
     // runs again. A failed acknowledgement keeps the same idempotent payload.
     var openingNoticePlan by remember(screen,signedIn,profile.optInt("id")) {
@@ -711,19 +716,22 @@ internal fun ServerAppScreenContent(baseUrl: String, testApi: LayaliApi? = null)
         if (!signedIn) { unreadNotifications=0;return@LaunchedEffect }
         if (!foreground) return@LaunchedEffect
         val accountId=profile.optInt("id")
-        while(true){
+        val session=api.token ?: return@LaunchedEffect
+        while(notificationScopeCurrent(accountId,session)){
             try {
                 val refreshList=screen=="الإشعارات" && !loading && !submitting
                 val epoch=noticeReadEpoch
                 val result=api.request(if(refreshList)"/api/notifications"else"/api/notifications?limit=1")
-                // Reject stale polls that started before any read mutation.
-                if(accountId==profile.optInt("id")&&!submitting&&epoch==noticeReadEpoch&&
+                val parsed=notificationPage(result) ?: throw IllegalStateException("invalid_notification_response")
+                // Never replace a known counter/list with an invalid or stale response.
+                if(notificationScopeCurrent(accountId,session,refreshList)&&!submitting&&epoch==noticeReadEpoch&&
                     !(screen=="الإشعارات"&&loading)){
-                    unreadNotifications=result.optInt("unread")
+                    unreadNotifications=parsed.unread
                     if(refreshList&&!loading){
-                        val previous=rows.filter{it.has("read_at")&&it.has("kind")&&it.has("reference")}
-                        rows=(result.rows()+previous).distinctBy{it.getLong("id")}
-                        if(previous.isEmpty())noticeCursor=result.optString("next_cursor").takeUnless{it=="null"}.orEmpty()
+                        val hadRows=notificationRows.isNotEmpty()
+                        notificationRows=(parsed.items+notificationRows).distinctBy{it.notificationRowId()}
+                        if(!hadRows)noticeCursor=parsed.cursor
+                        notificationLoaded=true
                     }
                 }
             }catch(e:CancellationException){throw e}
@@ -731,21 +739,24 @@ internal fun ServerAppScreenContent(baseUrl: String, testApi: LayaliApi? = null)
             delay(15000)
         }
     }
-    LaunchedEffect(screen, signedIn, revision, requestedNoticeCursor) {
+    LaunchedEffect(screen, signedIn,profile.optInt("id"),revision, requestedNoticeCursor) {
         if (!signedIn || screen != "الإشعارات" || requestedNoticeCursor.isEmpty()) return@LaunchedEffect
         val epoch=noticeReadEpoch
         val ownerId=profile.optInt("id")
+        val session=api.token ?: return@LaunchedEffect
+        val cursor=requestedNoticeCursor
         try {
-            val result = api.request("/api/notifications?before=$requestedNoticeCursor")
-            if(ownerId==profile.optInt("id")&&epoch==noticeReadEpoch&&!loading){
-                rows = (rows + result.rows()).distinctBy { it.getLong("id") }
-                unreadNotifications = result.getInt("unread")
-                noticeCursor = result.optString("next_cursor").takeUnless { it == "null" }.orEmpty()
+            val result = api.request("/api/notifications?before=$cursor")
+            val parsed=notificationPage(result) ?: throw IllegalStateException("invalid_notification_response")
+            if(notificationScopeCurrent(ownerId,session,true)&&epoch==noticeReadEpoch&&!loading&&requestedNoticeCursor==cursor){
+                notificationRows = (notificationRows + parsed.items).distinctBy { it.notificationRowId() }
+                unreadNotifications = parsed.unread
+                noticeCursor = parsed.cursor
                 if(openingNoticePlan?.payload==null)notice = ""
             }
         } catch (e: CancellationException) { throw e }
-        catch (e: Exception) { notice = "تعذّر تحميل الإشعارات الأقدم. أعد المحاولة." }
-        finally { requestedNoticeCursor = "" }
+        catch (e: Exception) { if(notificationScopeCurrent(ownerId,session,true))notice = "تعذّر تحميل الإشعارات الأقدم. أعد المحاولة." }
+        finally { if(notificationScopeCurrent(ownerId,session,true)&&requestedNoticeCursor==cursor)requestedNoticeCursor = "" }
     }
     var loadedRowsScreen by remember { mutableStateOf("") }
     var conversationRowsOwner by remember { mutableIntStateOf(0) }
@@ -837,9 +848,12 @@ internal fun ServerAppScreenContent(baseUrl: String, testApi: LayaliApi? = null)
                     if(conversationRowsOwner!=owner||conversationRowsInbox!=inboxMode){rows=emptyList();nextConversations=""}
                     val result=api.request("/api/conversations?inbox=$inboxMode")
                     if(api.token!=session||profile.optInt("id")!=owner||conversationInbox!=inboxMode)return@LaunchedEffect
-                    requestsSupported=result.has("requests_unread")
+                    val hasRequests=result.has("requests_unread")
+                    val count=strictNonnegativeCount(result.opt("requests_unread"))
+                    if(hasRequests&&count==null)throw IllegalStateException("invalid_conversation_response")
+                    requestsSupported=hasRequests
                     if(!requestsSupported&&inboxMode!="main"){conversationInbox="main";return@LaunchedEffect}
-                    requestsUnread=result.optInt("requests_unread").coerceAtLeast(0)
+                    if(count!=null)requestsUnread=count else requestsUnread=0
                     rows=result.rows();nextConversations=result.optString("next_cursor").takeUnless{it=="null"}.orEmpty()
                     conversationRowsOwner=owner;conversationRowsInbox=inboxMode
                 }
@@ -857,23 +871,26 @@ internal fun ServerAppScreenContent(baseUrl: String, testApi: LayaliApi? = null)
                 }
                 "الإشعارات" -> {
                     val ownerId=profile.optInt("id")
+                    val session=api.token ?: return@LaunchedEffect
                     noticeReadEpoch++
                     try {
                         val result=api.request(if(openingNoticePlan==null)"/api/notifications?read_snapshot=1" else "/api/notifications")
-                        if(ownerId!=profile.optInt("id")||api.token==null)return@LaunchedEffect
-                        rows=result.rows()
-                        result.notificationUnreadCount()?.let { unreadNotifications=it }
-                        noticeCursor=result.optString("next_cursor").takeUnless{it=="null"}.orEmpty()
+                        if(!notificationScopeCurrent(ownerId,session,true))return@LaunchedEffect
+                        val parsed=notificationPage(result) ?: throw IllegalStateException("invalid_notification_response")
+                        notificationRows=parsed.items;notificationLoaded=true
+                        unreadNotifications=parsed.unread;noticeCursor=parsed.cursor
                         if(openingNoticePlan==null)openingNoticePlan=notificationOpeningReadPlan(result)
                         val plan=openingNoticePlan
                         val body=plan?.payload
                         if(body!=null&&plan!=null){
                             try {
+                                if(!notificationScopeCurrent(ownerId,session,true))return@LaunchedEffect
                                 val ack=api.request("/api/notifications","POST",body)
-                                if(ownerId!=profile.optInt("id")||api.token==null)return@LaunchedEffect
-                                if(!notificationReadAcknowledged(ack,plan.count))throw IllegalStateException("notification_read_unacknowledged")
+                                if(!notificationScopeCurrent(ownerId,session,true))return@LaunchedEffect
+                                val count=ack.notificationUnreadCount()
+                                if(!notificationReadAcknowledged(ack,plan.count)||count==null)throw IllegalStateException("notification_read_unacknowledged")
                                 openingNoticePlan=plan.copy(payload=null)
-                                ack.notificationUnreadCount()?.let { unreadNotifications=it }
+                                unreadNotifications=count
                                 notice=plan.warning.orEmpty()
                             }catch(e:CancellationException){throw e}
                             catch(e:Exception){
@@ -885,11 +902,12 @@ internal fun ServerAppScreenContent(baseUrl: String, testApi: LayaliApi? = null)
                                 }else notice="تعذّر تعليم الإشعارات كمقروءة. اضغط تحديث لإعادة المحاولة."
                             }
                             try{
+                                if(!notificationScopeCurrent(ownerId,session,true))return@LaunchedEffect
                                 val fresh=api.request("/api/notifications")
-                                if(ownerId!=profile.optInt("id")||api.token==null)return@LaunchedEffect
-                                rows=fresh.rows()
-                                fresh.notificationUnreadCount()?.let{unreadNotifications=it}
-                                noticeCursor=fresh.optString("next_cursor").takeUnless{it=="null"}.orEmpty()
+                                if(!notificationScopeCurrent(ownerId,session,true))return@LaunchedEffect
+                                val updated=notificationPage(fresh) ?: throw IllegalStateException("invalid_notification_response")
+                                notificationRows=updated.items;notificationLoaded=true
+                                unreadNotifications=updated.unread;noticeCursor=updated.cursor
                             }catch(e:CancellationException){throw e}
                             catch(_:Exception){
                                 if(notice.isBlank())notice="تعذّر تحديث قائمة الإشعارات. اضغط تحديث."
@@ -902,8 +920,10 @@ internal fun ServerAppScreenContent(baseUrl: String, testApi: LayaliApi? = null)
         } catch (e: CancellationException) { throw e }
         catch (e: Exception) {
             if(screen=="المنشور")sharedPhoto=null
-            contentError = if (screen == "دردشة" && e.message == "server_unavailable")
+            contentError = if (screen == "دردشة" && e.message in setOf("server_unavailable","invalid_conversation_response"))
                 "تعذّر تحميل المحادثات من الخادم. اضغط «إعادة المحاولة»."
+                else if(screen=="الإشعارات" && e.message=="invalid_notification_response")
+                    "تعذّر التحقق من الإشعارات. لم تتغير حالة القراءة. أعد المحاولة."
                 else friendlyError(e.message)
             if (api.token == null) signedIn = false
         }
@@ -920,8 +940,8 @@ internal fun ServerAppScreenContent(baseUrl: String, testApi: LayaliApi? = null)
                 val result=api.request("/api/message-requests/count")
                 if(api.token!=session||profile.optInt("id")!=owner)return@LaunchedEffect
                 if(result.has("requests_unread")){
-                    val latest=result.optInt("requests_unread").coerceAtLeast(0)
-                    if(latest!=requestsUnread){
+                    val latest=strictNonnegativeCount(result.opt("requests_unread"))
+                    if(latest!=null&&latest!=requestsUnread){
                         requestsUnread=latest
                         if(conversationInbox=="requests"&&!pagingBusy)revision++
                     }
@@ -1430,7 +1450,7 @@ internal fun ServerAppScreenContent(baseUrl: String, testApi: LayaliApi? = null)
                     }
                 } else PullToRefreshBox(isRefreshing = loading || (screen=="تصفح" && homePhotosLoading), onRefresh = { if (!loading && (screen!="تصفح" || !homePhotosLoading)) revision++ }, modifier = Modifier.weight(1f)) {
                 LazyColumn(Modifier.fillMaxSize().then(if (screen == "المحفظة") Modifier.imePadding() else Modifier), state=mainListState, contentPadding = PaddingValues(top = 6.dp, bottom = when(screen) {"العرض"->68.dp;"تصفح"->12.dp;else->24.dp}), verticalArrangement = Arrangement.spacedBy(if (screen == "تصفح") 8.dp else 12.dp)) {
-                    if ((loading && rows.isEmpty() && screen in listOf("دردشة", "الحجوزات", "المحفوظات", "ريلز")) || (loading && services.isEmpty() && screen == "العرض")) item { LuxurySkeletonCards() }
+                    if ((loading && rows.isEmpty() && screen in listOf("دردشة", "الحجوزات", "المحفوظات", "ريلز")) || (loading && services.isEmpty() && screen == "العرض") || (loading&&notificationRows.isEmpty()&&screen=="الإشعارات")) item { LuxurySkeletonCards() }
                     when (screen) {
                         "تصفح" -> {
                             item(key = "home_live_preview") {
@@ -1909,11 +1929,11 @@ internal fun ServerAppScreenContent(baseUrl: String, testApi: LayaliApi? = null)
                             }
                         }
                         "الإشعارات" -> {
-                            if(rows.isEmpty() && !loading && contentError.isBlank()) item {
+                            if(notificationRows.isEmpty() && notificationLoaded && !loading && contentError.isBlank()) item {
                                 ReferenceEmpty(Icons.Rounded.NotificationsNone, "لا توجد إشعارات",
                                     "ستظهر هنا إشعاراتك ودعوات البث.")
                             }
-                            items(rows) { row -> Box(Modifier.padding(horizontal = 18.dp)) {
+                            items(notificationRows,key={it.notificationRowId() ?: 0L}) { row -> Box(Modifier.padding(horizontal = 18.dp)) {
                                 ReferenceCard { Column(Modifier.padding(RelaxiaLayout.rowInset),verticalArrangement=Arrangement.spacedBy(RelaxiaLayout.tightGap)) {
                                     val target = row.optString("reference")
                                     val actor = row.optJSONObject("actor")?.takeIf {
@@ -1926,6 +1946,7 @@ internal fun ServerAppScreenContent(baseUrl: String, testApi: LayaliApi? = null)
                                         Column(Modifier.weight(1f)){
                                             Text(row.optString("title"),style=MaterialTheme.typography.titleMedium,fontWeight=FontWeight.SemiBold)
                                             Text(actor?.publicAccountName("name") ?: if (row.optString("kind") == "follow") publicAccountName(row.optString("body")) else row.optString("body"),style=MaterialTheme.typography.bodyMedium,color=MaterialTheme.colorScheme.onSurfaceVariant)
+                                            notificationTimestampLabel(row).takeIf{it.isNotBlank()}?.let{Text(it,style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.onSurfaceVariant)}
                                         }
                                         if(row.has("read_at")&&row.isNull("read_at"))Surface(shape=MaterialTheme.shapes.small,color=MaterialTheme.colorScheme.primaryContainer,contentColor=MaterialTheme.colorScheme.onPrimaryContainer){
                                             Text("جديد",Modifier.padding(horizontal=8.dp,vertical=3.dp),style=MaterialTheme.typography.labelSmall,fontWeight=FontWeight.Bold)
@@ -1938,8 +1959,10 @@ internal fun ServerAppScreenContent(baseUrl: String, testApi: LayaliApi? = null)
                                                 TextButton(onClick={showCreator(id)},enabled=!submitting,modifier=Modifier.weight(1f)){Text("عرض الملف الشخصي")}
                                                 if(actor.has("following")&&id!=profile.optInt("id"))OutlinedButton(
                                                     onClick={perform {
+                                                        val ownerId=profile.optInt("id");val session=api.token
+                                                        if(!notificationScopeCurrent(ownerId,session,true))return@perform
                                                         val updated=api.request("/api/creators/$id/follow","POST",JSONObject().put("enabled",!actor.optBoolean("following")))
-                                                        if(page=="الإشعارات")rows=rows.map{current->
+                                                        if(notificationScopeCurrent(ownerId,session,true)&&updated.opt("following") is Boolean)notificationRows=notificationRows.map{current->
                                                             if(current.optJSONObject("actor")?.optInt("user_id")==id)
                                                                 JSONObject(current.toString()).put("actor",JSONObject(current.getJSONObject("actor").toString())
                                                                     .put("following",updated.optBoolean("following"))) else current
@@ -1963,20 +1986,19 @@ internal fun ServerAppScreenContent(baseUrl: String, testApi: LayaliApi? = null)
                                     }
                                     if (row.has("read_at")&&row.isNull("read_at")) TextButton(enabled=!loading&&!submitting,onClick = { perform {
                                         val ownerId=profile.optInt("id")
-                                        val rowId=row.optLong("id",-1L)
-                                        if(rowId<=0)return@perform
+                                        val session=api.token ?: return@perform
+                                        val rowId=row.notificationRowId() ?: return@perform
+                                        if(!notificationScopeCurrent(ownerId,session,true))return@perform
                                         noticeReadEpoch++
                                         try{
                                             val ack=api.request("/api/notifications","POST",
                                                 JSONObject().put("ids",org.json.JSONArray().put(rowId)))
-                                            if(!notificationReadAcknowledged(ack,1))throw IllegalStateException("notification_read_unacknowledged")
-                                            if(page=="الإشعارات"&&ownerId==profile.optInt("id")){
-                                                rows=rows.map{current->if(current.optLong("id")==rowId)
-                                                    JSONObject(current.toString()).put("read_at",true)else current}
-                                                val serverCount=ack.notificationUnreadCount()
-                                                    ?:api.request("/api/notifications?limit=1").notificationUnreadCount()
-                                                if(ownerId==profile.optInt("id"))serverCount?.let{unreadNotifications=it}
-                                            }
+                                            if(!notificationScopeCurrent(ownerId,session,true))return@perform
+                                            val serverCount=ack.notificationUnreadCount()
+                                            if(!notificationReadAcknowledged(ack,1)||serverCount==null)throw IllegalStateException("notification_read_unacknowledged")
+                                            notificationRows=notificationRows.map{current->if(current.notificationRowId()==rowId)
+                                                JSONObject(current.toString()).put("read_at",java.time.Instant.now().toString())else current}
+                                            unreadNotifications=serverCount
                                         }finally{noticeReadEpoch++}
                                     } }) { Text("تعليم كمقروء") }
                                 } }
@@ -2007,7 +2029,9 @@ internal fun ServerAppScreenContent(baseUrl: String, testApi: LayaliApi? = null)
                                     if(session==null||owner<=0||conversationRowsOwner!=owner||conversationRowsInbox!=inboxMode)return@launch
                                     val result=api.request("/api/conversations?inbox=$inboxMode&before=$cursor")
                                     if(api.token!=session||profile.optInt("id")!=owner||loadedRowsScreen!="دردشة"||conversationRowsOwner!=owner||conversationInbox!=inboxMode||conversationRowsInbox!=inboxMode)return@launch
-                                    requestsUnread=result.optInt("requests_unread",requestsUnread).coerceAtLeast(0)
+                                    val count=strictNonnegativeCount(result.opt("requests_unread"))
+                                    if(result.has("requests_unread")&&count==null)throw IllegalStateException("invalid_conversation_response")
+                                    if(count!=null)requestsUnread=count
                                     rows=(rows+result.rows()).distinctBy{it.optInt("id")}
                                     nextConversations=result.optString("next_cursor").takeUnless{it=="null"}.orEmpty()
                                 }
@@ -2492,10 +2516,17 @@ private fun ReelItemView(
     onUnlocked: (JSONObject) -> Unit = {}
 ) {
     val locked = row.optBoolean("locked")
-    val url = row.optString("video_url")
+    val sourceUrl = row.optString("video_url")
+    val reelId = row.positiveServerId("id")
     val context = LocalContext.current
+    var refreshedUrl by remember(reelId, sourceUrl, locked) { mutableStateOf<String?>(null) }
+    val url = refreshedUrl ?: sourceUrl
     var isPlaying by remember(url) { mutableStateOf(active) }
-    var retryKey by remember(url) { mutableIntStateOf(0) }
+    var retryKey by remember(reelId, sourceUrl) { mutableIntStateOf(0) }
+    var handledRetry by remember(reelId, sourceUrl) { mutableIntStateOf(0) }
+    var refreshing by remember(reelId, sourceUrl) { mutableStateOf(false) }
+    var refreshError by remember(reelId, sourceUrl) { mutableStateOf<String?>(null) }
+    var retryPositionMs by remember(reelId, sourceUrl) { mutableLongStateOf(initialPositionMs) }
     var playbackError by remember(url, active, locked, retryKey) { mutableStateOf<String?>(null) }
     var buffering by remember(url, active, locked, retryKey) { mutableStateOf(true) }
     var muted by remember(url) { mutableStateOf(false) }
@@ -2574,14 +2605,39 @@ private fun ReelItemView(
 
 
     LaunchedEffect(active) { isPlaying = active }
+    // Grants expire. Retry must ask the authenticated feed for this exact reel,
+    // not re-use a stale grant or call the coin-unlock endpoint.
+    LaunchedEffect(active, retryKey, reelId, sourceUrl, locked) {
+        if (!active || locked || reelId == null) {
+            refreshing = false
+            return@LaunchedEffect
+        }
+        if (retryKey == handledRetry) return@LaunchedEffect
+        handledRetry = retryKey
+        refreshing = true
+        refreshedUrl = "" // discard old grant before asking; never fall back on denial
+        refreshError = null
+        try {
+            val response = api.request("/api/reels?reel_id=$reelId")
+            val fresh = freshReelPlaybackUrl(response, reelId, api.origin, sourceUrl)
+            if (fresh == null) refreshError = "هذا الريل غير متاح حاليًا."
+            else refreshedUrl = fresh
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            refreshError = "تعذّر تحديث رابط الفيديو. أعد المحاولة."
+        } finally {
+            refreshing = false
+        }
+    }
     // A player is owned by the current page only. Swiping releases its decoder.
     val holder = remember { arrayOfNulls<PlayerView>(1) }
-    val player = remember(url, active, locked, retryKey) {
-        if (active && !locked && url.startsWith("https://")) {
+    val player = remember(url, active, locked, refreshing) {
+        if (active && !locked && !refreshing && url.startsWith("https://")) {
             ExoPlayer.Builder(context).build().apply {
                 repeatMode = Player.REPEAT_MODE_ONE
                 setMediaItem(MediaItem.fromUri(url))
-                if (initialPositionMs > 0L) seekTo(initialPositionMs)
+                if (retryPositionMs > 0L) seekTo(retryPositionMs)
                 prepare()
             }
         } else null
@@ -2698,7 +2754,7 @@ private fun ReelItemView(
                 if(unlockBusy)CircularProgressIndicator(color=Color.White)
             }
         }
-        if(active && !locked && (playbackError != null || !url.startsWith("https://"))) {
+        if(active && !locked && !refreshing && (refreshError != null || playbackError != null || !url.startsWith("https://"))) {
             Column(
                 modifier = Modifier.align(Alignment.Center).padding(24.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
@@ -2706,16 +2762,18 @@ private fun ReelItemView(
             ) {
                 Icon(Icons.Rounded.ErrorOutline, "خطأ تشغيل", tint = Color.White, modifier = Modifier.size(36.dp))
                 Text(
-                    playbackError ?: "رابط الفيديو غير صالح.",
+                    refreshError ?: playbackError ?: "رابط الفيديو غير صالح.",
                     color = Color.White, fontSize = 15.sp
                 )
-                if(url.startsWith("https://")) Button(onClick = {
-                    playbackError = null
-                    buffering = true
-                    retryKey++
+                if(reelId != null) Button(onClick = {
+                    if (!refreshing) {
+                        retryPositionMs = player?.currentPosition?.coerceAtLeast(0L) ?: retryPositionMs
+                        refreshing = true
+                        retryKey++
+                    }
                 }) { Text("إعادة المحاولة") }
             }
-        } else if(active && !locked && buffering) {
+        } else if(active && !locked && (refreshing || buffering)) {
             CircularProgressIndicator(
                 modifier = Modifier.align(Alignment.Center),
                 color = Color.White
@@ -2724,7 +2782,7 @@ private fun ReelItemView(
 
         // Preview a scrub visually and issue a single seek on release. Seeking
         // on every pointer movement repeatedly restarts network range requests.
-        if (active && !locked && playbackError == null && !buffering) {
+        if (active && !locked && !refreshing && refreshError == null && playbackError == null && !buffering) {
             val fraction = seekPreview ?: if (durationMs > 0)
                 (positionMs.toFloat() / durationMs).coerceIn(0f, 1f) else 0f
             val displayedMs = seekPreview?.let { (durationMs * it).toLong() } ?: positionMs
@@ -2917,6 +2975,7 @@ private fun ReelItemView(
 }
 
 private fun friendlyError(code: String?): String = when (code) {
+    "notification_read_unacknowledged" -> "تعذّر تأكيد تعليم الإشعار كمقروء. أعد المحاولة."
     "authentication_required", "invalid_session" -> "انتهت جلسة الدخول. أدخل بريدك الإلكتروني وكلمة المرور للمتابعة."
     "invalid_credentials" -> "البريد الإلكتروني أو كلمة المرور غير صحيحين. إذا لم تُنشئ حسابًا بعد، اضغط «أنشئ حسابًا»."
     "invalid_username" -> "اسم المستخدم يبدأ بحرف إنجليزي ويحتوي 3–30 خانة من الحروف والأرقام والنقطة أو الشرطة السفلية."
