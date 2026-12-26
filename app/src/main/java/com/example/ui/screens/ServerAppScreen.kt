@@ -1256,7 +1256,7 @@ internal fun ServerAppScreenContent(baseUrl: String, testApi: LayaliApi? = null)
                         onBroadcast={selectedHomeRoomId="";open(HomeBroadcastSetupRoute)},
                         onCreate={showCreationSheet=true}, onWallet={buyCredits()},
                         onSaved={open("المحفوظات")}, onRefresh={revision++},
-                        onSupport={open("الدعم وخدمة العملاء")})
+                        onSupport={open("الدعم وخدمة العملاء")},following=followingOnly,onFollowing={followingOnly=it})
                 } else if (screen != "حسابي" && screen != "صفحة المذيعة" && !fullScreenReels) TopAppBar(
                     title = {
                         if (screen == "تصفح") Text("Relaxia", fontSize = 23.sp, fontWeight = FontWeight.Bold)
@@ -1449,7 +1449,7 @@ internal fun ServerAppScreenContent(baseUrl: String, testApi: LayaliApi? = null)
                         ) { Icon(Icons.Rounded.ArrowForward, "رجوع", tint=Color.White) }
                     }
                 } else PullToRefreshBox(isRefreshing = loading || (screen=="تصفح" && homePhotosLoading), onRefresh = { if (!loading && (screen!="تصفح" || !homePhotosLoading)) revision++ }, modifier = Modifier.weight(1f)) {
-                LazyColumn(Modifier.fillMaxSize().then(if (screen == "المحفظة") Modifier.imePadding() else Modifier), state=mainListState, contentPadding = PaddingValues(top = 6.dp, bottom = when(screen) {"العرض"->68.dp;"تصفح"->12.dp;else->24.dp}), verticalArrangement = Arrangement.spacedBy(if (screen == "تصفح") 8.dp else 12.dp)) {
+                LazyColumn(Modifier.fillMaxSize().then(if (screen == "المحفظة") Modifier.imePadding() else Modifier), state=mainListState, contentPadding = PaddingValues(top = if(screen=="تصفح") 2.dp else 6.dp, bottom = when(screen) {"العرض"->68.dp;"تصفح"->12.dp;else->24.dp}), verticalArrangement = Arrangement.spacedBy(if (screen == "تصفح") 4.dp else 12.dp)) {
                     if ((loading && rows.isEmpty() && screen in listOf("دردشة", "الحجوزات", "المحفوظات", "ريلز")) || (loading && services.isEmpty() && screen == "العرض") || (loading&&notificationRows.isEmpty()&&screen=="الإشعارات")) item { LuxurySkeletonCards() }
                     when (screen) {
                         "تصفح" -> {
@@ -1466,13 +1466,10 @@ internal fun ServerAppScreenContent(baseUrl: String, testApi: LayaliApi? = null)
                             item(key="suggested_reels"){
                                 ServerHomeReelCovers(homeReels, onOpenReel={enterReels(target=it.toString(),preview=it)},
                                     onOpenAll={enterReels()}, following=followingOnly,
-                                    onFollowing={followingOnly=it},
-                                    onCreator={showCreator(it)},loading=homeReelsLoading,unavailable=homeReelsFailed)
+                                    loading=homeReelsLoading,unavailable=homeReelsFailed)
                             }
                             item(key = "home_feed_heading") {
-                                Row(Modifier.fillMaxWidth().padding(horizontal=14.dp,vertical=4.dp),verticalAlignment=Alignment.CenterVertically){
-                                    Icon(Icons.Rounded.Groups,null,Modifier.size(26.dp),tint=MaterialTheme.colorScheme.primary)
-                                    Spacer(Modifier.width(5.dp))
+                                Row(Modifier.fillMaxWidth().padding(horizontal=12.dp,vertical=4.dp),verticalAlignment=Alignment.CenterVertically){
                                     Text("المجتمع",style=MaterialTheme.typography.titleMedium,fontWeight=FontWeight.Bold)
                                 }
                             }
@@ -1481,7 +1478,7 @@ internal fun ServerAppScreenContent(baseUrl: String, testApi: LayaliApi? = null)
                             }
                             items(homePhotos,key={ "feed-photo-"+it.optInt("id") }) { photo ->
                                 val id=photo.optInt("id")
-                                Column(Modifier.fillMaxWidth().padding(horizontal=14.dp)) {
+                                Column(Modifier.fillMaxWidth().padding(horizontal=10.dp)) {
                                     CreatorContentCard(api, photo,
                                         photo.optInt("owner_id")==profile.optInt("id"),
                                         onChanged={updated->homePhotos=homePhotos.map {

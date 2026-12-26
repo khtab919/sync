@@ -55,23 +55,17 @@ internal fun RelaxiaActiveHomeStreams(
             items(visible,key={it.optString("id")}){room->
                 val name=room.publicAccountName("owner_name")
                 val audio=room.optString("mode")=="audio"
-                Column(Modifier.width(width).clickable{onOpenRoom(room)}.semantics{contentDescription=name}.padding(vertical=2.dp),
+                Column(Modifier.width(width).clickable{onOpenRoom(room)}.semantics{
+                    contentDescription=buildList{add(name);add(if(audio)"غرفة صوتية"else "بث فيديو"); if(room.has("viewers")&&room.optLong("viewers",-1)>=0)add("عدد المشاهدين ${room.optLong("viewers")}")}.joinToString("، ")
+                }.padding(vertical=2.dp),
                     horizontalAlignment=Alignment.CenterHorizontally) {
-                    Box(Modifier.size(width.coerceAtMost(64.dp)).border(1.5.dp,Color(0xFFD63069),CircleShape),contentAlignment=Alignment.Center) {
+                    Box(Modifier.size(width.coerceAtMost(64.dp)).border(1.5.dp,MaterialTheme.colorScheme.primary,CircleShape),contentAlignment=Alignment.Center) {
                         ReferenceAvatar(name,room.optInt("selected_frame"),(width-7.dp).coerceAtMost(57.dp).value.toInt(),room.optString("avatar_url"))
                         Text("مباشر",Modifier.align(Alignment.BottomCenter)
                             .background(Color(0xFFC62838),RoundedCornerShape(5.dp)).padding(horizontal=6.dp,vertical=1.dp),
                             fontSize=10.sp,fontWeight=FontWeight.Bold,color=Color.White)
                     }
-                    Text(name,style=MaterialTheme.typography.labelSmall,fontSize=10.sp,maxLines=1,
-                        overflow=TextOverflow.Ellipsis,color=MaterialTheme.colorScheme.onSurface)
-                    Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(2.dp)) {
-                        if(audio)Icon(Icons.Rounded.Mic,"غرفة صوتية",Modifier.size(12.dp),tint=MaterialTheme.colorScheme.primary)
-                        if(room.has("viewers")&&room.optLong("viewers",-1)>=0){
-                            Icon(Icons.Rounded.Visibility,"عدد المشاهدين",Modifier.size(12.dp))
-                            Text(room.optLong("viewers").toString(),fontSize=10.sp,maxLines=1)
-                        }
-                    }
+
                 }
             }
         }

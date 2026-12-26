@@ -1,6 +1,7 @@
 package com.example.ui.screens
 
 import androidx.compose.foundation.layout.*
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.clickable
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.material.icons.rounded.Verified
@@ -74,7 +75,7 @@ internal fun CreatorContentCard(
             finally{busy=false}
         }
     }
-    Card(Modifier.fillMaxWidth(),shape=RoundedCornerShape(if(homePresentation) 14.dp else 20.dp),
+    Card(Modifier.fillMaxWidth(),shape=RoundedCornerShape(if(fixedCommunityPhoto) 18.dp else if(homePresentation) 14.dp else 20.dp),
         colors=CardDefaults.cardColors(containerColor=MaterialTheme.colorScheme.surface)){
         Column(Modifier.fillMaxWidth().padding(if(homePresentation) 8.dp else 14.dp),verticalArrangement=Arrangement.spacedBy(if(homePresentation) 4.dp else 9.dp)){
             Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
@@ -114,7 +115,7 @@ internal fun CreatorContentCard(
             if(!homePresentation || item.optString("caption").isNotBlank()) Text(if(homePresentation)item.optString("caption") else title,style=if(homePresentation)MaterialTheme.typography.bodyMedium else MaterialTheme.typography.titleMedium,fontWeight=FontWeight.Bold)
             if(image.startsWith("https://")){
                 Box(Modifier.fillMaxWidth().then(when {
-                    fixedCommunityPhoto -> Modifier.aspectRatio(2.0f).testTag("community-photo-$id")
+                    fixedCommunityPhoto -> Modifier.aspectRatio(2.0f).clip(RoundedCornerShape(12.dp)).testTag("community-photo-$id")
                     homePresentation -> Modifier.aspectRatio(photoAspect.coerceIn(1f,3f))
                     else -> Modifier.height(210.dp)
                 })){
@@ -146,7 +147,7 @@ internal fun CreatorContentCard(
             if(homePresentation && type=="photo"){
                 val share=photoShareReference(item,api.origin)
                 val canLike=item.optInt("engagement_version")>=1 && item.optBoolean("can_like") && !locked && !mine
-                HorizontalDivider(color=MaterialTheme.colorScheme.outlineVariant)
+                if(!fixedCommunityPhoto)HorizontalDivider(color=MaterialTheme.colorScheme.outlineVariant)
                 Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(2.dp)){
                     if(canLike) TextButton(enabled=!likeBusy,onClick={
                         likeBusy=true;error=""

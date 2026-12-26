@@ -126,7 +126,7 @@ class RoyalHomeReferenceTest {
         }else compose.waitUntil(10000){compose.onAllNodesWithContentDescription("ريل تجريبي 1",substring=true).fetchSemanticsNodes().isNotEmpty()}
         compose.waitUntil(10000){compose.onAllNodesWithText(if(ownFirstPhoto)"صورة تجريبية 1" else "ليان").fetchSemanticsNodes().isNotEmpty()}
     }
-    private fun snapshot(name:String,minImages:Int=10){
+    private fun snapshot(name:String,minImages:Int=9){
         compose.waitUntil(10000){generatedFetches.get()>=minImages}
         compose.waitForIdle()
         compose.runOnIdle{
@@ -145,7 +145,9 @@ class RoyalHomeReferenceTest {
         compose.onNodeWithContentDescription("الإشعارات").assertIsDisplayed()
         compose.onNodeWithText("استكشف").assertIsDisplayed()
         compose.onNodeWithText("نور").assertIsDisplayed()
-        (1..4).forEach { i->compose.onNodeWithContentDescription("ريل تجريبي $i",substring=true).assertIsDisplayed() }
+        (1..3).forEach { i->compose.onNodeWithContentDescription("ريل تجريبي $i",substring=true).assertIsDisplayed() }
+        compose.onNodeWithContentDescription("ريل تجريبي 4",substring=true).assertDoesNotExist()
+        (1..3).forEach { i-> val b=compose.onNodeWithTag("home-reel-cover-$i",useUnmergedTree=true).fetchSemanticsNode().boundsInRoot; assertTrue(kotlin.math.abs(b.width-b.height)<=1f) }
         (1..5).forEach { i->compose.onNodeWithContentDescription("حساب تجريبي $i",substring=true).assertIsDisplayed() }
         compose.onNodeWithText("المجتمع").assertIsDisplayed()
         compose.onNodeWithText("ليان").assertIsDisplayed()
@@ -158,6 +160,7 @@ class RoyalHomeReferenceTest {
         compose.onAllNodesWithContentDescription("مشاركة",substring=true).onFirst().assertIsDisplayed()
         compose.onNodeWithText("ابدأ بث").assertDoesNotExist()
         compose.onNodeWithText("البث والغرف").assertDoesNotExist()
+        compose.onNodeWithContentDescription("خيارات التصفح").performClick()
         compose.onNodeWithText("أتابعهم").assertIsDisplayed().performClick()
         compose.waitUntil(10000){requests.contains("/api/reels?following=1")}
         compose.waitUntil(10000){requests.any{it.startsWith("/api/paid-posts?")&&it.contains("following=1")}}
@@ -209,9 +212,9 @@ class RoyalHomeReferenceTest {
                 val bounds=compose.onNodeWithContentDescription(label).assertIsDisplayed().fetchSemanticsNode().boundsInRoot
                 assertTrue("48dp header target: "+bounds,bounds.width>=47f&&bounds.height>=47f)
             }
-            (1..4).forEach{i->compose.onNodeWithContentDescription("ريل تجريبي $i",substring=true).assertIsDisplayed()}
+            (1..3).forEach{i->compose.onNodeWithContentDescription("ريل تجريبي $i",substring=true).assertIsDisplayed()}
             compose.onNodeWithContentDescription("عرض الكل").assertIsDisplayed()
-            compose.onNodeWithText("أتابعهم").assertIsDisplayed()
+            compose.onNodeWithText("أتابعهم").assertDoesNotExist()
             compose.onNodeWithText("المجتمع").assertExists()
             snapshot(name,4)
         }finally{prefs.edit().remove("dark").commit()}

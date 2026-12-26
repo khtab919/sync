@@ -47,10 +47,10 @@ class HomeStripStateTest {
         compose.onNodeWithText("مباشر").assertDoesNotExist()
         compose.onNodeWithText("استعراض").performClick()
         compose.runOnIdle{assertEquals(1,browses);assertEquals(0,openings);failure.value=false}
-        compose.onNodeWithContentDescription("اختبار حقيقي").assertIsDisplayed()
+        compose.onNodeWithContentDescription("اختبار حقيقي",substring=true).assertIsDisplayed()
         compose.onNodeWithText("معاينات الريلز غير متاحة الآن").assertIsDisplayed()
         compose.onAllNodesWithContentDescription("تشغيل").assertCountEquals(0)
-        compose.onNodeWithContentDescription("اختبار حقيقي").performClick()
+        compose.onNodeWithContentDescription("اختبار حقيقي",substring=true).performClick()
         compose.runOnIdle{assertEquals(1,openings)}
     }
 }
