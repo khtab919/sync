@@ -1,7 +1,7 @@
-name: Relaxia 11.7.38 integrated second-wave visual QA only
+name: Relaxia 11.7.38 reel grant refresh (QA only, unsigned)
 on:
   push:
-    branches: [review/relaxia-1138-secondwave-integrated-20261226]
+    branches: [review/relaxia-1138-reel-grant-retry-20261226]
   workflow_dispatch:
 permissions:
   contents: read
@@ -9,7 +9,7 @@ env:
   LAYALI_API_URL: https://qa.invalid
 jobs:
   unsigned-review:
-    if: github.ref == 'refs/heads/review/relaxia-1138-secondwave-integrated-20261226'
+    if: github.ref == 'refs/heads/review/relaxia-1138-reel-grant-retry-20261226'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4

@@ -2492,10 +2492,17 @@ private fun ReelItemView(
     onUnlocked: (JSONObject) -> Unit = {}
 ) {
     val locked = row.optBoolean("locked")
-    val url = row.optString("video_url")
+    val sourceUrl = row.optString("video_url")
+    val reelId = row.positiveServerId("id")
     val context = LocalContext.current
+    var refreshedUrl by remember(reelId, sourceUrl, locked) { mutableStateOf<String?>(null) }
+    val url = refreshedUrl ?: sourceUrl
     var isPlaying by remember(url) { mutableStateOf(active) }
-    var retryKey by remember(url) { mutableIntStateOf(0) }
+    var retryKey by remember(reelId, sourceUrl) { mutableIntStateOf(0) }
+    var handledRetry by remember(reelId, sourceUrl) { mutableIntStateOf(0) }
+    var refreshing by remember(reelId, sourceUrl) { mutableStateOf(false) }
+    var refreshError by remember(reelId, sourceUrl) { mutableStateOf<String?>(null) }
+    var retryPositionMs by remember(reelId, sourceUrl) { mutableLongStateOf(initialPositionMs) }
     var playbackError by remember(url, active, locked, retryKey) { mutableStateOf<String?>(null) }
     var buffering by remember(url, active, locked, retryKey) { mutableStateOf(true) }
     var muted by remember(url) { mutableStateOf(false) }
@@ -2574,14 +2581,39 @@ private fun ReelItemView(
 
 
     LaunchedEffect(active) { isPlaying = active }
+    // Grants expire. Retry must ask the authenticated feed for this exact reel,
+    // not re-use a stale grant or call the coin-unlock endpoint.
+    LaunchedEffect(active, retryKey, reelId, sourceUrl, locked) {
+        if (!active || locked || reelId == null) {
+            refreshing = false
+            return@LaunchedEffect
+        }
+        if (retryKey == handledRetry) return@LaunchedEffect
+        handledRetry = retryKey
+        refreshing = true
+        refreshedUrl = "" // discard old grant before asking; never fall back on denial
+        refreshError = null
+        try {
+            val response = api.request("/api/reels?reel_id=$reelId")
+            val fresh = freshReelPlaybackUrl(response, reelId, api.origin, sourceUrl)
+            if (fresh == null) refreshError = "هذا الريل غير متاح حاليًا."
+            else refreshedUrl = fresh
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            refreshError = "تعذّر تحديث رابط الفيديو. أعد المحاولة."
+        } finally {
+            refreshing = false
+        }
+    }
     // A player is owned by the current page only. Swiping releases its decoder.
     val holder = remember { arrayOfNulls<PlayerView>(1) }
-    val player = remember(url, active, locked, retryKey) {
-        if (active && !locked && url.startsWith("https://")) {
+    val player = remember(url, active, locked, refreshing) {
+        if (active && !locked && !refreshing && url.startsWith("https://")) {
             ExoPlayer.Builder(context).build().apply {
                 repeatMode = Player.REPEAT_MODE_ONE
                 setMediaItem(MediaItem.fromUri(url))
-                if (initialPositionMs > 0L) seekTo(initialPositionMs)
+                if (retryPositionMs > 0L) seekTo(retryPositionMs)
                 prepare()
             }
         } else null
@@ -2698,7 +2730,7 @@ private fun ReelItemView(
                 if(unlockBusy)CircularProgressIndicator(color=Color.White)
             }
         }
-        if(active && !locked && (playbackError != null || !url.startsWith("https://"))) {
+        if(active && !locked && !refreshing && (refreshError != null || playbackError != null || !url.startsWith("https://"))) {
             Column(
                 modifier = Modifier.align(Alignment.Center).padding(24.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
@@ -2706,16 +2738,18 @@ private fun ReelItemView(
             ) {
                 Icon(Icons.Rounded.ErrorOutline, "خطأ تشغيل", tint = Color.White, modifier = Modifier.size(36.dp))
                 Text(
-                    playbackError ?: "رابط الفيديو غير صالح.",
+                    refreshError ?: playbackError ?: "رابط الفيديو غير صالح.",
                     color = Color.White, fontSize = 15.sp
                 )
-                if(url.startsWith("https://")) Button(onClick = {
-                    playbackError = null
-                    buffering = true
-                    retryKey++
+                if(reelId != null) Button(onClick = {
+                    if (!refreshing) {
+                        retryPositionMs = player?.currentPosition?.coerceAtLeast(0L) ?: retryPositionMs
+                        refreshing = true
+                        retryKey++
+                    }
                 }) { Text("إعادة المحاولة") }
             }
-        } else if(active && !locked && buffering) {
+        } else if(active && !locked && (refreshing || buffering)) {
             CircularProgressIndicator(
                 modifier = Modifier.align(Alignment.Center),
                 color = Color.White
@@ -2724,7 +2758,7 @@ private fun ReelItemView(
 
         // Preview a scrub visually and issue a single seek on release. Seeking
         // on every pointer movement repeatedly restarts network range requests.
-        if (active && !locked && playbackError == null && !buffering) {
+        if (active && !locked && !refreshing && refreshError == null && playbackError == null && !buffering) {
             val fraction = seekPreview ?: if (durationMs > 0)
                 (positionMs.toFloat() / durationMs).coerceIn(0f, 1f) else 0f
             val displayedMs = seekPreview?.let { (durationMs * it).toLong() } ?: positionMs
