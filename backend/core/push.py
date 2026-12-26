@@ -37,6 +37,16 @@ def send_one():
     # No credentials: leave the outbox intact and report unconfigured status.
     project=os.environ.get('FCM_PROJECT_ID','')
     if not project:return False
+    from .fcm_credentials import JSON_ENV,FCM_SCOPE,FcmCredentialError,json_credentials
+    configured_credentials=None
+    if JSON_ENV in os.environ:
+        # A staged but disabled sealed credential must never send, even if
+        # someone accidentally invokes the management command directly.
+        if os.environ.get('LAYALI_PUSH_ENABLED')!='1':return False
+        # Invalid explicit credentials must not consume outbox attempts or
+        # fall back to any other account.
+        try:configured_credentials=json_credentials(project,os.environ[JSON_ENV])
+        except FcmCredentialError:return False
     now=timezone.now()
     with transaction.atomic():
         row=PushDelivery.objects.select_for_update(skip_locked=True).filter(sent_at__isnull=True,failed=False,available_at__lte=now).order_by('id').first()
@@ -56,7 +66,10 @@ def send_one():
     try:
         import google.auth
         from google.auth.transport.requests import Request as AuthRequest
-        credentials,_=google.auth.default(scopes=['https://www.googleapis.com/auth/firebase.messaging'])
+        if configured_credentials is None:
+            credentials,_=google.auth.default(scopes=[FCM_SCOPE])
+        else:
+            credentials=configured_credentials
         credentials.refresh(AuthRequest())
         data={'category':row.category,'target':row.target,'account_id':str(row.recipient_id),'title':row.title,'event_id':str(row.pk)}
         if row.category=='calls':
