@@ -1,4 +1,4 @@
-name: Relaxia 11.7.37 community photo 2.2 only unsigned release review
+name: Relaxia 11.7.37 community photo 2.0 only unsigned release review
 on:
   push:
     branches: [review/relaxia-11-7-37-photo-ratio-20261226]

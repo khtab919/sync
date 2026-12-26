@@ -114,7 +114,7 @@ internal fun CreatorContentCard(
             if(!homePresentation || item.optString("caption").isNotBlank()) Text(if(homePresentation)item.optString("caption") else title,style=if(homePresentation)MaterialTheme.typography.bodyMedium else MaterialTheme.typography.titleMedium,fontWeight=FontWeight.Bold)
             if(image.startsWith("https://")){
                 Box(Modifier.fillMaxWidth().then(when {
-                    fixedCommunityPhoto -> Modifier.aspectRatio(2.2f).testTag("community-photo-$id")
+                    fixedCommunityPhoto -> Modifier.aspectRatio(2.0f).testTag("community-photo-$id")
                     homePresentation -> Modifier.aspectRatio(photoAspect.coerceIn(1f,3f))
                     else -> Modifier.height(210.dp)
                 })){

@@ -138,12 +138,12 @@ class RoyalHomeReferenceTest {
         (1..5).forEach { i->compose.onNodeWithContentDescription("حساب تجريبي $i",substring=true).assertIsDisplayed() }
         compose.onNodeWithText("المجتمع").assertIsDisplayed()
         compose.onNodeWithText("ليان").assertIsDisplayed()
-        // 1100x500 and 880x400 are both 2.2:1. Check actual pixel layout at every
+        // 1100x550 and 880x440 are both 2.0:1. Check actual pixel layout at every
         // fixture width/theme; round-off is permitted only up to one display pixel.
         val photoBounds=compose.onNodeWithTag("community-photo-91",useUnmergedTree=true)
             .assertIsDisplayed().fetchSemanticsNode().boundsInRoot
-        org.junit.Assert.assertTrue("community photo frame must be 2.2:1: $photoBounds",
-            kotlin.math.abs(photoBounds.height-photoBounds.width/2.2f)<=1f)
+        org.junit.Assert.assertTrue("community photo frame must be 2.0:1: $photoBounds",
+            kotlin.math.abs(photoBounds.height-photoBounds.width/2.0f)<=1f)
         compose.onAllNodesWithContentDescription("مشاركة",substring=true).onFirst().assertIsDisplayed()
         compose.onNodeWithText("ابدأ بث").assertDoesNotExist()
         compose.onNodeWithText("البث والغرف").assertDoesNotExist()
