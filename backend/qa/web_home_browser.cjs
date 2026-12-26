@@ -21,11 +21,12 @@ print(render_to_string('core/web_portal.html', {
   const errors = [];
   page.on('pageerror', e=>errors.push(e.message));
   page.setDefaultTimeout(6000);
-  const clip = execFileSync('ffmpeg',['-v','error','-f','lavfi','-i','testsrc2=size=180x240:rate=10','-t','4','-c:v','libvpx','-f','webm','pipe:1']);
+  const clipPath = path.join(process.env.RUNNER_TEMP,'web-home.mp4');
+  execFileSync('ffmpeg',['-v','error','-f','lavfi','-i','testsrc2=size=180x240:rate=10','-t','4','-c:v','libx264','-movflags','faststart','-y',clipPath]);
   await page.route('**/*', route=>{
     const url = new URL(route.request().url()).pathname;
     if(url==='/web/')return route.fulfill({body:html,contentType:'text/html; charset=utf-8'});
-    if(url==='/clip.mp4')return route.fulfill({body:clip,contentType:'video/webm'});
+    if(url==='/clip.mp4')return route.fulfill({path:clipPath,contentType:'video/mp4'});
     if(url.startsWith('/web/api/'))return route.fulfill({json:{liked:true,items:[{name:'Name',body:'Hello'}]}});
     if(['/static/core/web-full.js','/static/core/web-portal.css'].includes(url))return route.fulfill({path:path.join(root,'core',url)});
     return route.abort();

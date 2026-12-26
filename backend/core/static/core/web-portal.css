@@ -6,7 +6,7 @@
 .section-row a:last-child{color:#abcaff;font-size:.88rem;padding:10px}
 .section-row+.tabs{margin-bottom:8px;padding-bottom:6px}
 .broadcasts,.suggestions{display:grid;grid-auto-flow:column;gap:8px;overflow-x:auto;scroll-snap-type:x proximity;scrollbar-width:thin;padding:4px 0}
-.broadcasts{grid-auto-columns:min(86px,calc((100% - 32px)/5))}
+.broadcasts{grid-auto-columns:calc((100% - 32px)/5)}
 .broadcasts button,.clip,.photo-actions button{background:none;color:inherit;border:0;padding:0;cursor:pointer;width:100%}
 .broadcasts bdi,.clip span{display:block;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font-size:.78rem}
 .orb{position:relative;display:grid;place-items:center;width:min(54px,100%);aspect-ratio:1;border-radius:50%;background:linear-gradient(140deg,#346ad3,#112750);border:2px solid #91b7ff;margin:0 auto 9px}
