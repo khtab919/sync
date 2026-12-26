@@ -645,7 +645,7 @@ def reels(request):
         return JsonResponse({'id': reel.pk, 'status': 'published'}, status=201)
     from .feed_ranking import rank_feed
     from .models import ReelPreference
-    queryset=Reel.objects.filter(approved=True,active=True,owner__is_active=True).exclude(owner_id__in=visible_owners(request.actor)).select_related('owner','owner__profile','preview')
+    queryset=Reel.objects.filter(approved=True,active=True,owner_only=False,owner__is_active=True).exclude(owner_id__in=visible_owners(request.actor)).select_related('owner','owner__profile','preview')
     queryset=queryset.exclude(pk__in=ReelPreference.objects.filter(user=request.actor,hidden=True).values('reel_id'))
     if request.GET.get('owner'):queryset=queryset.filter(owner_id=int(request.GET['owner']))
     if request.GET.get('saved')=='1':queryset=queryset.filter(pk__in=ReelPreference.objects.filter(user=request.actor,saved=True).values('reel_id'))
@@ -679,7 +679,7 @@ def reels(request):
     for reel in reels:
         identity = identities[reel.owner_id]
         items.append({
-            'saved':reel.pk in saved_ids, 'share_url':request.build_absolute_uri('/s/reel/'+str(reel.pk)), 'caption':reel.caption, 'id': reel.pk, 'owner_id': reel.owner_id,
+            'saved':reel.pk in saved_ids, 'share_url':request.build_absolute_uri('/s/reel/'+str(reel.pk)) if reel.approved and reel.active and not reel.owner_only and reel.price_cents==0 else '', 'caption':reel.caption, 'id': reel.pk, 'owner_id': reel.owner_id,
             **__import__('core.paid_content',fromlist=['reel_json']).reel_json(reel,request),
             'owner_name': identity['name'],
             'owner_username': '',
@@ -699,7 +699,7 @@ def reels(request):
 @endpoint(['POST'])
 def reel_like(request, reel_id):
     reel = Reel.objects.filter(
-        pk=reel_id, approved=True, active=True, owner__is_active=True
+        pk=reel_id, approved=True, active=True, owner_only=False, owner__is_active=True
     ).first()
     if reel is None or reel.owner_id in visible_owners(request.actor):
         raise ApiError('reel_unavailable', 404)
