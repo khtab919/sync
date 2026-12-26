@@ -1863,8 +1863,8 @@ internal fun ServerAppScreenContent(baseUrl: String, testApi: LayaliApi? = null)
                         "المحفظة" -> {
                             item { FormColumn {
                                 val ownWallet = walletAccountId == withdrawalAccountId && withdrawalAccountId > 0
-                                val balanceReady = ownWallet && !walletLoading && walletError.isBlank() &&
-                                    wallet.has("withdrawable_coins") && !wallet.isNull("withdrawable_coins")
+                                val withdrawable = walletWithdrawableCoins(wallet)
+                                val balanceReady = ownWallet && !walletLoading && walletError.isBlank() && withdrawable!=null
                                 val walletValuesReady=ownWallet && !walletLoading && walletError.isBlank()
                                 RoyalWalletBalanceCard(
                                     available=if(walletValuesReady)wallet.optLong("available_cents",-1).takeIf{it>=0}else null,
@@ -1873,9 +1873,9 @@ internal fun ServerAppScreenContent(baseUrl: String, testApi: LayaliApi? = null)
                                     loading=walletLoading
                                 )
                                 WithdrawalForm(
-                                    withdrawable = if (balanceReady) wallet.optLong("withdrawable_coins") else null,
+                                    withdrawable = if (balanceReady) withdrawable else null,
                                     balanceReady = balanceReady,
-                                    eligible = profile.optBoolean("publishing_allowed"),
+                                    eligible = balanceReady && walletWithdrawalEligible(wallet, profile.optBoolean("publishing_allowed")),
                                     amount = withdrawalAmount,
                                     onAmountChange = { withdrawalAmount = it; requestKey = UUID.randomUUID().toString() },
                                     network = withdrawalNetwork,
@@ -3153,6 +3153,7 @@ private fun friendlyError(code: String?): String = when (code) {
     "invalid_withdrawal_network_or_address" -> "عنوان المحفظة لا يطابق شبكة السحب المختارة."
     "invalid_amount_cents" -> "المبلغ خارج الحد المدعوم. راجع قيمة السحب."
     "idempotency_conflict" -> "لم يُؤكّد هذا الطلب. راجع الطلبات السابقة قبل إرسال طلب آخر."
+    "withdrawal_earnings_eligibility_required" -> "السحب غير متاح لهذا الحساب حاليًا. تحقّق من أهلية الأرباح وقيود السحب."
     "insufficient_withdrawable_earnings" -> "المبلغ يتجاوز أرباح الدعم والحجوزات المتاحة للسحب."
     "bank_exchange_rate_unavailable" -> "تعذّر جلب سعر الليرة التركية. أعد المحاولة بعد قليل."
     "insufficient_funds" -> "رصيدك المتاح لا يكفي لطلب السحب."

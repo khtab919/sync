@@ -1,4 +1,4 @@
-name: Relaxia 11.7.43 — native review and encrypted unsigned candidate
+name: Relaxia 11.7.44 — native review and encrypted unsigned candidate
 on:
   push:
     branches: [review/relaxia-1140-native-private-unsigned-20261226]
@@ -72,6 +72,7 @@ jobs:
             --tests 'com.example.ui.screens.RoyalHomeReferenceTest.homeDark360' \
             --tests 'com.example.ui.screens.RoyalHomeReferenceTest.largeDay320' \
             --tests com.example.ui.screens.PublicationLayoutTest \
+            --tests com.example.ui.screens.WithdrawalFormTest \
             --tests com.example.ui.screens.ReelProfileNavigationTest \
             --tests com.example.ui.screens.PublicationCommentsSheetTest \
             --tests com.example.ui.screens.ReferenceDesignTest \
@@ -102,7 +103,7 @@ jobs:
         run: |
           python3 - <<'PY'
           import pathlib,xml.etree.ElementTree as ET
-          for p in pathlib.Path('app/build/test-results/testDebugUnitTest').glob('TEST-*PublishingStudioFlowTest.xml'):
+          for p in pathlib.Path('app/build/test-results/testDebugUnitTest').glob('TEST-*WithdrawalFormTest.xml'):
               root=ET.parse(p).getroot()
               for fail in root.findall('.//failure'):
                   print((fail.attrib.get('message') or '')[:10000])
@@ -115,7 +116,7 @@ jobs:
           root=pathlib.Path('app/build/outputs/apk/release')
           meta=json.loads((root/'output-metadata.json').read_text()); element=meta['elements'][0]
           assert meta['applicationId']=='com.aistudio.layalilounge.x9m4kp'
-          assert element['versionCode']==84 and element['versionName']=='11.7.43'
+          assert element['versionCode']==85 and element['versionName']=='11.7.44'
           apk=root/'app-release-unsigned.apk'
           assert apk.is_file() and apk.stat().st_size>1000000
           with zipfile.ZipFile(apk) as z:
@@ -130,7 +131,7 @@ jobs:
           assert 'RELAXIA_API_DOMAIN_VERIFIED = false' in text
           assert 'RELAXIA_WEBSITE_VERIFIED = false' in text
           assert 'LAYALI_API_URL = "https://relaxia-mobile-production.up.railway.app"' in text
-          print('Verified 11.7.43/code84, exact production package, API alias gate OFF, website gate OFF')
+          print('Verified 11.7.44/code85, exact production package, API alias gate OFF, website gate OFF')
           PY
       - name: Verify unsigned candidate and collect SDK verification tools
         run: |
@@ -145,11 +146,11 @@ jobs:
           if "$tools_dir/apksigner" verify "$unsigned" > /dev/null 2>&1; then
             echo 'Unexpected signature in unsigned build'; exit 1
           fi
-          cp "$unsigned" "$root/Relaxia-11.7.43-API-REVIEW-UNSIGNED.apk"
+          cp "$unsigned" "$root/Relaxia-11.7.44-API-REVIEW-UNSIGNED.apk"
           "$tools_dir/aapt" dump badging "$unsigned" > "$RUNNER_TEMP/relaxia-badging.txt"
           head -1 "$RUNNER_TEMP/relaxia-badging.txt" > "$root/manifest-badging.txt"
           rm "$RUNNER_TEMP/relaxia-badging.txt"
-          grep -F "package: name='com.aistudio.layalilounge.x9m4kp' versionCode='84' versionName='11.7.43'" "$root/manifest-badging.txt"
+          grep -F "package: name='com.aistudio.layalilounge.x9m4kp' versionCode='85' versionName='11.7.44'" "$root/manifest-badging.txt"
           cp "$tools_dir/lib/apksigner.jar" "$root/apksigner.jar"
           cp "$tools_dir/aapt" "$root/aapt"
           cp "$tools_dir/zipalign" "$root/zipalign"
@@ -158,7 +159,7 @@ jobs:
           import pathlib,os,json,hashlib
           root=pathlib.Path(os.environ['CANDIDATE_DIR'])
           apk,=root.glob('*.apk')
-          info={'package':'com.aistudio.layalilounge.x9m4kp','version':'11.7.43','version_code':84,'revision':os.environ['GITHUB_SHA'],'api_origin':'https://relaxia-mobile-production.up.railway.app','api_gate':False,'website_gate':False,'signed':False,'apk_name':apk.name,'apk_bytes':apk.stat().st_size,'apk_sha256':hashlib.sha256(apk.read_bytes()).hexdigest()}
+          info={'package':'com.aistudio.layalilounge.x9m4kp','version':'11.7.44','version_code':85,'revision':os.environ['GITHUB_SHA'],'api_origin':'https://relaxia-mobile-production.up.railway.app','api_gate':False,'website_gate':False,'signed':False,'apk_name':apk.name,'apk_bytes':apk.stat().st_size,'apk_sha256':hashlib.sha256(apk.read_bytes()).hexdigest()}
           (root/'candidate-verification.json').write_text(json.dumps(info,indent=2)+'\n')
           print('Unsigned candidate APK SHA256:',info['apk_sha256'])
           PY
@@ -170,29 +171,29 @@ jobs:
           pub="$RUNNER_TEMP/relaxia-transport.crt"
           cat > "$pub" <<'EOF'
           -----BEGIN CERTIFICATE-----
-          MIIESzCCArOgAwIBAgIUGoHxT8FoUwa4ul73xjm5qTcpn9MwDQYJKoZIhvcNAQEL
-          BQAwNTEzMDEGA1UEAwwqUmVsYXhpYSAxMTQzIGVuY3J5cHRlZCBjYW5kaWRhdGUg
-          dHJhbnNwb3J0MB4XDTI2MTIyNjIyMzI1M1oXDTI2MTIyOTIyMzI1M1owNTEzMDEG
-          A1UEAwwqUmVsYXhpYSAxMTQzIGVuY3J5cHRlZCBjYW5kaWRhdGUgdHJhbnNwb3J0
-          MIIBojANBgkqhkiG9w0BAQEFAAOCAY8AMIIBigKCAYEAvya9yZVCvwfn/Vlu+Axv
-          URTUSQonLH+EQjZZa0MSmowXlqMpR8p9SbosbfjU/zkW/xSc2BtrkmpRTTpeSAq4
-          patc2MatfkuulfIuRTbK2mSah1yuY4rRAyOZ4rg/TuvmIiMyrR26lGj21UkQNNfD
-          oBDTWpELWPpTeAr9V49wJXvGszEbrWeQ7TNUQULxWN8KU6VEaR0UZtPRXJhcA2Mh
-          uAIFq/aplj2KvWI9FvFa5v9XgHYr730SjibtnzhlV1p8gR7b33RxbbYZ9EIwwO3R
-          YPBapiPAvD1s2IfQpz4NwBnrFlg4gwxZVFLBsAj7AcdzcgK6usPmRFu1rQh5uqJj
-          l3irqA6bxiRFsH8NnRurTsYkSt/OjMJbS3LmMOh5kf8eBiEVKrOGfUOx73EqkXL5
-          me5iXPoygy6waiU9ueEYkRjRKzuGOZEbgdIl/uVjpKRuH1orcWsfM8UxkQenAGXE
-          Pdys3YVsWM16IKMrNI6Kd9j6UgUA76GJTjNz9O54w8PJAgMBAAGjUzBRMB0GA1Ud
-          DgQWBBQVnWagxn5x/6wVdfHOgDxAKZ3XIzAfBgNVHSMEGDAWgBQVnWagxn5x/6wV
-          dfHOgDxAKZ3XIzAPBgNVHRMBAf8EBTADAQH/MA0GCSqGSIb3DQEBCwUAA4IBgQBy
-          Hcc8b1Q14Lt/qJHftFLbq0iQlnG/Dzd3K1zljZfCCRa+cfOy8EfKUJNLNH9PYq/R
-          A5Dpqqs2AyfbMaS52WQZlrM6DKfa5S6ylKCK8xAVftQNZ/0Qp6w9LqHD85nyT/qh
-          80immgZR8vwMP3HGFyi0YouXpnm2jq85I287/iuusaXh1X3bcSTWMQHfsu1nvphL
-          vPbBA1bU6JbV9xC7oqnWAKwXUzA9E869hfp/HabLHZxmu7gyFBN+AHmLoUKAhQnV
-          0o6ie4F0WR4kLFoV3Cmv9yW5eaSh9q1/LS7ddH4RJKhwvD3sl1Cq3APywb+dc11F
-          fIB7s+w7K7b9QWjYKQjW0HJJkSBXSahNtIK5+Fyx+ubu78DYYCbuMXSahKkoHVsm
-          mnvHMJUyK737fE0sAZqTKoAKOce3B+V8M13ae+51EMilEi6DVng55lh1uYdlF7uc
-          05H6amnZCsdY1hLhAbeJFd5hptmsiXSD5BsSCdYm2MJCZaZEBKGTi9rBAr4LSDk=
+          MIIESzCCArOgAwIBAgIUFABWryUTUPHox1A3x5hEbQjeyd4wDQYJKoZIhvcNAQEL
+          BQAwNTEzMDEGA1UEAwwqUmVsYXhpYSAxMTQ0IGVuY3J5cHRlZCBjYW5kaWRhdGUg
+          dHJhbnNwb3J0MB4XDTI2MTIyNjIzMDQ0MFoXDTI2MTIyOTIzMDQ0MFowNTEzMDEG
+          A1UEAwwqUmVsYXhpYSAxMTQ0IGVuY3J5cHRlZCBjYW5kaWRhdGUgdHJhbnNwb3J0
+          MIIBojANBgkqhkiG9w0BAQEFAAOCAY8AMIIBigKCAYEArCtlTvAo7zPuNYpTGsEv
+          0W5y3eJ12M0qwalFiPFU5Et5DqAIVfoLZ8+85HLB5CZnQv7JS7oeFXqAz/msfTPg
+          kL+qni4LswvOwkpTY1hCDIjQ3CDhyx+sOI/fDHslGpqaZCdnlJrZ7Hk7Rze0jGxy
+          LjUFq0cH8o6KEd39CwSMe2dykEOyHCmz5rwpl/k+LxEfPvePmU7cC7pcH2unXd7C
+          sONejRPIUf+zwN+DkETTigDsWpVRAMcARP0JExhVxjNqZPiaBDes6ePS0dYjDp1F
+          a59s1iSi8gW4x00A75txBzq9eBtRjjoI6M4U8ycNNvp1XuLqD7bcrJP3BWjcutbp
+          +2dkWryU1ehKLJOeyDiodfaCwa+kH9hm42egtXXfVHUo0Bn0UhAC8+707g1xl4ky
+          /zox6EP2Ej+n5/3k+94LLTJKgCcI2d8Prvo8uG+cxU+JWtSXH7IOSANqUC4flVvl
+          022qJzlNO6SH59KYt8ybWP39tXxvQf0H38Hzbs87PQS7AgMBAAGjUzBRMB0GA1Ud
+          DgQWBBTEEUwAUCS7q+KDBrcwgD30iFCXFDAfBgNVHSMEGDAWgBTEEUwAUCS7q+KD
+          BrcwgD30iFCXFDAPBgNVHRMBAf8EBTADAQH/MA0GCSqGSIb3DQEBCwUAA4IBgQAE
+          pyGZIYWAmNVEkjdHYqT7ChT2vFQkqwaa6umN+432r9HaU7wgmB82IFyWfHXNSJZM
+          L33mN9+HDwHii+qcFhjD5fmVQBOe8R0m/CXWNuWZf1vmyopogPGJBOO6+2CQuWXP
+          dMecnGbB9HLajqUzHgnZpFvHXZ7fKey+FAuMewd4l1xhBFomJnaawLQYgVjUPfe/
+          nb3DBe6mGuYVeOPqdFuKA2u2yG17OhMWHTkSBzOHkXCWdEN0GhtT1Ae3rseup9kP
+          yvBDBX2n4OiDupb8bDTQi9FldWIoL3IRO95L3q40qPcZTEhCeK3UFdn/coGR2mzs
+          PGtilWtrnVJVecdnksCLDdDpqbxzAUEiZFakzMts5JXI549sd3y3JyrMj32ZZC9j
+          tK5V/wLHbEyskoidokQyCdnflt9gCUtEw/ma4dM0t78hnKO/qEVF/wIuPOxV+rRO
+          G5UJtlhzwhQxLxM8ZizAtAMbbprZme1pvUdC3GiUT4CUJQ7d/HTf1zfEymcmYo0=
           -----END CERTIFICATE-----
           EOF
           tar -C "$root" -czf "$RUNNER_TEMP/relaxia-private-candidate.tar.gz" .
@@ -212,14 +213,14 @@ jobs:
       - name: Store encrypted review delivery only — never publish plaintext APK
         uses: actions/upload-artifact@v4
         with:
-          name: Relaxia-11.7.43-encrypted-unsigned-local-signing
+          name: Relaxia-11.7.44-encrypted-unsigned-local-signing
           path: ${{ runner.temp }}/relaxia-private-candidate.cms
           if-no-files-found: error
           retention-days: 1
       - name: Store encrypted synthetic native studio screenshots
         uses: actions/upload-artifact@v4
         with:
-          name: Relaxia-11.7.43-encrypted-studio-preview
+          name: Relaxia-11.7.44-encrypted-studio-preview
           path: ${{ runner.temp }}/relaxia-studio-preview.cms
           if-no-files-found: error
           retention-days: 1
