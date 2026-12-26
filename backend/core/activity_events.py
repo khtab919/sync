@@ -36,6 +36,8 @@ from .push import enqueue
 @receiver(post_save,sender=Message)
 def message_event(sender,instance,created=False,raw=False,**kwargs):
     if created and not raw and not instance.call_id:
+        from .message_requests import quiet_incoming
+        if quiet_incoming(instance.recipient_id,instance.sender_id):return
         enqueue(instance.recipient_id,'message:'+str(instance.pk),'messages',instance.sender_id,'رسالة جديدة على Relaxia')
 
 @receiver(post_save,sender=InternalCall)
