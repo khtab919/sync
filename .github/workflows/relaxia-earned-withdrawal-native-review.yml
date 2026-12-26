@@ -1,0 +1,113 @@
+name: Relaxia earned withdrawal — test-only native build
+on:
+  push:
+    branches: [review/relaxia-earned-withdrawal-native-20261226]
+permissions:
+  contents: read
+jobs:
+  test-only:
+    if: github.ref == 'refs/heads/review/relaxia-earned-withdrawal-native-20261226'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          java-version: '21'
+          distribution: temurin
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '9.3.1'
+      - name: Prepare Android SDK licenses and standard app inputs
+        run: |
+          export ANDROID_SDK_ROOT="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+          mkdir -p "$ANDROID_SDK_ROOT/licenses"
+          if [ -x "$ANDROID_SDK_ROOT/cmdline-tools/latest/bin/sdkmanager" ]; then
+            yes | "$ANDROID_SDK_ROOT/cmdline-tools/latest/bin/sdkmanager" --licenses || true
+          fi
+          test -f .env || cp .env.example .env
+          # Reuse the already-committed public Android Firebase client configuration
+          # (not a key store, not a server credential), without duplicating it.
+          python3 - <<'PY'
+          import json, pathlib, re, textwrap
+          p=pathlib.Path('app/google-services.json')
+          if not p.exists():
+              source=pathlib.Path('.github/workflows/build-apk.yml').read_text()
+              match=re.search(r"cat << 'EOF' > app/google-services\.json\n(.*?)^          EOF$", source, re.M|re.S)
+              assert match, 'standard public Firebase client metadata missing'
+              data=json.loads(textwrap.dedent(match.group(1)))
+              assert any(client['client_info']['android_client_info']['package_name']=='com.aistudio.layalilounge.x9m4kp' for client in data['client'])
+              p.write_text(json.dumps(data))
+          PY
+      - name: Run native UI, publication and navigation regression tests
+        run: |
+          gradle :app:testDebugUnitTest \
+            --tests com.example.ui.screens.PublishingStudioFlowTest \
+            --tests 'com.example.ui.screens.RoyalHomeReferenceTest.home320' \
+            --tests 'com.example.ui.screens.RoyalHomeReferenceTest.home360' \
+            --tests 'com.example.ui.screens.RoyalHomeReferenceTest.home430' \
+            --tests 'com.example.ui.screens.RoyalHomeReferenceTest.homeDark360' \
+            --tests 'com.example.ui.screens.RoyalHomeReferenceTest.largeDay320' \
+            --tests com.example.ui.screens.PublicationLayoutTest \
+            --tests com.example.ui.screens.WithdrawalFormTest \
+            --tests com.example.ui.screens.ReelProfileNavigationTest \
+            --tests com.example.ui.screens.PublicationCommentsSheetTest \
+            --tests com.example.ui.screens.ReferenceDesignTest \
+            --tests com.example.ui.screens.PhotoEngagementUiTest \
+            --tests com.example.ui.screens.ConversationRequestUiTest \
+            --tests com.example.ui.screens.PrivateCallRecoveryTest \
+            --tests com.example.ui.screens.ServerHomeReelCoversTest \
+            --tests com.example.ui.screens.HomeStripStateTest \
+            --tests com.example.ui.screens.ReelSponsorsTest \
+            --tests com.example.ui.screens.SponsorEligibilityAndPaymentStatusTest \
+            --tests com.example.data.api.RelaxiaDomainRoutingTest \
+            --tests com.example.data.api.SecureSessionStoreTest \
+            --tests com.example.data.api.ApiResponseSafetyTest \
+            -PLAYALI_API_URL=https://qa.invalid -PRELAXIA_UNSIGNED_BUILD=true -PRELAXIA_NATIVE_LIVE_POC=false --no-daemon --stacktrace
+          python3 - <<'PY'
+          import pathlib,xml.etree.ElementTree as ET
+          results=list(pathlib.Path('app/build/test-results/testDebugUnitTest').glob('TEST-*.xml'))
+          assert results
+          suites=[ET.parse(p).getroot() for p in results]
+          total=sum(int(s.attrib['tests']) for s in suites)
+          fail=sum(int(s.attrib['failures'])+int(s.attrib['errors']) for s in suites)
+          skipped=sum(int(s.attrib.get('skipped',0)) for s in suites)
+          assert total>0 and fail==0 and skipped==0
+          print('Native regression tests:',total,'failures:',fail,'skipped:',skipped)
+          PY
+      - name: Diagnose failed synthetic studio fixture only
+        if: failure()
+        run: |
+          python3 - <<'PY'
+          import pathlib,xml.etree.ElementTree as ET
+          for p in pathlib.Path('app/build/test-results/testDebugUnitTest').glob('TEST-*PublishingStudioFlowTest.xml'):
+              root=ET.parse(p).getroot()
+              for fail in root.findall('.//failure'):
+                  print((fail.attrib.get('message') or '')[:10000])
+          PY
+      - name: Build unsigned candidate with API and website gates false
+        run: |
+          gradle :app:assembleRelease -PLAYALI_API_URL=https://relaxia-mobile-production.up.railway.app -PRELAXIA_API_DOMAIN_VERIFIED=false -PRELAXIA_WEBSITE_VERIFIED=false -PRELAXIA_UNSIGNED_BUILD=true -PRELAXIA_NATIVE_LIVE_POC=false --no-daemon --stacktrace
+          python3 - <<'PY'
+          import pathlib,json,zipfile,os
+          root=pathlib.Path('app/build/outputs/apk/release')
+          meta=json.loads((root/'output-metadata.json').read_text()); element=meta['elements'][0]
+          assert meta['applicationId']=='com.aistudio.layalilounge.x9m4kp'
+          assert element['versionCode']==84 and element['versionName']=='11.7.43'
+          apk=root/'app-release-unsigned.apk'
+          assert apk.is_file() and apk.stat().st_size>1000000
+          with zipfile.ZipFile(apk) as z:
+              assert z.testzip() is None
+              dex=b''.join(z.read(p) for p in z.namelist() if p.startswith('classes') and p.endswith('.dex'))
+              for url in ['https://api.relaxiaapp.com','https://relaxia-mobile-production.up.railway.app']:
+                  assert url.encode() in dex
+              assert os.environ['GITHUB_SHA'][:12].encode() in dex
+          cfg=[p for p in pathlib.Path('app/build/generated').rglob('BuildConfig.java') if 'release' in p.parts and p.parent.name=='example']
+          assert len(cfg)==1
+          text=cfg[0].read_text()
+          assert 'RELAXIA_API_DOMAIN_VERIFIED = false' in text
+          assert 'RELAXIA_WEBSITE_VERIFIED = false' in text
+          assert 'LAYALI_API_URL = "https://relaxia-mobile-production.up.railway.app"' in text
+          print('Verified 11.7.43/code84, exact production package, API alias gate OFF, website gate OFF')
+          PY

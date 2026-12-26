@@ -24,6 +24,17 @@ import org.json.JSONObject
 import java.math.BigDecimal
 
 // Mirrors the existing backend integer amount validation. No fee or exchange rate is inferred.
+// A new server capability is authoritative. Missing field alone means legacy
+// server; malformed explicit values never grant eligibility.
+internal fun walletWithdrawalEligible(wallet:JSONObject, legacyPublishingAllowed:Boolean):Boolean =
+    if(wallet.has("withdrawal_eligible"))wallet.opt("withdrawal_eligible") == true else legacyPublishingAllowed
+
+internal fun walletWithdrawableCoins(wallet:JSONObject):Long? = when(val raw=wallet.opt("withdrawable_coins")) {
+    is Int -> raw.toLong().takeIf { it>=0L }
+    is Long -> raw.takeIf { it>=0L }
+    else -> null
+}
+
 internal const val MAX_WITHDRAWAL_CENTS = 1_000_000
 internal fun withdrawalUsdt(cents: Long): String = BigDecimal.valueOf(cents, 2).toPlainString() + " USDT"
 internal fun withdrawalAmountCents(value: String): Int? {
@@ -110,7 +121,7 @@ internal fun WithdrawalForm(
                 Text("يجب تحديث الرصيد قبل تأكيد السحب.", color = colors.onSurfaceVariant)
                 TextButton(onClick = retryBalance, enabled = !busy) { Text("تحديث الرصيد") }
             } else if (!eligible) {
-                Text("السحب متاح للحسابات التي لديها صلاحية النشر.", color = colors.onSurfaceVariant)
+                Text("السحب غير متاح لهذا الحساب حاليًا. يلزم استيفاء أهلية الأرباح وعدم وجود قيود على السحب.", color = colors.onSurfaceVariant)
             }
             Text("1 · شبكة التحويل", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
             BoxWithConstraints(Modifier.fillMaxWidth()){

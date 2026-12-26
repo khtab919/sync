@@ -26,6 +26,23 @@ import org.robolectric.annotation.GraphicsMode
 class WithdrawalFormTest {
     @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
 
+    @Test fun authoritativeWalletCapabilitySupportsBroadcasterAndFailsClosed() {
+        val wallet=org.json.JSONObject().put("withdrawal_eligible",true).put("withdrawable_coins",80)
+        assertTrue(walletWithdrawalEligible(wallet,false))
+        assertEquals(80L,walletWithdrawableCoins(wallet))
+        wallet.put("withdrawal_eligible",false)
+        assertFalse(walletWithdrawalEligible(wallet,true))
+        wallet.put("withdrawal_eligible","true")
+        assertFalse(walletWithdrawalEligible(wallet,true))
+        wallet.remove("withdrawal_eligible")
+        assertTrue(walletWithdrawalEligible(wallet,true))
+        assertFalse(walletWithdrawalEligible(wallet,false))
+        wallet.put("withdrawable_coins","80")
+        assertNull(walletWithdrawableCoins(wallet))
+        wallet.put("withdrawable_coins",-1)
+        assertNull(walletWithdrawableCoins(wallet))
+    }
+
     @Test fun amountAndNetworkValidationMatchExistingLimits() {
         assertEquals(1, withdrawalAmountCents("0.01"))
         assertEquals(125, withdrawalAmountCents("١٫٢٥"))
