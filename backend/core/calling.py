@@ -28,7 +28,8 @@ def available():
 
 def expire_calls():
     now = timezone.now()
-    InternalCall.objects.filter(status='ringing', created_at__lt=now-timedelta(seconds=60)).update(status='missed', ended_at=now)
+    from .missed_calls import expire_ringing_calls
+    expire_ringing_calls(now)
     stale = Q(caller_seen_at__lt=now-timedelta(seconds=45)) | Q(callee_seen_at__lt=now-timedelta(seconds=45))
     if not media.enabled():
         InternalCall.objects.filter(stale,status='accepted').update(status='ended',ended_at=now)
