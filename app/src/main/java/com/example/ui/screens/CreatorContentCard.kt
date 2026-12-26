@@ -4,6 +4,12 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.clickable
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.material.icons.rounded.Verified
+import androidx.compose.material.icons.rounded.Favorite
+import androidx.compose.material.icons.rounded.FavoriteBorder
+import androidx.compose.material.icons.rounded.Share
+import androidx.compose.ui.platform.LocalContext
+import android.content.Intent
+import android.net.Uri
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -31,6 +37,7 @@ internal fun CreatorContentCard(
     homePresentation:Boolean=false,onOwner:()->Unit={}
 ){
     val scope=rememberCoroutineScope()
+    val context=LocalContext.current
     val type=item.optString("kind")
     val id=item.optInt("id")
     val label=when(type){"photo"->"صورة مدفوعة";"reel"->"ريلز";else->item.optString("category","خدمة")}
@@ -42,6 +49,10 @@ internal fun CreatorContentCard(
         else->item.optString("image_url")
     }
     val endpoint=when(type){"photo"->"/api/paid-posts/"+id;"reel"->"/api/reels/"+id;else->"/api/services/"+id}
+    var liked by remember(id,item.optBoolean("liked")) { mutableStateOf(item.optBoolean("liked")) }
+    var likeCount by remember(id,item.optLong("like_count",-1)) { mutableLongStateOf(item.optLong("like_count",-1)) }
+    var commentCount by remember(id,item.optLong("comment_count",-1)) { mutableLongStateOf(item.optLong("comment_count",-1)) }
+    var likeBusy by remember(id){mutableStateOf(false)}
     var busy by remember(id,type){mutableStateOf(false)}
     var error by remember(id,type){mutableStateOf("")}
     var purchase by remember(id,type){mutableStateOf(false)}
@@ -125,7 +136,45 @@ internal fun CreatorContentCard(
                 type=="reel"->OutlinedButton(onClick={onPlayReel(id)},
                     modifier=Modifier.fillMaxWidth()){Text("تشغيل الريلز")}
             }
-            if(homePresentation && type=="photo" && item.optBoolean("comments_allowed")) PublicationComments(api,"photo",id)
+            if(homePresentation && type=="photo"){
+                val share=photoShareReference(item,api.origin)
+                val canLike=item.optInt("engagement_version")>=1 && item.optBoolean("can_like") && !locked && !mine
+                HorizontalDivider(color=MaterialTheme.colorScheme.outlineVariant)
+                Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(2.dp)){
+                    if(canLike) TextButton(enabled=!likeBusy,onClick={
+                        likeBusy=true;error=""
+                        scope.launch{
+                            try{
+                                val result=api.request("/api/paid-posts/$id/like","POST",JSONObject().put("enabled",!liked))
+                                if(!result.has("liked")||result.optLong("like_count",-1)<0)throw IllegalStateException("reaction unconfirmed")
+                                liked=result.getBoolean("liked");likeCount=result.getLong("like_count")
+                            }catch(e:CancellationException){throw e}
+                            catch(_:Exception){error="تعذّر تسجيل الإعجاب. جرّب مجددًا."}
+                            finally{likeBusy=false}
+                        }
+                    },modifier=Modifier.weight(1f),contentPadding=PaddingValues(horizontal=2.dp)){
+                        Icon(if(liked) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
+                            if(liked)"إلغاء الإعجاب" else "إعجاب",Modifier.size(18.dp),
+                            tint=if(liked) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary)
+                        Spacer(Modifier.width(4.dp))
+                        Text(if(likeCount>=0)"إعجاب $likeCount" else "إعجاب",style=MaterialTheme.typography.labelSmall,maxLines=1)
+                    }
+                    if(!canLike && item.optInt("engagement_version")>=1 && likeCount>=0) Text("إعجاب $likeCount",Modifier.weight(1f),style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.onSurfaceVariant,maxLines=1)
+                    if(item.optBoolean("comments_allowed"))Box(Modifier.weight(1f),contentAlignment=Alignment.Center){
+                        PublicationComments(api,"photo",id, count=commentCount.takeIf{it>=0},onCount={commentCount=it})
+                    }
+                    if(share!=null)TextButton(onClick={
+                        try{
+                            val intent=Intent(Intent.ACTION_SEND).setType("text/plain")
+                                .putExtra(Intent.EXTRA_TEXT,share)
+                            context.startActivity(Intent.createChooser(intent,"مشاركة الصورة"))
+                        }catch(_:Exception){error="تعذّرت مشاركة الرابط."}
+                    },modifier=Modifier.weight(1f),contentPadding=PaddingValues(horizontal=2.dp)){
+                        Icon(Icons.Rounded.Share,"مشاركة",Modifier.size(18.dp))
+                        Spacer(Modifier.width(4.dp));Text("مشاركة",maxLines=1)
+                    }
+                }
+            }
             if(error.isNotBlank())Text(error,color=MaterialTheme.colorScheme.error)
             if(busy)LinearProgressIndicator(Modifier.fillMaxWidth())
         }
@@ -173,4 +222,17 @@ internal fun CreatorContentCard(
             }}
         ){Text("حفظ")}},
         dismissButton={TextButton(onClick={editing=false}){Text("إلغاء")}})
+}
+
+/** Only the exact same-origin canonical public photo link can enter Android's Sharesheet.
+ * Do not share signed media grants, captions, private or paid references. */
+internal fun photoShareReference(item:JSONObject,origin:String):String? {
+    if(item.optInt("engagement_version")<1 || item.optBoolean("owner_only",true) ||
+        item.optBoolean("locked",true) || item.optInt("price_cents",-1)!=0) return null
+    val id=item.positiveServerId("id")?:return null
+    val base=Uri.parse(origin)
+    if(base.scheme!="https" || base.host.isNullOrBlank() || base.userInfo!=null ||
+        !base.query.isNullOrEmpty() || base.fragment!=null) return null
+    val expected=origin.trimEnd('/')+"/s/photo/$id"
+    return item.optString("share_url").takeIf{ it==expected }
 }

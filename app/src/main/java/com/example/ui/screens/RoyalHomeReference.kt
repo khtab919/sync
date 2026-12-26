@@ -39,10 +39,13 @@ internal fun RoyalHomeHeader(
     Surface(color=colors.background) {
         Column(Modifier.fillMaxWidth().statusBarsPadding()) {
             CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+            BoxWithConstraints(Modifier.fillMaxWidth()) {
+            val wide=maxWidth>=390.dp
+            val controlSize=if(wide)46.dp else 42.dp
             Row(Modifier.fillMaxWidth().heightIn(min=54.dp).padding(horizontal=4.dp),
                 verticalAlignment=Alignment.CenterVertically) {
                 Box {
-                    IconButton(onClick={menu=true},modifier=Modifier.size(42.dp)){
+                    IconButton(onClick={menu=true},modifier=Modifier.size(controlSize)){
                         Icon(Icons.Rounded.MoreVert,"خيارات التصفح",tint=colors.primary)
                     }
                     DropdownMenu(menu,{menu=false}) {
@@ -55,13 +58,13 @@ internal fun RoyalHomeHeader(
                     }
                 }
                 BadgedBox(badge={if(unread>0) Badge{Text(if(unread>99)"99+" else unread.toString())}}){
-                    IconButton(onClick=onNotices,modifier=Modifier.size(42.dp)){
+                    IconButton(onClick=onNotices,modifier=Modifier.size(controlSize)){
                         Icon(Icons.Rounded.Notifications,"الإشعارات",tint=colors.primary)
                     }
                 }
                 Row(verticalAlignment=Alignment.CenterVertically,modifier=Modifier.widthIn(min=78.dp),horizontalArrangement=Arrangement.spacedBy(4.dp)) {
                     val ink=colors.primary
-                    Canvas(Modifier.size(23.dp,15.dp)) {
+                    Canvas(Modifier.size(if(wide)30.dp else 23.dp,if(wide)21.dp else 15.dp)) {
                         drawPath(Path().apply {
                             moveTo(0f,0f);lineTo(size.width*.25f,size.height*.40f)
                             lineTo(size.width*.50f,0f);lineTo(size.width*.75f,size.height*.40f)
@@ -71,20 +74,26 @@ internal fun RoyalHomeHeader(
                         drawRect(ink,topLeft=androidx.compose.ui.geometry.Offset(size.width*.15f,size.height*.86f),
                             size=androidx.compose.ui.geometry.Size(size.width*.70f,size.height*.14f))
                     }
-                    Text("Relaxia",fontSize=17.sp,fontWeight=FontWeight.ExtraBold,color=colors.onBackground,maxLines=1)
+                    Text("Relaxia",fontSize=if(wide)22.sp else 17.sp,fontWeight=FontWeight.ExtraBold,color=colors.onBackground,maxLines=1)
                 }
-                TextButton(onClick=onExplore,contentPadding=PaddingValues(horizontal=5.dp),
-                    modifier=Modifier.widthIn(min=48.dp)){
-                    Text("استكشف",fontSize=12.sp,maxLines=1)
+                Spacer(Modifier.weight(1f))
+                Surface(onClick=onExplore,shape=RoundedCornerShape(20.dp),color=colors.primaryContainer,
+                    modifier=Modifier.widthIn(min=54.dp).heightIn(min=30.dp)){
+                    Row(Modifier.padding(horizontal=5.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(2.dp)){
+                        Text("استكشف",fontSize=if(wide)13.sp else 11.sp,fontWeight=FontWeight.Bold,maxLines=1,color=colors.onPrimaryContainer)
+                        Icon(Icons.Rounded.Explore,null,Modifier.size(if(wide)17.dp else 14.dp),tint=colors.primary)
+                    }
                 }
+                Spacer(Modifier.width(4.dp))
                 Spacer(Modifier.height(30.dp).width(1.dp).background(colors.outlineVariant))
                 val name=profile.publicAccountName().ifBlank{"حسابي"}
-                Row(Modifier.weight(1f).heightIn(min=48.dp).clickable(onClick=onProfile).semantics{contentDescription="حسابي: $name"}.padding(start=4.dp),
+                Row(Modifier.width(if(wide)96.dp else 75.dp).heightIn(min=48.dp).clickable(onClick=onProfile).semantics{contentDescription="حسابي: $name"}.padding(start=4.dp),
                     verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(3.dp)) {
                     Icon(Icons.Rounded.ExpandMore,null,Modifier.size(12.dp))
                     Text(name,Modifier.weight(1f),fontSize=11.sp,fontWeight=FontWeight.SemiBold,maxLines=1,overflow=TextOverflow.Ellipsis)
                     ReferenceAvatar(name,profile.optInt("selected_frame"),30,profile.optString("avatar_url"))
                 }
+            }
             }
             }
             HorizontalDivider(color=colors.outlineVariant)
@@ -115,7 +124,7 @@ internal fun ServerHomeReelCovers(
                 .semantics { contentDescription="عرض الكل" },verticalAlignment=Alignment.CenterVertically) {
                 Icon(Icons.Rounded.PlayCircleOutline,null,Modifier.size(24.dp),tint=MaterialTheme.colorScheme.primary)
                 Spacer(Modifier.width(4.dp))
-                Text("ريلز مقترحة",style=MaterialTheme.typography.titleSmall,fontWeight=FontWeight.Bold,maxLines=1,overflow=TextOverflow.Ellipsis)
+                Text("ريلز مقترحة",style=MaterialTheme.typography.titleMedium,fontWeight=FontWeight.Bold,maxLines=1,overflow=TextOverflow.Ellipsis)
             }
             FilterChip(!following,{onFollowing(false)},label={Text("لك",fontSize=11.sp)})
             FilterChip(following,{onFollowing(true)},label={Text("أتابعهم",fontSize=11.sp)})
@@ -135,7 +144,7 @@ internal fun ServerHomeReelCovers(
                             Icon(if(clip.optBoolean("locked")) Icons.Rounded.Lock else Icons.Rounded.PlayArrow,
                                 if(clip.optBoolean("locked"))"ريلز مدفوع" else "تشغيل",
                                 Modifier.align(Alignment.Center).size(28.dp).background(Color(0x77000000),CircleShape),tint=Color.White)
-                            if(clip.has("view_count") && clip.optLong("view_count",-1)>=0) Row(Modifier.align(Alignment.BottomStart).padding(4.dp)
+                            if(clip.has("view_count") && clip.optLong("view_count",-1)>=0) Row(Modifier.align(Alignment.BottomEnd).padding(4.dp)
                                 .background(Color(0xA0101D37),RoundedCornerShape(6.dp)).padding(3.dp),
                                 verticalAlignment=Alignment.CenterVertically) {
                                 Icon(if(clip.optBoolean("locked")) Icons.Rounded.Lock else Icons.Rounded.PlayArrow,

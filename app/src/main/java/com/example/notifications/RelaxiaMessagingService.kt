@@ -21,6 +21,16 @@ object NotificationRoutes {
     internal val incomingAction = MutableStateFlow<IncomingCallAction?>(null)
     fun accept(intent: Intent?) {
         val uri=intent?.data
+        if(uri?.scheme=="relaxia" && uri.host=="photo"){
+            // External photo references carry only a positive content ID, never a session or media grant.
+            val target=uri.pathSegments.singleOrNull()
+            if(uri.userInfo==null && uri.port==-1 && uri.query==null && uri.fragment==null &&
+                target!=null && target.matches(Regex("[1-9][0-9]{0,9}")) &&
+                (target.toIntOrNull()?:0)>0) {
+                pending.value=mapOf("category" to "photo","target" to target)
+            }
+            return
+        }
         if(uri?.scheme=="relaxia" && uri.host in listOf("reel","profile","live")){
             pending.value=mapOf("category" to (if(uri.host=="live")"live_link"else uri.host.orEmpty()),"target" to uri.lastPathSegment.orEmpty())
             return

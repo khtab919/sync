@@ -119,6 +119,8 @@ internal fun ServerAppScreenContent(baseUrl: String, testApi: LayaliApi? = null)
     var insights by remember { mutableStateOf<JSONObject?>(null) }
     var nextReels by remember { mutableStateOf("") }
     var directReel by remember { mutableStateOf("") }
+    var sharedPhoto by remember { mutableStateOf<JSONObject?>(null) }
+    var sharedPhotoAccount by remember { mutableIntStateOf(0) }
     var savedReels by remember { mutableStateOf(false) }
     var reelOriginTab by rememberSaveable { mutableIntStateOf(0) }
     var reelOriginPage by rememberSaveable { mutableStateOf("") }
@@ -424,9 +426,26 @@ internal fun ServerAppScreenContent(baseUrl: String, testApi: LayaliApi? = null)
     LaunchedEffect(pushRoute,signedIn) {
         val route=pushRoute
         if(signedIn && route!=null){
-            if(route["account_id"]==profile.optInt("id").toString() || route["category"] in listOf("reel","profile","live_link")){
+            if(route["account_id"]==profile.optInt("id").toString() || route["category"] in listOf("reel","profile","live_link","photo")){
                 when(route["category"]){
                     "reel" -> enterReels(route["target"])
+                    "photo" -> {
+                        val id=route["target"]?.toIntOrNull()?.takeIf{it>0}
+                        val account=profile.optInt("id")
+                        val session=api.token
+                        if(id!=null && activeCall.isBlank() && page !in listOf("البث المباشر","الغرف الصوتية",HomeBroadcastSetupRoute,"بدء غرفة صوتية","بدء بث فيديو")){
+                            try{
+                                val item=api.request("/api/paid-posts/$id").optJSONObject("item")
+                                if(api.token==session && profile.optInt("id")==account && item!=null &&
+                                    item.positiveServerId("id")==id && !item.optBoolean("owner_only",true) &&
+                                    item.optInt("price_cents",-1)==0 && !item.optBoolean("locked",true)){
+                                    sharedPhoto=JSONObject(item.toString()).put("kind","photo"); sharedPhotoAccount=account
+                                    open("المنشور")
+                                }else notice="المنشور غير متاح حاليًا."
+                            }catch(e:CancellationException){throw e}
+                            catch(_:Exception){if(api.token==session)notice="المنشور غير متاح حاليًا."}
+                        }else notice="أنه الجلسة الحالية أولًا لعرض المنشور."
+                    }
                     "profile", "follow" -> route["target"]?.toIntOrNull()?.let{showCreator(it)}
                     "live_link" -> open("البث المباشر")
                     "messages" -> route["target"]?.toIntOrNull()?.let{startChat(it,"")}
@@ -705,6 +724,20 @@ internal fun ServerAppScreenContent(baseUrl: String, testApi: LayaliApi? = null)
                     creators = api.request("/api/creators").rows()
 
                 }
+                "المنشور" -> {
+                    val id=sharedPhoto?.positiveServerId("id")
+                    val account=profile.optInt("id")
+                    if(id==null || sharedPhotoAccount!=account){sharedPhoto=null}
+                    else{
+                        val session=api.token
+                        val result=api.request("/api/paid-posts/$id").optJSONObject("item")
+                        if(api.token!=session || profile.optInt("id")!=account || result==null || result.positiveServerId("id")!=id ||
+                            result.optBoolean("locked",true)||result.optBoolean("owner_only",true)||
+                            result.optInt("price_cents",-1)!=0){
+                            sharedPhoto=null;contentError="المنشور غير متاح حاليًا."
+                        }else sharedPhoto=JSONObject(result.toString()).put("kind","photo")
+                    }
+                }
                 "حسابي" -> {
                     profile = api.request("/api/me")
                     services = api.request("/api/services?owner="+profile.optInt("id")).rows()
@@ -800,6 +833,7 @@ internal fun ServerAppScreenContent(baseUrl: String, testApi: LayaliApi? = null)
             }
         } catch (e: CancellationException) { throw e }
         catch (e: Exception) {
+            if(screen=="المنشور")sharedPhoto=null
             contentError = if (screen == "دردشة" && e.message == "server_unavailable")
                 "تعذّر تحميل المحادثات من الخادم. اضغط «إعادة المحاولة»."
                 else friendlyError(e.message)
@@ -1361,6 +1395,20 @@ internal fun ServerAppScreenContent(baseUrl: String, testApi: LayaliApi? = null)
                                 TextButton(enabled=!homePhotosLoading,onClick={
                                     if(homePhotosFailed) revision++ else homePhotosBefore=homePhotosCursor
                                 }) { Text(if(homePhotosFailed) "إعادة تحميل الصور" else "تحميل صور أقدم") }
+                            }
+                        }
+                        "المنشور" -> {
+                            sharedPhoto?.takeIf{sharedPhotoAccount==profile.optInt("id")}?.let { photo ->
+                                item(key="shared-photo-${photo.optInt("id")}") {
+                                    Column(Modifier.fillMaxWidth().padding(horizontal=14.dp)){
+                                        CreatorContentCard(api,photo,photo.optInt("owner_id")==profile.optInt("id"),
+                                            onChanged={sharedPhoto=JSONObject(it.toString()).put("kind","photo")},
+                                            onDeleted={sharedPhoto=null;back();revision++},
+                                            onPlayReel={enterReels(target=it.toString())},
+                                            onOpenService={showService(it)},homePresentation=true,
+                                            onOwner={photo.positiveServerId("owner_id")?.let{showCreator(it)}})
+                                    }
+                                }
                             }
                         }
                         "العرض", "المحفوظات" -> {

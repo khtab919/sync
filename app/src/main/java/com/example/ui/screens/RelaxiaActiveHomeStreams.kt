@@ -44,8 +44,8 @@ internal fun RelaxiaActiveHomeStreams(
                     Box(Modifier.size(width.coerceAtMost(64.dp)).border(1.5.dp,Color(0xFFD63069),CircleShape),contentAlignment=Alignment.Center) {
                         ReferenceAvatar(name,room.optInt("selected_frame"),(width-7.dp).coerceAtMost(57.dp).value.toInt(),room.optString("avatar_url"))
                         Text("مباشر",Modifier.align(Alignment.BottomCenter)
-                            .background(Color(0xFFC62838),RoundedCornerShape(5.dp)).padding(horizontal=4.dp,vertical=1.dp),
-                            fontSize=9.sp,fontWeight=FontWeight.Bold,color=Color.White)
+                            .background(Color(0xFFC62838),RoundedCornerShape(5.dp)).padding(horizontal=6.dp,vertical=1.dp),
+                            fontSize=10.sp,fontWeight=FontWeight.Bold,color=Color.White)
                     }
                     Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(2.dp)) {
                         if(audio)Icon(Icons.Rounded.Mic,"غرفة صوتية",Modifier.size(12.dp),tint=MaterialTheme.colorScheme.primary)

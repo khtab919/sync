@@ -4,6 +4,8 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.*
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.ChatBubbleOutline
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -14,9 +16,13 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
 @Composable
-internal fun PublicationComments(api:LayaliApi,kind:String,id:Int){
+internal fun PublicationComments(api:LayaliApi,kind:String,id:Int,count:Long?=null,onCount:(Long)->Unit={}){
     var open by remember(kind,id){mutableStateOf(false)}
-    TextButton({open=true}){Text("التعليقات")}
+    TextButton({open=true},contentPadding=PaddingValues(horizontal=2.dp)){
+        Icon(Icons.Rounded.ChatBubbleOutline,"التعليقات",Modifier.size(18.dp))
+        Spacer(Modifier.width(4.dp))
+        Text(count?.let{"تعليق $it"}?:"التعليقات",style=MaterialTheme.typography.labelSmall,maxLines=1)
+    }
     if(!open)return
     val scope=rememberCoroutineScope()
     val path="/api/publications/$kind/$id/comments"
@@ -31,6 +37,7 @@ internal fun PublicationComments(api:LayaliApi,kind:String,id:Int){
             try{
                 val response=if(send)api.request(path,"POST",JSONObject().put("body",text.trim()))else api.request(path)
                 val list=response.getJSONArray("items")
+                response.optLong("comment_count",-1).takeIf{it>=0}?.let(onCount)
                 rows=(0 until list.length()).map{list.getJSONObject(it)}
                 if(send)text=""
             }catch(e:CancellationException){throw e}catch(e:Exception){error=if(e.message=="comments_closed")"التعليقات مغلقة" else "تعذّر تحديث التعليقات"}finally{busy=false}
