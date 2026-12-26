@@ -37,6 +37,8 @@ jobs:
           python-version: '3.12'
       - run: pip install -r backend/requirements.txt
       - run: python backend/manage.py makemigrations --check --dry-run
+      - name: Synthetic worker process supervision and cleanup
+        run: python backend/qa/worker_supervisor_test.py -v
       - name: Install and verify actual frame extraction tool
         run: |
           if ! command -v ffmpeg >/dev/null 2>&1; then
@@ -61,6 +63,7 @@ jobs:
           cp backend/.env.example backend/.env
           docker compose -f backend/compose.yaml config --quiet
           docker build -t layali-backend-ci backend
+          docker run --rm --network none --user 10001:10001 --entrypoint python layali-backend-ci /app/qa/worker_supervisor_test.py -v
           docker run --rm -e LAYALI_DOMAIN=api.example.com -v "$PWD/backend/Caddyfile:/etc/caddy/Caddyfile:ro" caddy:2 caddy validate --config /etc/caddy/Caddyfile
 
       - uses: actions/setup-node@v4
@@ -68,6 +71,7 @@ jobs:
           node-version: '22'
       - run: node --test backend/qa/live_media_test.cjs
       - run: node --test backend/qa/private_call_join_deadline_test.cjs
+      - run: node --test backend/qa/live_source_grant_test.cjs
       - run: node --test backend/qa/gift_cinema_test.cjs
       - name: Test actual WebRTC audio and video through TURN
         env:

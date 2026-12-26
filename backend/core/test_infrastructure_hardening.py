@@ -82,7 +82,11 @@ class AccessLogPrivacyTests(TestCase):
         from gunicorn.glogging import Logger
         base=Path(__file__).resolve().parents[1]
         fmt="%(m)s %(U)s %(s)s %(B)s %(L)s"
-        for file in ("start-railway.sh","Dockerfile","compose.yaml"):
+        # Railway now execs the process supervisor, which owns the actual
+        # Gunicorn argv. Check the delegation and the moved format, not a
+        # duplicate unused string in the shell launcher.
+        self.assertIn('exec python railway_supervisor.py "${push[@]}"',(base/"start-railway.sh").read_text())
+        for file in ("railway_supervisor.py","Dockerfile","compose.yaml"):
             self.assertIn(fmt,(base/file).read_text(),file)
         config=Config()
         log=Logger(config)

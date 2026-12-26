@@ -88,9 +88,12 @@ print(render_to_string('core/live_room.html',{'config':config,'nonce':'test-only
    window.captured=[];const get=navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
    navigator.mediaDevices.getUserMedia=async c=>{const stream=await get(c);window.captured.push(...stream.getTracks());return stream};
   });
-  await p.goto(origin+'/video');
-  await p.waitForFunction(()=>window.captured.length>=2&&window.captured.every(t=>t.readyState==='ended'));
+  const tokenAttempt=p.waitForRequest(req=>req.method()==='POST'&&req.url().includes('/api/')&&req.postDataJSON()?.action==='token');
+  await p.goto(origin+'/video');await tokenAttempt;
+  await p.waitForFunction(()=>window.relaxiaStageLoaded===true);
+  await p.waitForFunction(()=>typeof retrying!=='undefined'&&retrying===true);
+  assert.equal(await p.evaluate(()=>window.captured.length),0,'denied token must not open camera or microphone');
   assert.equal(await p.locator('.tile').count(),0);
-  console.log('PASS: audio stage without JS; missing SDK/media/stage errors; token failure releases camera and microphone. Synthetic Chromium only.');
+  console.log('PASS: audio stage without JS; missing SDK/media/stage errors; token failure never captures camera or microphone. Synthetic Chromium only.');
  }finally{await browser?.close();await new Promise(r=>server.close(r))}
 })().catch(e=>{console.error(e);process.exitCode=1});
