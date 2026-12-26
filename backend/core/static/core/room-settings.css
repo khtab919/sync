@@ -1,3 +1,59 @@
+/* One scoped live-panel system: same dark surface as the approved gift sheet.
+   No styling leaks into the stage's media, gift checkout or native navigation. */
+html[data-theme] body #stage dialog#sheet.room-sheet-open[open]{
+ --panel-bg:#131827;--panel-surface:#20283a;--panel-text:#f7f8fc;--panel-muted:#aebcd2;--panel-accent:#a9c2ff;--panel-line:#2c3446;
+ display:flex!important;flex-direction:column!important;gap:0!important;background:var(--panel-bg)!important;
+ border:0!important;border-radius:24px 24px 0 0!important;padding:0!important;box-shadow:0 -12px 36px #0003!important;
+ max-width:600px!important;overflow:hidden!important;backdrop-filter:none!important;color:var(--panel-text)!important;
+}
+html[data-theme] body #stage dialog#sheet.room-sheet-open::backdrop{background:rgba(6,10,18,.11)!important;backdrop-filter:none!important}
+html[data-theme] body #stage #sheet.room-sheet-open .sheet-head{
+ flex:0 0 auto!important;position:relative!important;top:auto!important;display:flex!important;align-items:center!important;
+ justify-content:space-between!important;background:var(--panel-bg)!important;border:0!important;border-bottom:1px solid var(--panel-line)!important;
+ box-shadow:none!important;border-radius:0!important;margin:0!important;padding:10px 16px!important;min-height:56px!important;gap:8px!important;
+}
+html[data-theme] body #stage #sheet.room-sheet-open #sheetTitle{color:var(--panel-text)!important;font-size:16px!important;font-weight:750!important;line-height:1.4!important;margin:0!important;outline:none!important}
+html[data-theme] body #stage #sheet.room-sheet-open #closeSheet{
+ display:grid!important;place-items:center!important;min-width:44px!important;width:44px!important;min-height:44px!important;height:44px!important;
+ border:0!important;background:transparent!important;color:var(--panel-text)!important;box-shadow:none!important;border-radius:50%!important;padding:0!important;
+}
+html[data-theme] body #stage #sheet.room-sheet-open #sheetBody{
+ display:flex!important;flex-direction:column!important;gap:8px!important;flex:1 1 auto!important;min-height:0!important;max-height:none!important;
+ overflow:auto!important;overscroll-behavior:contain!important;padding:12px 14px calc(14px + env(safe-area-inset-bottom,0px))!important;margin:0!important;scrollbar-width:thin;
+}
+html[data-theme] body #stage #sheet.room-sheet-open #sheetBody>*{flex-shrink:0;min-width:0}
+html[data-theme] body #stage #sheet.room-sheet-open #sheetBody :is(button,select){
+ min-height:44px!important;border:0!important;border-radius:12px!important;background:var(--panel-surface)!important;color:var(--panel-text)!important;
+ box-shadow:none!important;padding:10px 12px!important;margin:0!important;font-size:13px!important;line-height:1.4!important;font-weight:650!important;white-space:normal!important;
+}
+html[data-theme] body #stage #sheet.room-sheet-open #sheetBody button:not(.audience-person){text-align:start!important;width:100%!important}
+html[data-theme] body #stage #sheet.room-sheet-open #sheetBody button.primary{background:#3659bd!important;color:white!important}
+html[data-theme] body #stage #sheet.room-sheet-open #sheetBody button.danger{background:#392632!important;color:#ffd5dc!important}
+html[data-theme] body #stage #sheet.room-sheet-open #sheetBody button[aria-pressed=true]{background:#294473!important;color:#e7efff!important}
+html[data-theme] body #stage #sheet.room-sheet-open #sheetBody :is(input:not([type=checkbox]):not([type=range]):not([type=file]),textarea){
+ min-height:44px!important;border:1px solid #42516c!important;background:#1b2435!important;color:var(--panel-text)!important;
+ border-radius:12px!important;padding:10px 12px!important;margin:0!important;box-shadow:none!important;font-size:16px!important;line-height:1.45!important;
+}
+html[data-theme] body #stage #sheet.room-sheet-open #sheetBody textarea{min-height:92px!important;max-height:135px!important;resize:vertical!important}
+html[data-theme] body #stage #sheet.room-sheet-open #sheetBody :is(input,textarea)::placeholder{color:#aebcd2!important;opacity:1!important}
+html[data-theme] body #stage #sheet.room-sheet-open #sheetBody p{color:var(--panel-muted)!important;margin:0!important;padding:3px 2px!important;font-size:13px!important;line-height:1.6!important;background:none!important;border:0!important;box-shadow:none!important;overflow-wrap:anywhere}
+html[data-theme] body #stage #sheet.room-sheet-open #sheetBody label{display:grid!important;gap:6px!important;color:var(--panel-muted)!important;font-size:12px!important;line-height:1.45!important}
+html[data-theme] body #stage #sheet.room-sheet-open #sheetBody label select{width:100%!important}
+html[data-theme] body #stage #sheet.room-sheet-open .room-setting-heading{color:var(--panel-muted)!important;font-size:11px!important;font-weight:700!important;padding:8px 2px 2px!important;margin:0!important;background:none!important;border:0!important}
+html[data-theme] body #stage #sheet.room-sheet-open #sheetBody :is(button,input,textarea,select):focus-visible{outline:2px solid var(--panel-accent)!important;outline-offset:-2px!important}
+html[data-theme] body #stage #sheet.room-sheet-open #sheetBody :disabled{opacity:.55!important}
+html[data-theme] body #stage #sheet.room-sheet-open[data-sheet-kind=confirm] #sheetBody{display:grid!important;grid-template-columns:1fr 1fr!important;align-content:start!important;gap:10px!important}
+html[data-theme] body #stage #sheet.room-sheet-open[data-sheet-kind=confirm] #sheetBody p{grid-column:1/-1!important;color:var(--panel-text)!important;padding:8px 0!important}
+html[data-theme] body #stage #sheet.room-sheet-open[data-sheet-kind=confirm] #sheetBody button{text-align:center!important;min-height:48px!important}
+html[data-theme] body #stage #sheet.room-sheet-open[data-sheet-kind=choices] #sheetBody button{text-align:center!important}
+html[data-theme] body #stage #sheet.room-sheet-open[data-sheet-kind=emoji] #sheetBody{display:grid!important;grid-template-columns:repeat(4,minmax(0,1fr))!important;align-content:start!important}
+html[data-theme] body #stage #sheet.room-sheet-open[data-sheet-kind=emoji] #sheetBody button{text-align:center!important;font-size:23px!important;padding:7px!important}
+html[data-theme] body #stage #sheet.room-sheet-open[data-sheet-kind=audience] .audience-summary{font-size:12px!important}
+html[data-theme] body #stage #sheet.room-sheet-open[data-sheet-kind=audience] .audience-person{display:flex!important;align-items:center!important;text-align:start!important;min-height:56px!important;gap:10px!important}
+html[data-theme] body #stage #sheet.room-sheet-open[data-sheet-kind=audience] .audience-avatar{width:40px!important;height:40px!important;flex:0 0 40px!important;background:#344663!important}
+html[data-theme] body #stage #sheet.room-sheet-open[data-sheet-kind=audience] .audience-person-info small{color:var(--panel-muted)!important}
+html[data-theme] body #stage #sheet.room-sheet-open[data-sheet-kind=profile] .member-identity{display:flex!important;align-items:center!important;gap:12px!important;background:var(--panel-surface)!important;border:0!important;border-radius:14px!important;padding:12px!important;box-shadow:none!important;color:var(--panel-text)!important;overflow-wrap:anywhere}
+@media(max-width:350px){html[data-theme] body #stage #sheet.room-sheet-open #sheetBody{padding-inline:10px!important}html[data-theme] body #stage #sheet.room-sheet-open #sheetBody button{font-size:12px!important}}
 /* Scope only the live settings menu, not gift, music, report or confirmation sub-sheets. */
 html[data-theme] body #stage dialog#sheet.room-settings-open[open]{
  display:flex!important;flex-direction:column!important;gap:0!important;background:#131827!important;
@@ -45,3 +101,15 @@ html[data-theme] body #stage #sheet.room-settings-open button:disabled{opacity:.
  html[data-theme] body #stage #sheet.room-settings-open #sheetBody{padding-inline:10px!important;gap:6px!important}
  html[data-theme] body #stage #sheet.room-settings-open #sheetBody button.room-setting-tool{font-size:11px!important;padding:8px!important;gap:6px!important}
 }
+
+/* Live status / PK / goal / transient comment feedback share the panel tokens.
+   Layout, visibility, progress and media layering remain the existing stage's. */
+html[data-theme] body #stage #connection:not([hidden]){background:#131827!important;color:#f7f8fc!important;border:1px solid #334059!important;box-shadow:none!important;backdrop-filter:none!important}
+html[data-theme] body #stage #connection :is(#retryMedia,#reconnectAction){min-height:44px!important;background:#3659bd!important;color:#fff!important;border:0!important;border-radius:10px!important;box-shadow:none!important}
+html[data-theme] body #stage :is(#pk,#goal):not([hidden]){background:#131827e8!important;color:#f7f8fc!important;border:1px solid #334059!important;box-shadow:none!important;backdrop-filter:none!important}
+html[data-theme] body #stage #commentNotice:not([hidden]){background:#20283a!important;color:#f7f8fc!important;border:0!important;box-shadow:none!important;backdrop-filter:none!important}
+html[data-theme] body #stage #commentNotice.error:not([hidden]){background:#392632!important;color:#ffd5dc!important}
+html[data-theme] body #stage #ended:not([hidden]){background:#0b1020db!important;backdrop-filter:none!important}
+html[data-theme] body #stage #ended>div{background:#131827!important;color:#f7f8fc!important;border:1px solid #334059!important;border-radius:20px!important;box-shadow:none!important;padding:20px!important}
+html[data-theme] body #stage #ended p{color:#aebcd2!important}
+html[data-theme] body #stage #closeEnded{min-height:44px!important;background:#3659bd!important;color:#fff!important;border:0!important;box-shadow:none!important;border-radius:12px!important}

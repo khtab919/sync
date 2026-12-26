@@ -75,6 +75,7 @@ jobs:
           python backend/fetch_live_sdk.py
           NODE_PATH="$RUNNER_TEMP/rtc-node/node_modules" node backend/qa/gift_gallery_approved_test.cjs
           NODE_PATH="$RUNNER_TEMP/rtc-node/node_modules" node backend/qa/room_settings_browser.cjs
+          NODE_PATH="$RUNNER_TEMP/rtc-node/node_modules" node backend/qa/unified_room_panels_browser.cjs
           NODE_PATH="$RUNNER_TEMP/rtc-node/node_modules" node backend/qa/audio_rooms_ui_test.cjs
           NODE_PATH="$RUNNER_TEMP/rtc-node/node_modules" node backend/qa/live_capture_browser_test.cjs
           NODE_PATH="$RUNNER_TEMP/rtc-node/node_modules" node backend/qa/live_startup_test.cjs

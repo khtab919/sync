@@ -51,12 +51,12 @@ const roomMusic=window.RelaxiaRoomAudio?.create({
 window.relaxiaStopRoomAudio=()=>roomMusic?.suspend();
 window.relaxiaRoomAudioInvalid=()=>roomMusic?.invalid();
 function updateRoomMusic(){const b=$('roomMusic'),ready=!!roomMusic?.allowed();if(b)b.hidden=!ready;$('stage').classList.toggle('has-room-music',ready);if(!ready){if(roomMusicBackground)roomMusic?.suspend();else roomMusic?.stop()}}
-function roomMusicSheet(){if(!roomMusic?.allowed())return;roomMusic.mount(sheet('إضافة موسيقى'));}
+function roomMusicSheet(){if(!roomMusic?.allowed())return;roomMusic.mount(sheet('إضافة موسيقى','music'));}
 let preparedTracks=[],mediaFault=false,mediaReady=false;
 const path='/api/live/'+config.id+'/control';
 document.body.classList.toggle('audio-mode',config.mode==='audio');
 $('name').textContent=config.ownerName;$('title').textContent='ID: '+(config.ownerPublicId||'—');document.title='Relaxia · '+config.title;
-$('profile').onclick=()=>{if(!config.owner&&window.LayaliLive?.canOpenProfile()){window.LayaliLive.openProfile(config.ownerId);return;}const box=sheet('ملف صاحب الغرفة');note(box,config.ownerName);note(box,'ID: '+(config.ownerPublicId||'—'));note(box,config.title)};
+$('profile').onclick=()=>{if(!config.owner&&window.LayaliLive?.canOpenProfile()){window.LayaliLive.openProfile(config.ownerId);return;}const box=sheet('ملف صاحب الغرفة','profile');note(box,config.ownerName);note(box,'ID: '+(config.ownerPublicId||'—'));note(box,config.title)};
 async function api(action){const abort=new AbortController(),timer=setTimeout(()=>abort.abort(),8000);try{const r=await fetch(path,{method:action?'POST':'GET',headers:{'Content-Type':'application/json','X-Live-Control':config.control},body:action?JSON.stringify(action):undefined,signal:abort.signal,cache:'no-store'});const value=await r.json();if(!r.ok)throw Error(value.error||'network');return value}finally{clearTimeout(timer)}}
 function diagnostic(stage,outcome,reason=''){api({action:'media_diagnostic',stage,outcome,reason,build:'media-1'}).catch(()=>{})}
 function mediaMessage(e){
@@ -188,19 +188,17 @@ function positionRoomSheet(){
  if(height<160)return;
  const offsetTop=usableVisual?Math.max(0,visual.offsetTop||0):0;
  const gallery=modal.classList.contains('gift-store-open');
- const settings=modal.classList.contains('room-settings-open');
- const edge=gallery||settings;
- const inset=edge?0:8;
- const ceiling=edge?Math.min(680,Math.floor(height*(height<480?.72:.62))):Math.min(760,Math.floor(height*.78));
- const sheetHeight=edge?ceiling:Math.min(ceiling,Math.max(130,$('sheetBody').scrollHeight+($('sheetTitle').parentElement.offsetHeight||48)+40));
- const top=Math.max(inset,Math.floor(offsetTop+height-sheetHeight-inset));
+ const kind=modal.dataset.sheetKind;
+ const ratio=height<480?.72:kind==='confirm'?.39:kind==='emoji'?.42:kind==='info'?.48:.62;
+ const sheetHeight=Math.min(680,Math.floor(height*ratio));
+ const top=Math.max(0,Math.floor(offsetTop+height-sheetHeight));
  if(gallery)modal.style.setProperty('--gift-sheet-height',sheetHeight+'px');
  const bounds={
   position:'fixed',top:top+'px',bottom:'auto',
-  left:edge?'0px':'10px',right:edge?'0px':'10px',margin:'0 auto',
-  width:edge?'100%':'calc(100% - 20px)',height:sheetHeight+'px',
+  left:'0px',right:'0px',margin:'0 auto',
+  width:'100%',height:sheetHeight+'px',
   maxHeight:sheetHeight+'px',minHeight:'0px',
-  overflowY:settings?'hidden':'auto',overscrollBehavior:'contain'
+  overflowY:gallery?'auto':'hidden',overscrollBehavior:'contain'
  };
  for(const [key,value] of Object.entries(bounds))modal.style.setProperty(key.replace(/[A-Z]/g,c=>'-'+c.toLowerCase()),value,'important');
  modal.scrollTop=Math.max(0,modal.scrollTop);
@@ -215,7 +213,7 @@ function syncGiftSoundToggle(){
  toggle.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 5 6 9H3v6h3l5 4zM15 8a6 6 0 0 1 0 8M18 5a10 10 0 0 1 0 14"/>'+(enabled?'':'<path d="m3 3 18 18"/>')+'</svg>';
 }
 $('giftSoundToggle').onclick=()=>{if(window.RelaxiaGiftCinema?.setSound){window.RelaxiaGiftCinema.setSound(!window.RelaxiaGiftCinema.soundEnabled());syncGiftSoundToggle()}};
-function sheet(title){
+function sheet(title,kind='actions'){
  if(title!=='متجر الهدايا'){
   activeGiftRecipientSync=null;
  }
@@ -224,6 +222,8 @@ function sheet(title){
  const modal=$('sheet');
  const gallery=title==='متجر الهدايا';
  const settings=title==='إعدادات وأدوات البث';
+ modal.dataset.sheetKind=gallery?'gift':settings?'settings':kind;
+ modal.classList.toggle('room-sheet-open',!gallery);
  modal.classList.toggle('room-settings-open',settings);
  modal.classList.toggle('gift-store-open',gallery);
  document.body.classList.toggle('gift-gallery-visible',gallery);
@@ -233,22 +233,22 @@ function sheet(title){
  if(gallery)syncGiftSoundToggle();
  $('sheetBody').replaceChildren();
  if(!modal.open)modal.showModal();
- if(gallery||settings){$('sheetTitle').tabIndex=-1;$('sheetTitle').focus({preventScroll:true})}
+ $('sheetTitle').tabIndex=-1;$('sheetTitle').focus({preventScroll:true});
  positionRoomSheet();requestAnimationFrame(positionRoomSheet);
- modal.scrollTop=0;
+ modal.scrollTop=0;$('sheetBody').scrollTop=0;
  return $('sheetBody');
 }
-function button(box,label,fn,cls=''){const b=document.createElement('button');b.textContent=label;b.className=cls;b.onclick=async()=>{if(b.disabled)return;b.disabled=true;try{await fn()}catch(e){message(e)}finally{b.disabled=false}};box.appendChild(b);return b}
+function button(box,label,fn,cls=''){const b=document.createElement('button');b.type='button';b.textContent=label;b.className=cls;b.onclick=async()=>{if(b.disabled)return;b.disabled=true;try{await fn()}catch(e){message(e)}finally{b.disabled=false}};box.appendChild(b);return b}
 function note(box,text){const p=document.createElement('p');p.textContent=text;box.appendChild(p)}
 function sectionHeading(box,title){const h=document.createElement('h3');h.className='room-setting-heading';h.textContent=title;box.append(h)}
 function confirmActionSheet(title,explanation,action){
- const box=sheet(title);
+ const box=sheet(title,'confirm');
  note(box,explanation);
  button(box,'إلغاء',()=>{$('sheet').close()});
  button(box,'تأكيد الإجراء',async()=>{await action();if($('sheet').open)$('sheet').close()},'danger');
 }
 function reportSheet(){
- const box=sheet('الإبلاغ عن البث');
+ const box=sheet('الإبلاغ عن البث','form');
  note(box,'وضح سبب البلاغ ليصل إلى فريق الإدارة. لن يُرسل شيء دون تأكيدك.');
  const input=document.createElement('textarea');
  input.id='reportReason';input.rows=4;input.maxLength=500;
@@ -272,7 +272,7 @@ function commentNotice(text,isError=false){
 }
 function commentActionsSheet(comment){
  if(!state.manage_room)return;
- const box=sheet('إدارة التعليق');
+ const box=sheet('إدارة التعليق','moderation');
  note(box,(comment.name||'مستخدم')+' · '+(comment.text||''));
  button(box,'تثبيت التعليق',async()=>{await api({action:'pin_comment',comment_id:comment.id});$('sheet').close();await refresh()});
  button(box,'حذف التعليق',()=>confirmActionSheet('حذف التعليق','سيُحذف التعليق من الغرفة بعد تأكيدك.',async()=>{await api({action:'delete_comment',comment_id:comment.id});await refresh()}),'danger');
@@ -288,7 +288,7 @@ async function consent(mode){
 }
 async function activateSeat(){if(activating)return;activating=true;try{const mode=(state.publish_sources||[]).includes('camera')?'video':'audio';if(!await consent(mode))throw Error('media_permission_required');const fresh=await api({action:'token'});state.can_publish=fresh.can_publish;state.publish_sources=fresh.publish_sources;if(!fresh.can_publish)throw Error('stage_unavailable');room.removeAllListeners();await room.disconnect();$('video').replaceChildren();document.querySelectorAll('audio').forEach(el=>el.remove());speaking=true;await connect(fresh.token);$('sheet').close()}catch(e){speaking=false;message(e)}finally{activating=false}}
 function guestSheet(){
- const box=sheet('الضيوف · '+(state.speakers?.length||1)+' / '+config.maxSpeakers);
+ const box=sheet('الضيوف · '+(state.speakers?.length||1)+' / '+config.maxSpeakers,'members');
  for(const s of state.speakers||[]){note(box,s.name+' · '+(s.mode==='audio'?'صوت':'فيديو'));if(state.manage_room&&!s.owner)button(box,'إزالة '+s.name,()=>api({action:'seat_decision',user_id:s.user_id,approve:false}).then(refresh))}
  if(!config.owner){
   if(state.seat_status==='approved')button(box,speaking?'مغادرة مقعد الضيف':(config.mode==='audio'?'تشغيل الميكروفون بإذني':'تشغيل الميكروفون والكاميرا بإذني'),()=>speaking?api({action:'seat_leave'}).then(refresh):activateSeat(),'primary');
@@ -298,9 +298,9 @@ function guestSheet(){
  if(state.manage_room){for(const p of state.seat_requests||[]){note(box,'طلب: '+p.name+' · '+(p.mode==='audio'?'صوت':'فيديو'));button(box,'قبول '+p.name,()=>api({action:'seat_decision',user_id:p.user_id,approve:true}).then(refresh));button(box,'رفض '+p.name,()=>api({action:'seat_decision',user_id:p.user_id,approve:false}).then(refresh))}}
  if(config.owner&&state.speakers?.length>=2)button(box,'إعداد منافسة PK',pkSheet);
 }
-function pkSheet(){const box=sheet('منافسة PK');note(box,'تحدٍّ بالنقاط من الهدايا المسددة فقط. لا توجد مراهنات أو جوائز مالية تلقائية.');if(state.pk?.active){button(box,'إنهاء المنافسة',()=>api({action:'pk_cancel'}).then(refresh));return}
- const members=[];for(const s of state.speakers||[]){note(box,s.name);const select=document.createElement('select');for(const [v,t] of [['0','الفريق الأول'],['1','الفريق الثاني'],['','دون مشاركة']]){const o=new Option(t,v);select.add(o)}select.value=s.owner?'0':'1';box.append(select);members.push([s.user_id,select])}
- const duration=document.createElement('select');for(const n of [60,180,300])duration.add(new Option((n/60)+' دقيقة',String(n)));box.append(duration);
+function pkSheet(){const box=sheet('منافسة PK','form');note(box,'تحدٍّ بالنقاط من الهدايا المسددة فقط. لا توجد مراهنات أو جوائز مالية تلقائية.');if(state.pk?.active){button(box,'إنهاء المنافسة',()=>api({action:'pk_cancel'}).then(refresh));return}
+ const members=[];for(const s of state.speakers||[]){note(box,s.name);const select=document.createElement('select');select.setAttribute('aria-label','فريق '+s.name);for(const [v,t] of [['0','الفريق الأول'],['1','الفريق الثاني'],['','دون مشاركة']]){const o=new Option(t,v);select.add(o)}select.value=s.owner?'0':'1';box.append(select);members.push([s.user_id,select])}
+ const duration=document.createElement('select');duration.setAttribute('aria-label','مدة المنافسة');note(box,'مدة المنافسة');for(const n of [60,180,300])duration.add(new Option((n/60)+' دقيقة',String(n)));box.append(duration);
  button(box,'بدء المنافسة',async()=>{const teams=[[],[]];for(const [id,el] of members)if(el.value!=='')teams[Number(el.value)].push(id);await api({action:'pk_start',teams,duration:Number(duration.value)});$('sheet').close();await refresh()},'primary')}
 let chosenRoomMember=null;
 function giftBalanceText(snapshot){
@@ -488,11 +488,11 @@ function updateQuickMic(){
 }
 
 function peopleSheet(){
- const box=sheet('المشاهدون والمشرفون');
+ const box=sheet('المشاهدون والمشرفون','members');
  for(const p of state.participants||[]){
   note(box,p.name);
   if(state.manage_room)button(box,'حظر '+p.name,async()=>{
-   if(confirm('حظر هذا المستخدم من البث؟')){await api({action:'ban',user_id:p.user_id});await refresh()}
+   confirmActionSheet('حظر المستخدم','حظر هذا المستخدم من البث؟',async()=>{await api({action:'ban',user_id:p.user_id});await refresh()})
   },'danger');
   if(config.owner&&state.manage_room){
    const isMod=state.moderator_ids?.includes(p.user_id);
@@ -549,7 +549,7 @@ function moreSheet(){
  if(state.manage_room)settingTool(box,'shield','المشاهدون والمشرفون',peopleSheet);
  if(config.owner&&state.speakers?.length>=2)settingTool(box,'pk','منافسة PK',pkSheet);
  settingTool(box,'chart','إحصائيات البث',()=>{
-  const b=sheet('إحصائيات البث');
+  const b=sheet('إحصائيات البث','info');
   note(b,'المشاهدون المتصلون الآن: '+(state.viewers||0));
   note(b,'الإعجابات: '+(state.likes||0));
   note(b,'قيمة الهدايا: '+(state.gift_total_cents||0));
@@ -558,7 +558,7 @@ function moreSheet(){
  });
  sectionHeading(box,'الاتصال والجودة');
  settingTool(box,'wifi','حالة الاتصال',()=>{
-  const b=sheet('حالة الاتصال');
+  const b=sheet('حالة الاتصال','info');
   const connected=room?.state===ConnectionState.Connected;
   note(b,'حالة الغرفة: '+(connected?'متصل':'غير متصل أو يعيد الاتصال'));
   if(config.owner||speaking)note(b,'نشر الصوت أو الفيديو: '+(mediaReady?'جاهز':'قيد التجهيز أو متوقف'));
@@ -572,7 +572,7 @@ function moreSheet(){
   async()=>{await api({action:'end'});stop('انتهى البث')}
  ),'danger');
 }
-function qualitySheet(){const box=sheet('جودة الفيديو');note(box,'تتكيّف جودة النقل تلقائيًا. 1080p تعتمد على الكاميرا والجهاز والشبكة.');for(const q of [360,720,1080])button(box,q+'p',async()=>{const track=room.localParticipant.getTrackPublication(Track.Source.Camera)?.track;if(!track)throw Error('camera_unavailable');await track.restartTrack({resolution:{width:Math.round(q*16/9),height:q,frameRate:q===360?20:30},facingMode:facing});quality=q;$('sheet').close()})}
+function qualitySheet(){const box=sheet('جودة الفيديو','choices');note(box,'تتكيّف جودة النقل تلقائيًا. 1080p تعتمد على الكاميرا والجهاز والشبكة.');for(const q of [360,720,1080])button(box,q+'p',async()=>{const track=room.localParticipant.getTrackPublication(Track.Source.Camera)?.track;if(!track)throw Error('camera_unavailable');await track.restartTrack({resolution:{width:Math.round(q*16/9),height:q,frameRate:q===360?20:30},facingMode:facing});quality=q;$('sheet').close()})}
 function playEffects(){
  if(effectBusy||!giftQueue.length||closed||leaving)return;
  effectBusy=true;
@@ -796,7 +796,7 @@ $('mute').onclick=async()=>{
 };
 $('camera').onclick=async()=>{try{await room.localParticipant.setCameraEnabled(cameraOff);cameraOff=!cameraOff;$('camera').textContent=cameraOff?'تشغيل الفيديو':'إيقاف الفيديو';if(!cameraOff){const track=room.localParticipant.getTrackPublication(Track.Source.Camera)?.track;if(track)renderTrack(track,room.localParticipant,true)}else document.querySelectorAll('.tile').forEach(t=>{if(t.dataset.identity===room.localParticipant.identity)t.remove()});layout()}catch(e){message(e)}};
 $('switch').onclick=async()=>{try{const next=facing==='user'?'environment':'user';await room.localParticipant.getTrackPublication(Track.Source.Camera)?.track?.restartTrack({facingMode:next});facing=next;document.querySelectorAll('.tile').forEach(t=>{if(t.dataset.identity===room.localParticipant.identity)t.querySelector('video').style.transform=facing==='user'?'scaleX(-1)':''})}catch(e){$('status').textContent='الكاميرا الأخرى غير متاحة'}};
-$('exit').onclick=()=>{if(config.owner){if(confirm('مغادرتك تنهي البث. هل تريد الإنهاء؟'))api({action:'end'}).then(leave).catch(message)}else leave()};
+$('exit').onclick=()=>{if(config.owner){confirmActionSheet('إنهاء البث','مغادرتك تنهي البث لجميع المشاهدين. هل تريد الإنهاء؟',async()=>{await api({action:'end'});leave()})}else leave()};
 $('speaker').onclick=async()=>{
  speakerMuted=!speakerMuted;updateSpeakerControl();
  for(const el of document.querySelectorAll('audio[data-live-remote]')){
@@ -833,7 +833,7 @@ if(config.mode==='audio'){
  const mini=$('roomMini');
  if(mini&&window.LayaliLive?.minimizeRoom){mini.hidden=false;mini.onclick=()=>window.LayaliLive.minimizeRoom(config.title)}
  $('roomReact').onclick=()=>{
-   const box=sheet('تفاعل');
+   const box=sheet('تفاعل','actions');
    button(box,state.liked?'أعجبك هذا البث':'إعجاب',()=>api({action:'like'}).then(refresh));
    button(box,'رمز تعبيري',()=>{$('sheet').close();$('emojiBtn').click()});
  };
@@ -853,7 +853,7 @@ if(config.mode==='audio'){
 }
 if($('bigGiftBtn')){if(!config.gifts)$('bigGiftBtn').hidden=true;$('bigGiftBtn').onclick=()=>{if(config.gifts)giftSheet();};}
 if($('emojiBtn'))$('emojiBtn').onclick=()=>{
- const box=sheet('الرموز التعبيرية');
+ const box=sheet('الرموز التعبيرية','emoji');
  for(const emoji of ['😀','😂','🥰','😍','👏','❤️','🌹','🔥','🎉','💙','👍','✨']){
   button(box,emoji,()=>{const input=$('text');if(!input)return;input.value=(input.value+emoji).slice(0,300);$('sheet').close();input.focus()});
  }
@@ -904,7 +904,7 @@ if(config.mode==='audio'){
    follow.disabled=true;
    try{
      if(config.owner){
-       const box=sheet('المتابعون');
+       const box=sheet('المتابعون','members');
        async function loadPage(after){
          const page=await api({action:'host_followers',after});
          for(const name of page.names)note(box,name);

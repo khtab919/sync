@@ -40,7 +40,7 @@
  if(typeof originalPeople==='function'){
    window.peopleSheet=function(){
      if(window.RelaxiaAudience){window.RelaxiaAudience.open();return}
-     const box=sheet('المشاهدون والمشاركون');
+     const box=sheet('المشاهدون والمشاركون','audience');
      for(const p of state.participants_visible||[]){
        if(Number(p.user_id)!==config.userId)
          button(box,p.name||'مستخدم',()=>showUser(p), 'room-user-entry');
@@ -54,22 +54,22 @@
      originalMore();
      const body=$('sheetBody');
      sectionHeading(body,'الخصوصية وإدارة الغرفة');
-     button(body,clean?'إظهار واجهة البث':'وضع الشاشة النظيفة',()=>{
+     settingTool(body,'comments',clean?'إظهار واجهة البث':'وضع الشاشة النظيفة',()=>{
        clean=!clean;document.body.classList.toggle('relaxia-clean',clean);$('sheet').close();
      });
-     button(body,giftOff?'تشغيل الحركات البصرية':'إيقاف حركات الهدايا',()=>{
+     settingTool(body,'gift',giftOff?'تشغيل الحركات البصرية':'إيقاف حركات الهدايا',()=>{
        giftOff=!giftOff;
        if(giftOff){window.RelaxiaGiftCinema?.stop();if($('giftEffect'))$('giftEffect').hidden=true}
        $('sheet').close();
      });
-     button(body,'قائمة المشاركين وإجراءات المستخدمين',()=>window.peopleSheet());
+     settingTool(body,'people','قائمة المشاركين وإجراءات المستخدمين',()=>window.peopleSheet());
      if(['host','super_admin'].includes(state.current_role)){
-       button(body,'إعدادات المضيف والمقاعد والدردشة',roomSettings,'primary');
+       settingTool(body,'shield','إعدادات المضيف والمقاعد والدردشة',roomSettings,'primary');
      }
    };
  }
  function reportUser(user){
-   const box=sheet('إبلاغ عن مستخدم');
+   const box=sheet('إبلاغ عن مستخدم','form');
    note(box,'سيصل بلاغك إلى إدارة Relaxia، مع رقم المستخدم والغرفة ووقت الإبلاغ.');
    const field=document.createElement('textarea');
    field.placeholder='اكتب سبب البلاغ';field.maxLength=500;field.rows=4;
@@ -96,7 +96,7 @@
  function showUser(user,message=null){
    const id=Number(user?.user_id);
    if(!Number.isInteger(id)||id<1)return;
-   const box=sheet('ملف العضو');
+   const box=sheet('ملف العضو','profile');
    const card=document.createElement('strong');
    card.className='member-identity';
    card.dataset.userId=String(id);
@@ -172,13 +172,13 @@
  }
  function roomSettings(){
    if(!['host','super_admin'].includes(state.current_role))return;
-   const options=state.room_settings||{},box=sheet('إعدادات الغرفة');
+   const options=state.room_settings||{},box=sheet('إعدادات الغرفة','form');
    note(box,'كل إعداد يُحفظ على الخادم ويُفرض على الجميع.');
    for(const [key,label] of [['chat_enabled','إتاحة الدردشة'],['block_external_links','منع الروابط']]){
-     button(box,(options[key]?'✓ ':'')+label,async()=>{
+     const toggle=button(box,(options[key]?'✓ ':'')+label,async()=>{
        await api({action:'room_settings',settings:{[key]:!options[key]}});
        await refresh();roomSettings();
-     });
+     });toggle.setAttribute('aria-pressed',String(!!options[key]));
    }
    for(const [key,label,choices] of [
      ['chat_slow_seconds','فاصل التعليقات',[[0,'بدون انتظار'],[5,'5 ثوانٍ'],[10,'10 ثوانٍ'],[30,'30 ثانية']]],

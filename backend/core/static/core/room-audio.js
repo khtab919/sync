@@ -10,25 +10,29 @@ function create({allowed,participant,source}){
  function render(){
   if(!root?.isConnected)return;
   root.replaceChildren();
-  const p=node('p','اختر ملفًا صوتيًا تملك حق بثه. لا يُرفع الملف إلى الخادم؛ يسمعه المشاركون أثناء التشغيل.');
+  const p=node('p','اختر ملفًا صوتيًا تملك حق بثه. لا يُرفع الملف إلى الخادم؛ يسمعه المشاركون أثناء التشغيل.');p.className='music-description';
   root.append(p);
-  const label=node('label','أؤكد أن لدي حق بث الملف المختار');
+  const label=node('label','أؤكد أن لدي حق بث الملف المختار');label.className='music-rights';
   const agreement=node('input');agreement.type='checkbox';agreement.checked=rights;
   agreement.onchange=()=>{rights=agreement.checked;if(!rights)stop();render();};
   label.prepend(agreement);root.append(label);
   const file=node('input');file.type='file';file.accept='audio/*';file.setAttribute('aria-label','اختيار ملف صوتي');file.disabled=!rights||busy||!!active||!can();
+  file.className='music-file-input';file.tabIndex=-1;
+  const pick=node('button','اختيار من الهاتف');pick.type='button';pick.className='music-pick';pick.disabled=file.disabled;pick.onclick=()=>{if(!file.disabled)file.click()};
+  const fileName=node('span',selected?.name||'MP3، WAV أو ملف صوتي مدعوم');fileName.className='music-filename';
+  const pickCard=node('div');pickCard.className='music-pick-card';pickCard.append(pick,fileName,file);root.append(pickCard);
   file.onchange=()=>{const f=file.files?.[0];if(!f)return;
    if(!rights||!f.type.startsWith('audio/')||!f.size||f.size>24*1024*1024){selected=null;error='اختر ملفًا صوتيًا صالحًا بحجم لا يتجاوز 24 ميغابايت';}
    else{selected=f;error='';}render();};
-  root.append(file,node('p',active?(active.audio.paused?'متوقف مؤقتًا':'يُبث الصوت الآن'):selected?'الملف جاهز. اضغط تشغيل للبث.':'لم يتم اختيار ملف'));
-  const row=node('div');
-  function action(text,fn,disabled){const b=node('button',text);b.type='button';b.disabled=disabled;b.onclick=fn;row.append(b);}
-  action(active?.audio.paused?'استئناف':'تشغيل',()=>start(),busy||!rights||!can()||!selected||!!(active&&!active.audio.paused));
-  action('إيقاف مؤقت',()=>{active?.audio.pause();render()},!active||active.audio.paused||busy);
-  action('إيقاف',()=>stop(),!selected&&!active&&!busy);
+  const status=node('p',active?(active.audio.paused?'متوقف مؤقتًا':'يُبث الصوت الآن'):selected?'الملف جاهز. اضغط تشغيل للبث.':'لم يتم اختيار ملف');status.className='music-status';status.setAttribute('role','status');root.append(status);
+  const row=node('div');row.className='music-transport';
+  function action(text,fn,disabled,kind){const b=node('button',text);b.type='button';b.className='music-action '+kind;b.disabled=disabled;b.onclick=fn;row.append(b);}
+  action(active?.audio.paused?'استئناف':'تشغيل',()=>start(),busy||!rights||!can()||!selected||!!(active&&!active.audio.paused),'primary');
+  action('إيقاف مؤقت',()=>{active?.audio.pause();render()},!active||active.audio.paused||busy,'pause');
+  action('إيقاف',()=>stop(),!selected&&!active&&!busy,'danger');
   root.append(row);
-  const gainLabel=node('label','مستوى الموسيقى');const slider=node('input');slider.type='range';slider.min='0';slider.max='100';slider.value=String(Math.round(volume*100));slider.setAttribute('aria-label','مستوى الموسيقى');
-  slider.oninput=()=>{volume=Number(slider.value)/100;if(active)active.gain.gain.value=volume};gainLabel.append(slider);root.append(gainLabel);
+  const gainLabel=node('label','مستوى الموسيقى');gainLabel.className='music-gain';const value=node('span',Math.round(volume*100)+'٪');value.className='music-gain-value';gainLabel.append(value);const slider=node('input');slider.type='range';slider.min='0';slider.max='100';slider.value=String(Math.round(volume*100));slider.setAttribute('aria-label','مستوى الموسيقى');
+  slider.oninput=()=>{volume=Number(slider.value)/100;value.textContent=Math.round(volume*100)+'٪';if(active)active.gain.gain.value=volume};gainLabel.append(slider);root.append(gainLabel);
   if(error){const e=node('p',error);e.setAttribute('role','status');root.append(e)}
  }
  function clean(a){
@@ -65,7 +69,7 @@ function create({allowed,participant,source}){
   }catch(_){if(a)clean(a);if(id===generation){active=null;selected=null;error='تعذّر تشغيل الموسيقى. تحقق من الاتصال وصيغة الملف.'}}
   finally{if(id===generation){busy=false;render()}}
  }
- function mount(box){root=box;render()}
+ function mount(box){root=node('div');root.className='room-music-content';box.replaceChildren(root);render()}
  function suspend(){if(active||busy)stop()}
  function invalid(){error="الملف غير صالح أو لا يمكن قراءته. اختر ملفًا صوتيًا لا يتجاوز 24 ميغابايت.";render()}
  return {allowed:can,mount,stop,suspend,invalid,refresh:()=>{if(selected||active)render()}};

@@ -16,7 +16,7 @@
   let active = false;
   let refreshOpenAudience = null;
   function panel() {
-    const list = window.RelaxiaRoomModeration?.openSheet?.('المشاهدون والمشاركون');
+    const list = window.RelaxiaRoomModeration?.openSheet?.('المشاهدون والمشاركون','audience');
     if (!list) return;
     const summary = document.createElement('p');
     summary.className = 'audience-summary';

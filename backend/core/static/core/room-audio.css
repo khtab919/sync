@@ -11,3 +11,17 @@ html body #stage.royal-room.has-room-music .quick-actions #roomMusic {
 html body #stage.royal-room.has-room-music .quick-actions #more {grid-column:6;grid-row:1}
 html body #stage.royal-room .quick-actions #roomMusic::after {content:"موسيقى"}
 #roomMusic[hidden]{display:none!important}
+
+/* Music picker uses a real user-triggered native/HTML file chooser. No upload. */
+html[data-theme] body #stage #sheet.room-sheet-open .room-music-content{display:grid!important;gap:9px!important;min-width:0!important}
+html[data-theme] body #stage #sheet.room-sheet-open .music-rights{display:flex!important;min-height:44px!important;align-items:center!important;gap:10px!important;padding:8px 10px!important;background:#20283a!important;border-radius:12px!important;color:#f7f8fc!important;cursor:pointer}
+html[data-theme] body #stage #sheet.room-sheet-open .music-rights input{appearance:auto!important;accent-color:#9bbaff!important;width:22px!important;height:22px!important;min-width:22px!important;min-height:22px!important;margin:0!important}
+html[data-theme] body #stage #sheet.room-sheet-open .music-pick-card{position:relative;display:grid;gap:6px;padding:10px;background:#1b2435;border:1px solid #42516c;border-radius:14px}
+html[data-theme] body #stage #sheet.room-sheet-open #sheetBody button.music-pick{width:100%!important;text-align:center!important;background:#3659bd!important;font-size:14px!important}
+html[data-theme] body #stage #sheet.room-sheet-open .music-file-input{position:absolute!important;width:1px!important;height:1px!important;min-width:0!important;min-height:0!important;padding:0!important;margin:0!important;opacity:0!important;overflow:hidden!important;pointer-events:none!important}
+html[data-theme] body #stage #sheet.room-sheet-open .music-filename{font-size:11px!important;color:#aebcd2!important;overflow-wrap:anywhere;text-align:center}
+html[data-theme] body #stage #sheet.room-sheet-open .music-transport{display:grid!important;grid-template-columns:repeat(3,minmax(0,1fr))!important;gap:6px!important}
+html[data-theme] body #stage #sheet.room-sheet-open #sheetBody .music-transport button{text-align:center!important;min-height:44px!important;padding:8px 4px!important;font-size:12px!important}
+html[data-theme] body #stage #sheet.room-sheet-open .music-gain{display:grid!important;grid-template-columns:1fr auto;align-items:center;gap:6px!important}
+html[data-theme] body #stage #sheet.room-sheet-open .music-gain-value{color:#c6d7ff;font-weight:700}
+html[data-theme] body #stage #sheet.room-sheet-open .music-gain input[type=range]{grid-column:1/-1;width:100%!important;min-height:44px!important;height:44px!important;accent-color:#a9c2ff!important;padding:0!important;background:transparent!important;box-shadow:none!important}

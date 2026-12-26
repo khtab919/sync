@@ -9,8 +9,8 @@
 <link rel="stylesheet" href="/static/core/room-moderation-ui.css?v=presence-1">
 <link rel="stylesheet" href="/static/core/royal-room.css?v=rooms-controls-24-royal5">
 <link rel="stylesheet" href="/static/core/relaxia-audience.css?v=royal4-gift-gallery-approved-1">
-<link rel="stylesheet" href="/static/core/room-audio.css?v=local-audio-2">
-<link rel="stylesheet" href="/static/core/room-settings.css?v=compact-1">
+<link rel="stylesheet" href="/static/core/room-audio.css?v=unified-3">
+<link rel="stylesheet" href="/static/core/room-settings.css?v=unified-2">
 <body{% if config.mode == "audio" %} class="audio-mode"{% endif %}>
 <main id="stage"{% if config.mode == "audio" %} class="royal-room"{% endif %}>
   <div id="video" aria-label="البث المباشر"{% if config.mode == "audio" %} hidden{% endif %}></div>
@@ -95,7 +95,7 @@
       <button id="closeEnded">العودة للتطبيق</button>
     </div>
   </div>
-  <dialog id="sheet">
+  <dialog id="sheet" aria-labelledby="sheetTitle">
     <div class="sheet-head">
       <div class="sheet-heading"><h2 id="sheetTitle"></h2><p id="giftSheetSubtitle" class="gift-sheet-subtitle" hidden>اختر هدية ثم راجع الإرسال</p></div>
       <button id="giftSoundToggle" type="button" hidden aria-label="تشغيل صوت الهدايا" aria-pressed="false"></button>
@@ -131,9 +131,9 @@
 <script src="/static/core/livekit-client.umd.min.js"></script>
 <script src="/static/core/live-media.js?v=rooms-mic-29"></script>
 <script src="/static/core/gift-cinema.js?v=cinema-1"></script>
-<script src="/static/core/room-audio.js?v=local-audio-2"></script>
-<script src="/static/core/live-stage.js?v=gift-gallery-approved-1-room-audio-public-1-settings-1"></script>
-<script src="/static/core/room-moderation-ui.js?v=royal4"></script>
-<script src="/static/core/relaxia-audience.js?v=audience4"></script>
+<script src="/static/core/room-audio.js?v=unified-3"></script>
+<script src="/static/core/live-stage.js?v=gift-gallery-approved-1-room-audio-public-1-settings-1-unified-2"></script>
+<script src="/static/core/room-moderation-ui.js?v=royal4-unified-2"></script>
+<script src="/static/core/relaxia-audience.js?v=audience4-unified-2"></script>
 </body>
 </html>
