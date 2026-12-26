@@ -71,6 +71,20 @@ function localVideo(){
  if(tr&&!background&&!cameraOff){tr.attach(local);local.muted=true;local.style.display='block';local.style.transform=facing==='user'?'scaleX(-1)':'none'}
  else local.style.display='none';
 }
+// A stalled SDK handshake must not hold the call poll forever. A late
+// completion belongs only to this abandoned Room, never a replacement.
+async function connectPrivateWithDeadline(client,url,token,timeoutMs=18000){
+ let timer,expired=false;
+ const pending=Promise.resolve().then(()=>client.connect(url,token));
+ pending.then(()=>{
+  if(expired)Promise.resolve().then(()=>client.disconnect()).catch(()=>{});
+ },()=>{});
+ try{
+  return await Promise.race([pending,new Promise((_,reject)=>{
+   timer=setTimeout(()=>{expired=true;reject(Error('signaling_timeout'))},timeoutMs);
+  })]);
+ }finally{clearTimeout(timer)}
+}
 async function join(){
  if(stopped||joining||callRoom?.state===ConnectionState.Connected)return;
  joining=true;let room;
@@ -85,7 +99,7 @@ async function join(){
   room.on(RoomEvent.ParticipantConnected,()=>connected());
   room.on(RoomEvent.ParticipantDisconnected,p=>{if(p.identity===expectedPeer){state('بانتظار إعادة اتصال الطرف الآخر');reconnectSince=reconnectSince||Date.now()}});
   room.on(RoomEvent.ConnectionStateChanged,next=>{if(stopped||room!==callRoom)return;if(next===ConnectionState.Connected){connected()}else if(next===ConnectionState.Reconnecting||next===ConnectionState.Disconnected){reconnectSince=reconnectSince||Date.now();state('إعادة الاتصال…');}});
-  await room.connect(grant.url,grant.token);
+  await connectPrivateWithDeadline(room,grant.url,grant.token);
   if(stopped||room!==callRoom){await room.disconnect();return}
   await room.localParticipant.setMicrophoneEnabled(!muted,{echoCancellation:true,noiseSuppression:true});
   if(stopped||room!==callRoom){await room.disconnect();return}

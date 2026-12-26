@@ -67,6 +67,7 @@ jobs:
         with:
           node-version: '22'
       - run: node --test backend/qa/live_media_test.cjs
+      - run: node --test backend/qa/private_call_join_deadline_test.cjs
       - run: node --test backend/qa/gift_cinema_test.cjs
       - name: Test actual WebRTC audio and video through TURN
         env:
