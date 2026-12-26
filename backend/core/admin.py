@@ -22,9 +22,38 @@ class ProfileAdmin(admin.ModelAdmin):
 class ServiceAdmin(admin.ModelAdmin):
     list_display = ('title', 'owner', 'approved', 'active')
     readonly_fields = ('owner', 'price_cents', 'created_at')
+    actions = ("review_nonsexual_reel_bookings", "revoke_reel_booking_review")
+
+    def get_actions(self, request):
+        actions = super().get_actions(request)
+        if not request.user.is_superuser:
+            actions.pop("review_nonsexual_reel_bookings", None)
+            actions.pop("revoke_reel_booking_review", None)
+        return actions
+
+    @admin.action(description="تأكيد المراجعة البشرية لخدمة غير جنسية مؤهلة للحجز من ريلز")
+    def review_nonsexual_reel_bookings(self, request, queryset):
+        from django.core.exceptions import PermissionDenied
+        from .reel_booking_review import review_digest
+        if not request.user.is_superuser:
+            raise PermissionDenied
+        for service in queryset.filter(approved=True, active=True, owner_only=False, category__in=["خدمة", "جلسة"]):
+            service.reel_booking_review_digest = review_digest(service)
+            service.save(update_fields=["reel_booking_review_digest"])
+            self.log_change(request, service, "Explicit nonsexual reel-booking review recorded")
+
+    @admin.action(description="إلغاء أهلية الحجز من ريلز")
+    def revoke_reel_booking_review(self, request, queryset):
+        from django.core.exceptions import PermissionDenied
+        if not request.user.is_superuser:
+            raise PermissionDenied
+        queryset.update(reel_booking_review_digest="")
+
 
 @admin.register(Reel)
 class ReelAdmin(admin.ModelAdmin):
+    def get_readonly_fields(self, request, obj=None):
+        return () if request.user.is_superuser else ("booking_service",)
     list_display = ('id', 'owner', 'approved')
 
 @admin.register(Report)

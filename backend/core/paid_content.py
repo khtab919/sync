@@ -153,9 +153,21 @@ def photo_like(request,post_id):
 
 
 def reel_json(row,request):
+    from .reel_booking_review import eligible_reel_service
+    booking = eligible_reel_service(row, request.actor)
+    booking_detail = None
+    if booking:
+        # Expose full service details only on the exact authenticated reel read.
+        if request.GET.get('reel_id') == str(row.pk):
+            from .views import service_json
+            booking_detail = service_json(booking, request.actor)
+            booking_detail['source_reel_id'] = row.pk
+        else:
+            booking_detail = {'id':booking.pk, 'title':booking.title, 'category':booking.category}
     unlocked=row.price_cents<=0 or _content_access(request.actor,row.owner,row)
     safe_preview = row.preview_id and (row.price_cents <= 0 or row.preview.purpose == 'paid_preview')
     return {
+        'booking_service':booking_detail,
         'owner_only':row.owner_only,'comments_allowed':row.comments_allowed,'id':row.pk,'owner_id':row.owner_id,'caption':row.caption,
         'price_cents':row.price_cents,'locked':not unlocked,
         'preview_url':request.build_absolute_uri('/api/media/'+str(row.preview_id)) if safe_preview else '',
