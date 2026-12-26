@@ -37,8 +37,19 @@ def send_one():
     # No credentials: leave the outbox intact and report unconfigured status.
     project=os.environ.get('FCM_PROJECT_ID','')
     if not project:return False
-    from .fcm_credentials import JSON_ENV,FCM_SCOPE,FcmCredentialError,json_credentials
+    from .fcm_credentials import JSON_ENV,FCM_SCOPE,FcmCredentialError,json_credentials,ANDROID_FCM_PROJECT
+    from .fcm_pilot import PILOT_SEND,configured_pilot,pilot_requested,pilot_target,filter_pilot_rows
     configured_credentials=None
+    scope=target=None
+    # New Railway/JSON delivery mode never dispatches an unrestricted queue.
+    # The old unflagged helper remains compatible for legacy ADC callers;
+    # managed worker entrypoints separately require worker_ready().
+    if JSON_ENV in os.environ or os.environ.get('LAYALI_PUSH_ENABLED')=='1' or pilot_requested():
+        if (project!=ANDROID_FCM_PROJECT or os.environ.get('LAYALI_PUSH_ENABLED')!='1'
+                or os.environ.get(PILOT_SEND)!='1'):return False
+        scope=configured_pilot()
+        target=pilot_target(scope)
+        if target is None:return False
     if JSON_ENV in os.environ:
         # A staged but disabled sealed credential must never send, even if
         # someone accidentally invokes the management command directly.
@@ -49,7 +60,9 @@ def send_one():
         except FcmCredentialError:return False
     now=timezone.now()
     with transaction.atomic():
-        row=PushDelivery.objects.select_for_update(skip_locked=True).filter(sent_at__isnull=True,failed=False,available_at__lte=now).order_by('id').first()
+        query=PushDelivery.objects.select_for_update(skip_locked=True).filter(sent_at__isnull=True,failed=False,available_at__lte=now)
+        if scope is not None:query=filter_pilot_rows(query,scope,target,now)
+        row=query.order_by('id').first()
         if not row:return False
         device=row.device
         if row.expires_at<=now or not device.enabled or device.user_id!=row.recipient_id or not row.recipient.is_active:
@@ -71,6 +84,10 @@ def send_one():
         else:
             credentials=configured_credentials
         credentials.refresh(AuthRequest())
+        if scope is not None and (os.environ.get('LAYALI_PUSH_ENABLED')!='1'
+                or os.environ.get(PILOT_SEND)!='1' or pilot_target(scope)!=target):
+            # A stopped/expired pilot, account or device change cannot send.
+            return True
         data={'category':row.category,'target':row.target,'account_id':str(row.recipient_id),'title':row.title,'event_id':str(row.pk)}
         if row.category=='calls':
             # The client receives only an account-bound call reference, verified
@@ -82,6 +99,7 @@ def send_one():
                 return True
             data.update(call_mode=call.mode,expires_at_ms=str(int(row.expires_at.timestamp()*1000)))
         message={'token':device.token,'data':data,'android':{'priority':'HIGH','ttl':str(max(1,int((row.expires_at-timezone.now()).total_seconds())))+'s'}}
+        if scope is not None:message['android']['restricted_package_name']='com.aistudio.layalilounge.x9m4kp'
         # Data-only: Android checks the current account before showing an alert.
         req=Request('https://fcm.googleapis.com/v1/projects/'+project+'/messages:send',data=json.dumps({'message':message}).encode(),headers={'Authorization':'Bearer '+credentials.token,'Content-Type':'application/json'},method='POST')
         with urlopen(req,timeout=15) as response:response.read(65536)

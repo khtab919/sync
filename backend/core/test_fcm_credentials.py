@@ -2,6 +2,7 @@
 import json
 import os
 import tempfile
+import time
 from unittest.mock import MagicMock,patch
 from django.contrib.auth import get_user_model
 from django.test import SimpleTestCase,TestCase,override_settings
@@ -9,11 +10,17 @@ from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric import rsa
 from .fcm_credentials import (ANDROID_FCM_PROJECT,FCM_SCOPE,JSON_ENV,SENDER_NAME,TOKEN_URI,
                               FcmCredentialError,credentials_configured,json_credentials,worker_ready)
-from .models import InternalCall,PushDelivery,PushDevice
+from .models import InternalCall,Profile,PushDelivery,PushDevice
 from .push import send_one
 
 PROJECT=ANDROID_FCM_PROJECT
 EMAIL=f'{SENDER_NAME}@{PROJECT}.iam.gserviceaccount.com'
+
+def pilot_env(recipient=7,caller=8,since=None):
+    return {'LAYALI_PUSH_PILOT_USER_ID':str(recipient),'LAYALI_PUSH_PILOT_PUBLIC_ID':'12345',
+            'LAYALI_PUSH_PILOT_CALLER_USER_ID':str(caller),'LAYALI_PUSH_PILOT_CALLER_PUBLIC_ID':'23456',
+            'LAYALI_PUSH_PILOT_SINCE_UNIX_MS':str(since if since is not None else int(time.time()*1000)-1000),
+            'LAYALI_PUSH_PILOT_SEND':'1'}
 
 
 class FcmCredentialsTests(SimpleTestCase):
@@ -61,7 +68,7 @@ class FcmCredentialsTests(SimpleTestCase):
                 self.assertFalse(credentials_configured())
                 self.assertFalse(worker_ready())
             with patch.dict(os.environ,{'FCM_PROJECT_ID':PROJECT,'GOOGLE_APPLICATION_CREDENTIALS':legacy.name,
-                'LAYALI_PUSH_ENABLED':'1'},clear=True):
+                'LAYALI_PUSH_ENABLED':'1',**pilot_env()},clear=True):
                 self.assertTrue(credentials_configured())
                 self.assertTrue(worker_ready())
 
@@ -72,6 +79,9 @@ class FcmCredentialsTests(SimpleTestCase):
             self.assertFalse(worker_ready())
         with patch.dict(os.environ,{'FCM_PROJECT_ID':PROJECT,JSON_ENV:self.payload(),
             'LAYALI_PUSH_ENABLED':'1'},clear=True):
+            self.assertFalse(worker_ready()) # explicit pilot and real-send opt-in required
+        with patch.dict(os.environ,{'FCM_PROJECT_ID':PROJECT,JSON_ENV:self.payload(),
+            'LAYALI_PUSH_ENABLED':'1',**pilot_env()},clear=True):
             self.assertTrue(worker_ready())
         with patch.dict(os.environ,{'LAYALI_PUSH_ENABLED':'1'},clear=True):
             self.assertFalse(credentials_configured())
@@ -84,6 +94,9 @@ class FcmJsonOutboxTests(TestCase):
         U=get_user_model()
         caller=U.objects.create_user('json-call-caller',password='synthetic')
         callee=U.objects.create_user('json-call-callee',password='synthetic')
+        Profile.objects.create(user=caller,public_id='23456')
+        Profile.objects.create(user=callee,public_id='12345')
+        self.scope_env=pilot_env(callee.pk,caller.pk)
         self.device=PushDevice.objects.create(user=callee,token='synthetic-fcm-device-token')
         self.call=InternalCall.objects.create(caller=caller,callee=callee,mode='audio')
         self.row=PushDelivery.objects.get(device=self.device)
@@ -100,13 +113,13 @@ class FcmJsonOutboxTests(TestCase):
 
     def test_invalid_explicit_json_does_not_claim_or_fallback_to_adc(self):
         with patch.dict(os.environ,{'FCM_PROJECT_ID':PROJECT,JSON_ENV:'invalid-synthetic-json',
-            'LAYALI_PUSH_ENABLED':'1'},clear=True):
+            'LAYALI_PUSH_ENABLED':'1',**self.scope_env},clear=True):
             self.assertFalse(send_one())
         self.assert_untouched()
 
     def test_flag_off_does_not_parse_or_send_staged_credentials(self):
         with patch.dict(os.environ,{'FCM_PROJECT_ID':PROJECT,JSON_ENV:'synthetic-staged',
-            'LAYALI_PUSH_ENABLED':'0'},clear=True),patch('core.fcm_credentials.json_credentials') as parsed:
+            'LAYALI_PUSH_ENABLED':'0',**self.scope_env},clear=True),patch('core.fcm_credentials.json_credentials') as parsed:
             self.assertFalse(send_one())
             parsed.assert_not_called()
         self.assert_untouched()
@@ -114,7 +127,7 @@ class FcmJsonOutboxTests(TestCase):
     def test_enabled_env_uses_only_validated_credentials_and_bound_call(self):
         fake=MagicMock();fake.token='synthetic-oauth-token'
         with patch.dict(os.environ,{'FCM_PROJECT_ID':PROJECT,JSON_ENV:'synthetic-fixture',
-            'LAYALI_PUSH_ENABLED':'1'},clear=True),patch('core.fcm_credentials.json_credentials',return_value=fake) as parsed:
+            'LAYALI_PUSH_ENABLED':'1',**self.scope_env},clear=True),patch('core.fcm_credentials.json_credentials',return_value=fake) as parsed:
             self.assertTrue(send_one())
         parsed.assert_called_once_with(PROJECT,'synthetic-fixture')
         self.fallback.assert_not_called()

@@ -71,4 +71,7 @@ def credentials_configured():
 
 
 def worker_ready():
-    return os.environ.get('LAYALI_PUSH_ENABLED') == '1' and credentials_configured()
+    from .fcm_pilot import PILOT_SEND,configured_pilot
+    return (os.environ.get('FCM_PROJECT_ID')==ANDROID_FCM_PROJECT and
+            os.environ.get('LAYALI_PUSH_ENABLED')=='1' and os.environ.get(PILOT_SEND)=='1'
+            and configured_pilot() is not None and credentials_configured())
