@@ -7,7 +7,7 @@ from django.core.management import call_command,CommandError
 from django.test import TestCase,override_settings
 from django.utils import timezone
 from .fcm_credentials import ANDROID_FCM_PROJECT,JSON_ENV
-from .fcm_pilot import configured_pilot,pilot_target,PILOT_SEND,PILOT_WINDOW_MS
+from .fcm_pilot import configured_pilot,pilot_target,pilot_pending_row,PILOT_SEND,PILOT_WINDOW_MS
 from .models import InternalCall,Profile,PushDelivery,PushDevice
 from .push import enqueue,send_one
 
@@ -128,3 +128,16 @@ class FcmPilotTests(TestCase):
         sleep.assert_called_once_with(3)
         send.assert_not_called()
         self.assert_no_mutation()
+
+
+    def test_pending_readiness_does_not_claim_already_sent_or_unrelated_rows(self):
+        with patch.dict(os.environ,self.env,clear=True):
+            scope=configured_pilot();target=pilot_target(scope)
+            self.assertIsNotNone(target)
+            self.assertEqual(pilot_pending_row(scope,target).pk,self.row.pk)
+            PushDelivery.objects.filter(pk=self.row.pk).update(sent_at=timezone.now())
+            self.assertIsNotNone(pilot_target(scope)) # ringing alone is not a pending delivery
+            self.assertIsNone(pilot_pending_row(scope,target))
+        self.send_network.assert_not_called()
+        self.validate_network.assert_not_called()
+        self.assertTrue(PushDelivery.objects.exclude(pk=self.row.pk).filter(attempts=0,sent_at__isnull=True,failed=False).exists())

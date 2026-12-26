@@ -74,3 +74,17 @@ def filter_pilot_rows(query,scope,target,now):
     call_id,device_id=target
     return query.filter(category='calls',recipient_id=scope.recipient_id,device_id=device_id,
                         target=call_id,event_key='call:'+call_id,expires_at__gt=now)
+
+
+def pilot_pending_row(scope,target):
+    if scope is None or target is None:return None
+    from django.utils import timezone
+    from .models import PushDelivery
+    from .push import _ringing_call
+    now=timezone.now()
+    query=PushDelivery.objects.filter(sent_at__isnull=True,failed=False,available_at__lte=now).select_related('device','recipient')
+    rows=list(filter_pilot_rows(query,scope,target,now)[:2])
+    if len(rows)!=1:return None
+    row=rows[0]
+    if not row.device.enabled or row.device.user_id!=scope.recipient_id or not _ringing_call(row):return None
+    return row
