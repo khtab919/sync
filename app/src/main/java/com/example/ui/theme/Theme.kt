@@ -26,7 +26,11 @@ private val ReferenceLight = lightColorScheme(
  surfaceVariant=Color(0xFFE9F0FC),onSurfaceVariant=WisalMuted,
  outline=Color(0xFF7587A2),outlineVariant=Color(0xFFDAE3F2),
  error=Color(0xFFAE3E50),onError=Color.White,
- surfaceContainer=Color.White,surfaceContainerLow=Color(0xFFF9FBFF),surfaceContainerHigh=Color(0xFFE6EEFC)
+ errorContainer=Color(0xFFFDECEF),onErrorContainer=Color(0xFF792738),
+ surfaceContainer=Color.White,surfaceContainerLow=Color(0xFFF9FBFF),surfaceContainerHigh=Color(0xFFE6EEFC),
+ surfaceContainerLowest=Color.White,surfaceContainerHighest=Color(0xFFDCE8F8),
+ inverseSurface=Color(0xFF172944),inverseOnSurface=Color(0xFFF1F6FF),
+ inversePrimary=Color(0xFFADC1FF),surfaceTint=Color(0xFF244DB3)
 )
 private val ReferenceDark = darkColorScheme(
  primary=Color(0xFFADC1FF),onPrimary=Color(0xFF0A224B),
@@ -40,9 +44,24 @@ private val ReferenceDark = darkColorScheme(
  surfaceVariant=Color(0xFF1D3457),onSurfaceVariant=Color(0xFFB4C6E5),
  outline=Color(0xFF8298BC),outlineVariant=Color(0xFF2D4269),
  error=Color(0xFFF2A0AA),onError=Color(0xFF521C27),
- surfaceContainer=Color(0xFF172947),surfaceContainerLow=Color(0xFF0F1C34),surfaceContainerHigh=Color(0xFF223761)
+ errorContainer=Color(0xFF522431),onErrorContainer=Color(0xFFFFDDE2),
+ surfaceContainer=Color(0xFF172947),surfaceContainerLow=Color(0xFF0F1C34),surfaceContainerHigh=Color(0xFF223761),
+ surfaceContainerLowest=Color(0xFF0B1528),surfaceContainerHighest=Color(0xFF293F6A),
+ inverseSurface=Color(0xFFE7EFFF),inverseOnSurface=Color(0xFF142850),
+ inversePrimary=Color(0xFF244DB3),surfaceTint=Color(0xFFADC1FF)
 )
-val LayaliShapes=Shapes(extraSmall=RoundedCornerShape(16.dp),small=RoundedCornerShape(18.dp),medium=RoundedCornerShape(22.dp),large=RoundedCornerShape(26.dp),extraLarge=RoundedCornerShape(32.dp))
+// Shared rhythm: compact lists/fields, generous cards, sheets and modals; no new competing color palette.
+object RelaxiaLayout {
+    val pageInset=18.dp
+    val rowInset=12.dp
+    val gap=10.dp
+    val tightGap=6.dp
+    val controlMin=48.dp
+    val cardElevation=1.dp
+    val fieldRadius=16.dp
+    val rowRadius=14.dp
+}
+val LayaliShapes=Shapes(extraSmall=RoundedCornerShape(10.dp),small=RoundedCornerShape(14.dp),medium=RoundedCornerShape(20.dp),large=RoundedCornerShape(26.dp),extraLarge=RoundedCornerShape(32.dp))
 @Composable
 fun MyApplicationTheme(isSoftRoseLightTheme:Boolean=true,darkTheme:Boolean=false,content: @Composable () -> Unit){
  CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl){MaterialTheme(colorScheme=if(darkTheme)ReferenceDark else ReferenceLight,typography=Typography,shapes=LayaliShapes,content=content)}

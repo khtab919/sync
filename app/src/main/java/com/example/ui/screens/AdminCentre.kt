@@ -367,12 +367,8 @@ internal fun AdminCentre(api:LayaliApi,name:String,ownerId:Int,dark:Boolean,onTh
  }
 }
 @Composable private fun AdminDataCard(title:String,body:String) {
-    Card(
-        modifier=Modifier.fillMaxWidth(),
-        shape=RoundedCornerShape(18.dp),
-        colors=CardDefaults.cardColors(containerColor=MaterialTheme.colorScheme.surface)
-    ) {
-        Column(Modifier.padding(16.dp),verticalArrangement=Arrangement.spacedBy(7.dp)) {
+    ReferenceCard {
+        Column(Modifier.padding(com.example.ui.theme.RelaxiaLayout.rowInset),verticalArrangement=Arrangement.spacedBy(com.example.ui.theme.RelaxiaLayout.tightGap)){
             Text(title,color=MaterialTheme.colorScheme.onSurfaceVariant,style=MaterialTheme.typography.labelMedium)
             Text(body,fontWeight=FontWeight.SemiBold,style=MaterialTheme.typography.titleMedium)
         }

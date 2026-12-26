@@ -221,7 +221,7 @@ internal fun CallWaitingCard(name:String,avatar:String,frame:Int,video:Boolean,s
         Column(Modifier.widthIn(max=440.dp).fillMaxWidth().verticalScroll(rememberScrollState()).padding(24.dp),
             horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(18.dp)){
             Text(if(video)"مكالمة فيديو خاصة" else "مكالمة صوتية خاصة",style=MaterialTheme.typography.labelLarge)
-            Surface(Modifier.fillMaxWidth(),shape=RoundedCornerShape(28.dp),color=colors.surface,shadowElevation=3.dp){
+            Surface(Modifier.fillMaxWidth(),shape=MaterialTheme.shapes.large,color=colors.surface,shadowElevation=com.example.ui.theme.RelaxiaLayout.cardElevation){
                 Column(Modifier.padding(24.dp),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(14.dp)){
                     if(name.isNotBlank()){
                         ReferenceAvatar(name,frame,104,avatar)
@@ -231,7 +231,7 @@ internal fun CallWaitingCard(name:String,avatar:String,frame:Int,video:Boolean,s
                     Text(error.ifBlank{if(status=="ringing")"لا يُشغّل الميكروفون أو الكاميرا حتى قبول المكالمة." else if(terminal)"يمكنك العودة إلى المحادثة." else "ننتظر التحقق من الوسائط."},
                         color=if(error.isNotBlank())colors.error else colors.onSurfaceVariant,textAlign=TextAlign.Center)
                     if(canRetry)Button(onRetry,Modifier.fillMaxWidth().heightIn(min=52.dp)){Text("إعادة المحاولة")}
-                    Button(onEnd,Modifier.fillMaxWidth().heightIn(min=52.dp),colors=ButtonDefaults.buttonColors(containerColor=if(terminal)colors.primary else colors.error)){
+                    Button(onEnd,Modifier.fillMaxWidth().heightIn(min=52.dp),colors=ButtonDefaults.buttonColors(containerColor=if(terminal)colors.primary else colors.error,contentColor=if(terminal)colors.onPrimary else colors.onError)){
                         Text(if(terminal)"العودة إلى المحادثة" else "إنهاء المكالمة")
                     }
                 }

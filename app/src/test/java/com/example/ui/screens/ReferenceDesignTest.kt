@@ -427,6 +427,62 @@ class ReferenceDesignTest {
         screenshot(file)
     }
 
+    @Test fun compactChatHeaderKeepsAllDirectActionsVisibleAt320dp(){
+        var audio=0;var video=0;var back=0;var options=0
+        org.junit.Assert.assertTrue(compactChatHeader(320f,1f))
+        org.junit.Assert.assertTrue(compactChatHeader(430f,1.4f))
+        org.junit.Assert.assertFalse(compactChatHeader(430f,1f))
+        compose.setContent{MyApplicationTheme(darkTheme=true){
+            val deviceDensity=androidx.compose.ui.platform.LocalDensity.current
+            CompositionLocalProvider(androidx.compose.ui.platform.LocalDensity provides androidx.compose.ui.unit.Density(deviceDensity.density,1.4f)){
+                Surface(Modifier.fillMaxSize(),color=MaterialTheme.colorScheme.background){
+                    Box(Modifier.fillMaxSize(),contentAlignment=androidx.compose.ui.Alignment.TopEnd){
+                    Column(Modifier.width(320.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
+                        ChatHeader("اسم حساب اختباري طويل", {back++}, {audio++}, {}, true,
+                            handle="synthetic",video={video++},block={options++},frame=110)
+                        ChatBubble(JSONObject().put("body","رسالة اختبار مرئية"),false,{}, {},peerName="حساب اختباري",peerFrame=110)
+                    }
+                    }
+                }
+            }
+        }}
+        compose.onNodeWithContentDescription("رجوع").assertIsDisplayed().performClick()
+        compose.onNodeWithContentDescription("خيارات الخصوصية").assertIsDisplayed().performClick()
+        compose.onNodeWithContentDescription("اتصال فيديو").assertIsDisplayed().performClick()
+        compose.onNodeWithContentDescription("بدء اتصال").assertIsDisplayed().performClick()
+        compose.runOnIdle{
+            org.junit.Assert.assertEquals(1,audio);org.junit.Assert.assertEquals(1,video)
+            org.junit.Assert.assertEquals(1,back);org.junit.Assert.assertEquals(1,options)
+        }
+        screenshot("25-native-compact-chat-320")
+    }
+
+    @Test fun sharedNativeStatusAndButtonUseActualStateAndAccessibleContrast(){
+        var retried=0;var primary=0
+        compose.setContent{MyApplicationTheme(darkTheme=true){
+            val scheme=MaterialTheme.colorScheme
+            SideEffect{
+                fun ratio(a:androidx.compose.ui.graphics.Color,b:androidx.compose.ui.graphics.Color):Float{
+                    val x=a.luminance();val y=b.luminance()
+                    return (maxOf(x,y)+.05f)/(minOf(x,y)+.05f)
+                }
+                org.junit.Assert.assertTrue(ratio(scheme.primary,scheme.onPrimary)>=4.5f)
+                org.junit.Assert.assertTrue(ratio(scheme.errorContainer,scheme.onErrorContainer)>=4.5f)
+                org.junit.Assert.assertTrue(ratio(scheme.surface,scheme.onSurface)>=4.5f)
+            }
+            Column(Modifier.width(320.dp).padding(12.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
+                ReferenceStatusBanner("تعذّر الاتصال",error=true,actionLabel="إعادة المحاولة",onAction={retried++})
+                ReferencePrimary("غير متاح",false){primary++}
+                ReferencePrimary("متابعة",true){primary++}
+            }
+        }}
+        compose.onNodeWithText("إعادة المحاولة").performClick()
+        compose.onNodeWithText("غير متاح").assertIsNotEnabled()
+        compose.onNodeWithText("متابعة").assertIsEnabled().performClick()
+        compose.runOnIdle{org.junit.Assert.assertEquals(1,retried);org.junit.Assert.assertEquals(1,primary)}
+        screenshot("26-native-shared-status-and-actions")
+    }
+
     @Test fun readReceiptUsesDistinctServerReadState() {
         compose.setContent { MyApplicationTheme { Surface { ChatBubble(JSONObject().put("id",1).put("body","قُرئت").put("read_at","2026-11-06T12:00:00Z").put("delivered_at","2026-11-06T12:00:00Z"),true,{}, {}) } } }
         compose.onNodeWithContentDescription("قرأها المستلم").assertExists()
