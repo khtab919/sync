@@ -28,13 +28,18 @@ import kotlinx.coroutines.launch
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun PublicationComments(
-    api:LayaliApi,kind:String,id:Int,count:Long?=null,onCount:(Long)->Unit={}
+    api:LayaliApi,kind:String,id:Int,count:Long?=null,onCount:(Long)->Unit={},stacked:Boolean=false
 ){
     var open by remember(kind,id){mutableStateOf(false)}
     TextButton({open=true},modifier=Modifier.heightIn(min=48.dp),contentPadding=PaddingValues(horizontal=2.dp)){
-        Icon(Icons.Rounded.ChatBubbleOutline,"التعليقات",Modifier.size(18.dp))
-        Spacer(Modifier.width(4.dp))
-        Text(count?.let{"تعليق $it"}?:"التعليقات",style=MaterialTheme.typography.labelSmall,maxLines=1)
+        if(stacked)Column(horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(2.dp)){
+            Icon(Icons.Rounded.ChatBubbleOutline,"التعليقات",Modifier.size(20.dp))
+            Text(count?.let{"تعليق $it"}?:"التعليقات",style=MaterialTheme.typography.labelSmall,maxLines=1)
+        }else{
+            Icon(Icons.Rounded.ChatBubbleOutline,"التعليقات",Modifier.size(18.dp))
+            Spacer(Modifier.width(4.dp))
+            Text(count?.let{"تعليق $it"}?:"التعليقات",style=MaterialTheme.typography.labelSmall,maxLines=1)
+        }
     }
     if(!open)return
     val scope=rememberCoroutineScope()

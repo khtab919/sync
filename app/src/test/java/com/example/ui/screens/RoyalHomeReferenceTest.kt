@@ -19,6 +19,9 @@ import org.junit.Before
 import org.junit.After
 import android.view.View
 import androidx.activity.ComponentActivity
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import com.example.data.api.LayaliApi
@@ -79,7 +82,7 @@ class RoyalHomeReferenceTest {
     }
     @After fun restoreImageLoader(){ previousLoader?.let{Coil.setImageLoader(it)} }
     private fun list(items:List<JSONObject>)=JSONObject().put("items",JSONArray(items))
-    private fun fixture(emptyFeeds:Boolean=false){
+    private fun fixture(emptyFeeds:Boolean=false, fontScale:Float=1f,ownFirstPhoto:Boolean=false){
         val profile=JSONObject().put("id",71).put("display_name","نور").put("public_id","12345").put("avatar_url","https://fixture.invalid/avatar/me")
         val reels=(1..5).map{ i->JSONObject().put("id",i).put("owner_id",80+i)
             .put("owner_name","صانع المحتوى").put("caption","ريل تجريبي $i")
@@ -87,11 +90,11 @@ class RoyalHomeReferenceTest {
         val rooms=(1..5).map{ i->JSONObject().put("id","room-$i").put("owner_name","حساب تجريبي $i")
             .put("mode",if(i==2)"audio" else "video").put("status","active").put("viewers",i)
             .put("avatar_url","https://fixture.invalid/avatar/$i")}
-        val photos=(1..2).map{i->JSONObject().put("id",90+i).put("owner_id",80+i).put("owner_name",if(i==1)"ليان" else "كريم")
+        val photos=(1..2).map{i->JSONObject().put("id",90+i).put("owner_id",if(ownFirstPhoto&&i==1)71 else 80+i).put("owner_name",if(ownFirstPhoto&&i==1)"نور" else if(i==1)"ليان" else "كريم")
             .put("identity_verified",true).put("owner_public_id","19876").put("caption","صورة تجريبية $i")
             .put("created_at","2026-12-26T02:00:00Z").put("comments_allowed",true).put("locked",false).put("owner_only",false).put("price_cents",0)
             .put("media_url","https://fixture.invalid/photo/$i").put("owner_avatar_url","https://fixture.invalid/avatar/owner$i")
-            .put("engagement_version",1).put("can_like",true).put("liked",false).put("like_count",i)
+            .put("engagement_version",1).put("can_like",!(ownFirstPhoto&&i==1)).put("liked",false).put("like_count",i)
             .put("comment_count",i*2).put("share_url","https://fixture.invalid/s/photo/${90+i}")}
         val session=object:SessionStore{
             override fun read()="synthetic-session-not-real-credentials"
@@ -111,12 +114,17 @@ class RoyalHomeReferenceTest {
                 else->list(emptyList())
             }
         })
-        compose.setContent{ ServerAppScreenContent(origin,testApi=api) }
+        compose.setContent{
+            val density=LocalDensity.current
+            CompositionLocalProvider(LocalDensity provides Density(density.density,fontScale)){
+                ServerAppScreenContent(origin,testApi=api)
+            }
+        }
         if(emptyFeeds){
             compose.waitUntil(10000){compose.onAllNodesWithText("لا يوجد بث مباشر الآن").fetchSemanticsNodes().isNotEmpty()}
             compose.waitUntil(10000){compose.onAllNodesWithText("لا توجد ريلز مقترحة الآن").fetchSemanticsNodes().isNotEmpty()}
         }else compose.waitUntil(10000){compose.onAllNodesWithContentDescription("ريل تجريبي 1",substring=true).fetchSemanticsNodes().isNotEmpty()}
-        compose.waitUntil(10000){compose.onAllNodesWithText("ليان").fetchSemanticsNodes().isNotEmpty()}
+        compose.waitUntil(10000){compose.onAllNodesWithText(if(ownFirstPhoto)"صورة تجريبية 1" else "ليان").fetchSemanticsNodes().isNotEmpty()}
     }
     private fun snapshot(name:String,minImages:Int=10){
         compose.waitUntil(10000){generatedFetches.get()>=minImages}
@@ -189,4 +197,38 @@ class RoyalHomeReferenceTest {
     @Test @Config(qualifiers="ar-rSA-w360dp-h800dp-port-mdpi") fun zeroHome360(){assertZeroHome("home-zero-360")}
     @Test @Config(qualifiers="ar-rSA-w430dp-h900dp-port-mdpi") fun zeroHome430(){assertZeroHome("home-zero-430")}
 
+
+    private fun largeVisual(name:String,dark:Boolean){
+        val prefs=compose.activity.getSharedPreferences("layali_appearance",0)
+        prefs.edit().putBoolean("dark",dark).commit()
+        try{
+            fixture(fontScale=1.3f)
+            compose.onNodeWithText("Relaxia").assertIsDisplayed()
+            compose.onNodeWithText("استكشف").assertIsDisplayed()
+            for(label in listOf("خيارات التصفح","الإشعارات")){
+                val bounds=compose.onNodeWithContentDescription(label).assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+                assertTrue("48dp header target: "+bounds,bounds.width>=47f&&bounds.height>=47f)
+            }
+            (1..4).forEach{i->compose.onNodeWithContentDescription("ريل تجريبي $i",substring=true).assertIsDisplayed()}
+            compose.onNodeWithContentDescription("عرض الكل").assertIsDisplayed()
+            compose.onNodeWithText("أتابعهم").assertIsDisplayed()
+            compose.onNodeWithText("المجتمع").assertExists()
+            snapshot(name,4)
+        }finally{prefs.edit().remove("dark").commit()}
+    }
+    @Test fun largeDay320()=largeVisual("home-engineered-large-day-320",false)
+    @Test fun largeDark320()=largeVisual("home-engineered-large-dark-320",true)
+    @Test @Config(qualifiers="ar-rSA-w360dp-h800dp-port-mdpi") fun largeDay360()=largeVisual("home-engineered-large-day-360",false)
+    @Test @Config(qualifiers="ar-rSA-w360dp-h800dp-port-mdpi") fun largeDark360()=largeVisual("home-engineered-large-dark-360",true)
+    @Test @Config(qualifiers="ar-rSA-w430dp-h900dp-port-mdpi") fun largeDay430()=largeVisual("home-engineered-large-day-430",false)
+    @Test @Config(qualifiers="ar-rSA-w430dp-h900dp-port-mdpi") fun largeDark430()=largeVisual("home-engineered-large-dark-430",true)
+
+    @Test fun ownPhotoShowsReadOnlyReactionWithActualCount(){
+        fixture(ownFirstPhoto=true)
+        compose.onNodeWithText("منشورك · الإعجابات للعرض فقط").assertExists()
+        compose.onNodeWithContentDescription("عدد الإعجابات بمنشورك").assertExists()
+        compose.onNodeWithText("إعجاب 1").assertExists()
+        compose.onNodeWithTag("community-photo-91",useUnmergedTree=true).assertExists()
+        compose.runOnIdle{assertFalse(requests.any{it.contains("/like")})}
+    }
 }

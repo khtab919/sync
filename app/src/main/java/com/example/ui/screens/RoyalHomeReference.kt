@@ -22,6 +22,8 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -41,9 +43,10 @@ internal fun RoyalHomeHeader(
             CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
             BoxWithConstraints(Modifier.fillMaxWidth()) {
             val wide=maxWidth>=390.dp
-            val tiny=maxWidth<350.dp
-            val controlSize=if(wide)46.dp else if(tiny)36.dp else 42.dp
-            Row(Modifier.fillMaxWidth().heightIn(min=54.dp).padding(horizontal=4.dp),
+            val scale=LocalDensity.current.fontScale
+            val roomy=wide&&scale<=1.2f
+            val controlSize=48.dp
+            Row(Modifier.fillMaxWidth().heightIn(min=50.dp).padding(horizontal=2.dp).testTag("royal-home-header"),
                 verticalAlignment=Alignment.CenterVertically) {
                 Box {
                     IconButton(onClick={menu=true},modifier=Modifier.size(controlSize)){
@@ -63,9 +66,9 @@ internal fun RoyalHomeHeader(
                         Icon(Icons.Rounded.Notifications,"الإشعارات",tint=colors.primary)
                     }
                 }
-                Row(verticalAlignment=Alignment.CenterVertically,modifier=Modifier.widthIn(min=78.dp),horizontalArrangement=Arrangement.spacedBy(4.dp)) {
+                Row(verticalAlignment=Alignment.CenterVertically,modifier=Modifier.weight(1f),horizontalArrangement=Arrangement.spacedBy(3.dp)) {
                     val ink=colors.primary
-                    Canvas(Modifier.size(if(wide)30.dp else 23.dp,if(wide)21.dp else 15.dp)) {
+                    if(roomy) Canvas(Modifier.size(25.dp,17.dp)) {
                         drawPath(Path().apply {
                             moveTo(0f,0f);lineTo(size.width*.25f,size.height*.40f)
                             lineTo(size.width*.50f,0f);lineTo(size.width*.75f,size.height*.40f)
@@ -75,22 +78,20 @@ internal fun RoyalHomeHeader(
                         drawRect(ink,topLeft=androidx.compose.ui.geometry.Offset(size.width*.15f,size.height*.86f),
                             size=androidx.compose.ui.geometry.Size(size.width*.70f,size.height*.14f))
                     }
-                    Text("Relaxia",fontSize=if(wide)22.sp else 17.sp,fontWeight=FontWeight.ExtraBold,color=colors.onBackground,maxLines=1)
+                    Text("Relaxia",fontSize=if(roomy)20.sp else 15.sp,fontWeight=FontWeight.ExtraBold,color=colors.onBackground,maxLines=1,overflow=TextOverflow.Ellipsis)
                 }
-                Spacer(Modifier.weight(1f))
                 Surface(onClick=onExplore,shape=RoundedCornerShape(20.dp),color=colors.primaryContainer,
-                    modifier=Modifier.widthIn(min=54.dp).heightIn(min=30.dp)){
+                    modifier=Modifier.widthIn(min=56.dp).heightIn(min=48.dp)){
                     Row(Modifier.padding(horizontal=5.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(2.dp)){
-                        Text("استكشف",fontSize=if(wide)13.sp else 11.sp,fontWeight=FontWeight.Bold,maxLines=1,color=colors.onPrimaryContainer)
-                        Icon(Icons.Rounded.Explore,null,Modifier.size(if(wide)17.dp else 14.dp),tint=colors.primary)
+                        Text("استكشف",fontSize=if(roomy)13.sp else 11.sp,fontWeight=FontWeight.Bold,maxLines=1,color=colors.onPrimaryContainer)
+                        if(roomy)Icon(Icons.Rounded.Explore,null,Modifier.size(16.dp),tint=colors.primary)
                     }
                 }
-                Spacer(Modifier.width(4.dp))
-                Spacer(Modifier.height(30.dp).width(1.dp).background(colors.outlineVariant))
+                Spacer(Modifier.width(3.dp))
                 val name=profile.publicAccountName().ifBlank{"حسابي"}
-                Row(Modifier.width(if(wide)96.dp else 78.dp).heightIn(min=48.dp).clickable(onClick=onProfile).semantics{contentDescription="حسابي: $name"}.padding(start=4.dp),
+                Row(Modifier.width(if(roomy)96.dp else 78.dp).heightIn(min=48.dp).clickable(onClick=onProfile).semantics{contentDescription="حسابي: $name"}.padding(start=4.dp),
                     verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(3.dp)) {
-                    Icon(Icons.Rounded.ExpandMore,null,Modifier.size(12.dp))
+                    if(roomy)Icon(Icons.Rounded.ExpandMore,null,Modifier.size(12.dp))
                     Text(name,Modifier.weight(1f),fontSize=11.sp,fontWeight=FontWeight.SemiBold,maxLines=1,overflow=TextOverflow.Ellipsis)
                     ReferenceAvatar(name,profile.optInt("selected_frame"),30,profile.optString("avatar_url"))
                 }
@@ -121,15 +122,26 @@ internal fun ServerHomeReelCovers(
 ) {
     val covered=homeCoveredReels(rows)
     Column(Modifier.fillMaxWidth().padding(horizontal=12.dp)) {
-        Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(5.dp)) {
-            Row(Modifier.weight(1f).heightIn(min=48.dp).clickable(onClick=onOpenAll)
-                .semantics { contentDescription="عرض الكل" },verticalAlignment=Alignment.CenterVertically) {
-                Icon(Icons.Rounded.PlayCircleOutline,null,Modifier.size(24.dp),tint=MaterialTheme.colorScheme.primary)
-                Spacer(Modifier.width(4.dp))
-                Text("ريلز مقترحة",style=MaterialTheme.typography.titleMedium,fontWeight=FontWeight.Bold,maxLines=1,overflow=TextOverflow.Ellipsis)
+        BoxWithConstraints(Modifier.fillMaxWidth()){
+            val largeFont=LocalDensity.current.fontScale>1.25f
+            if(largeFont){
+                Column {
+                    Row(Modifier.fillMaxWidth().heightIn(min=48.dp),verticalAlignment=Alignment.CenterVertically){
+                        Text("ريلز مقترحة",Modifier.weight(1f),style=MaterialTheme.typography.titleMedium,fontWeight=FontWeight.Bold)
+                        HomeReelBrowse(onOpenAll)
+                    }
+                    Row(horizontalArrangement=Arrangement.spacedBy(5.dp),verticalAlignment=Alignment.CenterVertically){
+                        FilterChip(!following,{onFollowing(false)},label={Text("لك",fontSize=11.sp)})
+                        FilterChip(following,{onFollowing(true)},label={Text("أتابعهم",fontSize=11.sp)})
+                    }
+                }
+            }else Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(3.dp)){
+                Text("ريلز مقترحة",Modifier.weight(1f),style=MaterialTheme.typography.titleSmall,fontWeight=FontWeight.Bold,
+                    maxLines=1,overflow=TextOverflow.Ellipsis)
+                FilterChip(!following,{onFollowing(false)},label={Text("لك",fontSize=10.sp)})
+                FilterChip(following,{onFollowing(true)},label={Text("أتابعهم",fontSize=10.sp)})
+                HomeReelBrowse(onOpenAll)
             }
-            FilterChip(!following,{onFollowing(false)},label={Text("لك",fontSize=11.sp)})
-            FilterChip(following,{onFollowing(true)},label={Text("أتابعهم",fontSize=11.sp)})
         }
         if(covered.isEmpty()) {
             val label=when {
@@ -149,7 +161,7 @@ internal fun ServerHomeReelCovers(
                     val id=clip.getInt("id")
                     val label=clip.optString("caption").ifBlank { clip.publicAccountName("owner_name") }
                     var menu by remember(id){mutableStateOf(false)}
-                    Box(Modifier.width(cardWidth).aspectRatio(3f/4f).clip(RoundedCornerShape(10.dp))
+                    Box(Modifier.width(cardWidth).aspectRatio(3f/4f).clip(RoundedCornerShape(10.dp)).testTag("home-reel-cover-$id")
                         .background(MaterialTheme.colorScheme.surfaceVariant)) {
                         Box(Modifier.matchParentSize().clickable { onOpenReel(id) }.semantics { contentDescription=label }){
                             image(clip.optString("preview_url"),Modifier.matchParentSize())
@@ -159,8 +171,7 @@ internal fun ServerHomeReelCovers(
                             if(clip.has("view_count") && clip.optLong("view_count",-1)>=0) Row(Modifier.align(Alignment.BottomEnd).padding(4.dp)
                                 .background(Color(0xA0101D37),RoundedCornerShape(6.dp)).padding(3.dp),
                                 verticalAlignment=Alignment.CenterVertically) {
-                                Icon(if(clip.optBoolean("locked")) Icons.Rounded.Lock else Icons.Rounded.PlayArrow,
-                                    if(clip.optBoolean("locked"))"ريلز مدفوع" else "تشغيل",Modifier.size(17.dp),tint=Color.White)
+                                Icon(Icons.Rounded.Visibility,"عدد المشاهدات المسجّلة",Modifier.size(13.dp),tint=Color.White)
                                 Text(clip.optLong("view_count").toString(),fontSize=10.sp,color=Color.White,maxLines=1)
                             }
                         }
@@ -180,5 +191,13 @@ internal fun ServerHomeReelCovers(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun HomeReelBrowse(onOpenAll:()->Unit){
+    TextButton(onClick=onOpenAll,modifier=Modifier.heightIn(min=48.dp).semantics{contentDescription="عرض الكل"},
+        contentPadding=PaddingValues(horizontal=3.dp)){
+        Text("عرض الكل",fontSize=10.sp,maxLines=1,fontWeight=FontWeight.SemiBold)
     }
 }
