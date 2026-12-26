@@ -3,22 +3,35 @@ package com.example.ui.screens
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ChatBubbleOutline
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Send
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.data.api.LayaliApi
 import org.json.JSONObject
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
+/** Actual publication comment endpoint in a dedicated, keyboard-safe bottom sheet. */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun PublicationComments(api:LayaliApi,kind:String,id:Int,count:Long?=null,onCount:(Long)->Unit={}){
+internal fun PublicationComments(
+    api:LayaliApi,kind:String,id:Int,count:Long?=null,onCount:(Long)->Unit={}
+){
     var open by remember(kind,id){mutableStateOf(false)}
-    TextButton({open=true},contentPadding=PaddingValues(horizontal=2.dp)){
+    TextButton({open=true},modifier=Modifier.heightIn(min=48.dp),contentPadding=PaddingValues(horizontal=2.dp)){
         Icon(Icons.Rounded.ChatBubbleOutline,"التعليقات",Modifier.size(18.dp))
         Spacer(Modifier.width(4.dp))
         Text(count?.let{"تعليق $it"}?:"التعليقات",style=MaterialTheme.typography.labelSmall,maxLines=1)
@@ -29,36 +42,78 @@ internal fun PublicationComments(api:LayaliApi,kind:String,id:Int,count:Long?=nu
     var text by remember{mutableStateOf("")}
     var rows by remember{mutableStateOf(emptyList<JSONObject>())}
     var busy by remember{mutableStateOf(false)}
+    var sending by remember{mutableStateOf(false)}
+    var loaded by remember{mutableStateOf(false)}
     var error by remember{mutableStateOf("")}
+    var total by remember(count){mutableStateOf(count)}
+    val state=rememberModalBottomSheetState(skipPartiallyExpanded=true,
+        confirmValueChange={value->value!=SheetValue.Hidden||!sending})
+    val listState=rememberLazyListState()
     fun load(send:Boolean){
         if(busy)return
-        busy=true;error=""
+        val draft=text.trim()
+        busy=true;sending=send;error=""
         scope.launch{
             try{
-                val response=if(send)api.request(path,"POST",JSONObject().put("body",text.trim()))else api.request(path)
+                val response=api.request(path,if(send)"POST" else "GET",if(send)JSONObject().put("body",draft) else null)
                 val list=response.getJSONArray("items")
-                response.optLong("comment_count",-1).takeIf{it>=0}?.let(onCount)
-                rows=(0 until list.length()).map{list.getJSONObject(it)}
-                if(send)text=""
-            }catch(e:CancellationException){throw e}catch(e:Exception){error=if(e.message=="comments_closed")"التعليقات مغلقة" else "تعذّر تحديث التعليقات"}finally{busy=false}
+                response.optLong("comment_count",-1).takeIf{it>=0}?.let{total=it;onCount(it)}
+                rows=(0 until list.length()).map{list.getJSONObject(it)}.distinctBy{it.optInt("id")}
+                loaded=true
+                if(send){if(text.trim()==draft)text="";if(rows.isNotEmpty())listState.scrollToItem(0)}
+            }catch(e:CancellationException){throw e}catch(e:Exception){error=if(e.message=="comments_closed")"التعليقات مغلقة" else "تعذّر تحديث التعليقات. لم يُمسح نصك."}
+            finally{busy=false;sending=false}
         }
     }
     LaunchedEffect(path){load(false)}
-    AlertDialog(onDismissRequest={open=false},title={Text("التعليقات")},text={Column{
-        LazyColumn(Modifier.fillMaxWidth().heightIn(max=250.dp)){
-            items(rows){row->
-                Row(Modifier.fillMaxWidth().padding(vertical=6.dp),verticalAlignment=Alignment.Top,horizontalArrangement=Arrangement.spacedBy(10.dp)){
-                    ReferenceAvatar(row.publicAccountName("name"),row.optInt("selected_frame"),38,row.optString("avatar_url"))
-                    Column(Modifier.weight(1f)){
-                        Text(row.publicAccountName("name"),style=MaterialTheme.typography.labelMedium)
-                        Text(row.optString("body"))
+    ModalBottomSheet(
+        onDismissRequest={if(!sending)open=false},sheetState=state,
+        containerColor=MaterialTheme.colorScheme.surface,contentColor=MaterialTheme.colorScheme.onSurface,
+        shape=RoundedCornerShape(topStart=24.dp,topEnd=24.dp),
+        dragHandle={BottomSheetDefaults.DragHandle()}
+    ){
+        Column(Modifier.fillMaxWidth().fillMaxHeight(.78f).imePadding().navigationBarsPadding()
+            .padding(horizontal=16.dp).testTag("publication-comment-sheet"),
+            verticalArrangement=Arrangement.spacedBy(6.dp)){
+            Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
+                Column(Modifier.weight(1f)){
+                    Text("التعليقات",style=MaterialTheme.typography.titleLarge,fontWeight=FontWeight.Bold)
+                    total?.let{Text("$it تعليق",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)}
+                }
+                IconButton({open=false},enabled=!sending){Icon(Icons.Rounded.Close,"إغلاق التعليقات")}
+            }
+            HorizontalDivider()
+            Box(Modifier.weight(1f).fillMaxWidth()){
+                if(busy&&!loaded)CircularProgressIndicator(Modifier.align(Alignment.Center).size(30.dp))
+                else if(rows.isEmpty()&&error.isBlank())Text("كن أول من يعلّق",Modifier.align(Alignment.Center),
+                    color=MaterialTheme.colorScheme.onSurfaceVariant,style=MaterialTheme.typography.bodyMedium)
+                else LazyColumn(Modifier.fillMaxSize().testTag("publication-comment-list"),state=listState,reverseLayout=true,
+                    verticalArrangement=Arrangement.spacedBy(10.dp),contentPadding=PaddingValues(vertical=4.dp)){
+                    items(rows){row->
+                        Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.Top,horizontalArrangement=Arrangement.spacedBy(10.dp)){
+                            ReferenceAvatar(row.publicAccountName("name"),row.optInt("selected_frame"),36,row.optString("avatar_url"))
+                            Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(2.dp)){
+                                Text(row.publicAccountName("name"),style=MaterialTheme.typography.labelMedium,fontWeight=FontWeight.SemiBold)
+                                Text(row.optString("body"),style=MaterialTheme.typography.bodyMedium)
+                            }
+                        }
                     }
                 }
             }
+            if(error.isNotBlank())Row(Modifier.fillMaxWidth().semantics{liveRegion=LiveRegionMode.Polite},
+                verticalAlignment=Alignment.CenterVertically){
+                Text(error,Modifier.weight(1f),style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.error)
+                if(!loaded)TextButton({load(false)},enabled=!busy){Text("إعادة المحاولة")}
+            }
+            if(sending)LinearProgressIndicator(Modifier.fillMaxWidth())
+            Row(Modifier.fillMaxWidth().padding(bottom=8.dp),horizontalArrangement=Arrangement.spacedBy(8.dp),verticalAlignment=Alignment.CenterVertically){
+                OutlinedTextField(text,{text=it.take(500)},enabled=!sending,modifier=Modifier.weight(1f),
+                    shape=RoundedCornerShape(18.dp),maxLines=3,label={Text("اكتب تعليقًا…")})
+                Button({load(true)},enabled=!busy&&text.isNotBlank(),modifier=Modifier.heightIn(min=48.dp),
+                    contentPadding=PaddingValues(horizontal=12.dp,vertical=8.dp)){
+                    Icon(Icons.Rounded.Send,null,Modifier.size(18.dp));Spacer(Modifier.width(4.dp));Text("إرسال")
+                }
+            }
         }
-        if(rows.isEmpty()&&!busy&&error.isBlank())Text("كن أول من يعلّق")
-        if(error.isNotBlank())Text(error)
-        OutlinedTextField(text,{text=it.take(500)},label={Text("اكتب تعليقًا…")})
-    }},confirmButton={TextButton({load(true)},enabled=!busy&&text.isNotBlank()){Text("إرسال")}},
-    dismissButton={TextButton({open=false}){Text("إغلاق")}})
+    }
 }

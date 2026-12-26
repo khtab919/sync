@@ -1397,7 +1397,7 @@ internal fun ServerAppScreenContent(baseUrl: String, testApi: LayaliApi? = null)
                                 )
                             }
                             item(key="suggested_reels"){
-                                ServerHomeReelCovers(homeReels, onOpenReel={enterReels(target=if(followingOnly)it.toString() else null,preview=it)},
+                                ServerHomeReelCovers(homeReels, onOpenReel={enterReels(target=it.toString(),preview=it)},
                                     onOpenAll={enterReels()}, following=followingOnly,
                                     onFollowing={followingOnly=it},
                                     onCreator={showCreator(it)},loading=homeReelsLoading,unavailable=homeReelsFailed)
@@ -2806,11 +2806,11 @@ private fun ReelItemView(
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 IconButton(
                     onClick = { setLike(!liked) },
-                    enabled = !likeBusy,
+                    enabled = !likeBusy && row.optInt("owner_id") != viewerId,
                     modifier = Modifier.size(48.dp).background(Color(0xDC101D37), CircleShape)
                 ) {
                     Icon(if (liked) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
-                        "إعجاب بالريل", tint = if (liked) Color(0xFFFF6B80) else Color.White)
+                        if(row.optInt("owner_id")==viewerId)"عدد الإعجابات بريلزك" else "إعجاب بالريل", tint = if (liked) Color(0xFFFF6B80) else Color.White)
                 }
                 Text(likeCount.toString(), color = Color.White, fontSize = 11.sp)
                 if (likeError.isNotBlank()) Text(likeError, color = Color(0xFFFFB3BA), fontSize = 9.sp)
@@ -2837,32 +2837,24 @@ private fun ReelItemView(
                 Text("محادثة", color = Color.White, fontSize = 10.sp)
             }
 
-            Column(
+            val share=reelShareReference(row,api.origin)
+            if(share!=null)Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 modifier = Modifier.clickable {
-                    val shareIntent = Intent(Intent.ACTION_SEND).apply {
-                        type = "text/plain"
-                        putExtra(Intent.EXTRA_TEXT, "Relaxia\n${row.optString("share_url",api.origin+"/s/reel/"+row.optInt("id"))}")
-                    }
-                    context.startActivity(Intent.createChooser(shareIntent, "مشاركة"))
+                    try {
+                        val shareIntent = Intent(Intent.ACTION_SEND).apply {
+                            type = "text/plain"
+                            putExtra(Intent.EXTRA_TEXT,share)
+                        }
+                        context.startActivity(Intent.createChooser(shareIntent,"مشاركة"))
+                    }catch(_:Exception){likeError="تعذّرت مشاركة الرابط."}
                 }
             ) {
-                Surface(
-                    color = Color(0xDC101D37),
-                    shape = CircleShape,
-                    modifier = Modifier.size(48.dp)
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(
-                            Icons.Rounded.Share,
-                            "مشاركة",
-                            tint = Color.White,
-                            modifier = Modifier.size(20.dp)
-                        )
-                    }
+                Surface(color=Color(0xDC101D37),shape=CircleShape,modifier=Modifier.size(48.dp)){
+                    Box(contentAlignment=Alignment.Center){Icon(Icons.Rounded.Share,"مشاركة",tint=Color.White,modifier=Modifier.size(20.dp))}
                 }
                 Spacer(Modifier.height(2.dp))
-                Text("مشاركة", color = Color.White, fontSize = 10.sp)
+                Text("مشاركة",color=Color.White,fontSize=10.sp)
             }
         }
     }

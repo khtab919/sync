@@ -24,6 +24,10 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import coil.request.CachePolicy
+import coil.request.ImageRequest
+import android.net.Uri
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -66,6 +70,14 @@ internal fun ReferenceAvatar(name: String, frame: Int = 0, size: Int = 52, image
 internal fun ReferenceImage(url: String, modifier: Modifier = Modifier, contentScale: ContentScale = ContentScale.Crop, onNaturalAspect:(Float)->Unit = {}) {
     val colors = MaterialTheme.colorScheme
     val available = url.startsWith("https://")
+    val context=LocalContext.current
+    // Signed, short-lived media access must not be repopulated from a disk or
+    // memory cache after logout/revocation. Public preview/avatar cache remains.
+    val model = remember(context,url) {
+        if(isPrivateMediaGrant(url)) ImageRequest.Builder(context).data(url)
+            .memoryCachePolicy(CachePolicy.DISABLED).diskCachePolicy(CachePolicy.DISABLED).build()
+        else url
+    }
     var failed by remember(url) { mutableStateOf(false) }
     var loaded by remember(url) { mutableStateOf(false) }
     Box(
@@ -79,7 +91,7 @@ internal fun ReferenceImage(url: String, modifier: Modifier = Modifier, contentS
                 Modifier.size(24.dp),tint=colors.onSurfaceVariant.copy(alpha=if(available&&!failed).65f else 1f))
         }
         if (available) AsyncImage(
-            model = url, contentDescription = null,
+            model = model, contentDescription = null,
             modifier = Modifier.matchParentSize(), contentScale = contentScale,
             onLoading = { loaded = false; failed = false },
             onSuccess = { state ->
@@ -154,3 +166,8 @@ internal fun ReferenceStatusBanner(message:String,error:Boolean=false,modifier:M
         }
     }
 }
+
+internal fun isPrivateMediaGrant(url:String):Boolean = runCatching {
+    val parsed=Uri.parse(url)
+    parsed.path?.startsWith("/api/media/")==true && parsed.query!=null
+}.getOrDefault(false)
