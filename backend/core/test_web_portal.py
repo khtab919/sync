@@ -228,3 +228,29 @@ class WebPortalTests(TestCase):
                 self.assertEqual(self.json_action('store',method='GET').status_code,404)
                 self.assertEqual(self.get('/web/asset/reel/1/original/').status_code,404)
                 self.assertEqual(self.c.post('/web/session-room/',{'action':'live_start','csrfmiddlewaretoken':self.c.cookies['csrftoken'].value},secure=True,HTTP_REFERER='https://'+HOST+'/web/').status_code,404)
+
+    @patch.dict(os.environ, {'RELAXIA_WEB_FULL_ENABLED': '1'})
+    def test_home_photo_access_and_reactions(self):
+        from reactions.models import PhotoLike
+        post = PaidPost.objects.create(owner=self.v, media=self.asset('paid_photo'),
+            preview=self.asset('paid_preview'), caption='Community fixture', price_cents=0)
+        reel = Reel.objects.create(owner=self.v, media=self.asset('reel','video/mp4'),
+            caption='Suggested fixture', approved=True)
+        self.signin()
+        home = self.get('/web/')
+        self.assertContains(home, 'Community fixture')
+        self.assertContains(home, f'/web/asset/reel/{reel.pk}/original/')
+        path = f'photos/{post.pk}/'
+        self.assertEqual(self.json_action(path+'like', {'liked':True},csrf=False).status_code,403)
+        for _ in range(2):
+            self.assertEqual(self.json_action(path+'like', {'liked':True}).status_code,200)
+        self.assertEqual(PhotoLike.objects.filter(post=post,user=self.u).count(),1)
+        self.assertEqual(self.json_action(path+'comments', {'body':'Hello'}).status_code,200)
+        self.assertContains(self.json_action(path+'comments',method='GET'),'Hello')
+        post.price_cents=20
+        post.save()
+        self.assertNotContains(self.get('/web/'), f'/web/asset/photo/{post.pk}/original/')
+        self.assertEqual(self.json_action(path+'like', {'liked':True}).status_code,404)
+        self.assertEqual(self.json_action(path+'comments',method='GET').status_code,404)
+        UserBlock.objects.create(user=self.v,blocked=self.u)
+        self.assertNotContains(self.get('/web/'),'Community fixture')

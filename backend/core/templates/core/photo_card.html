@@ -1,0 +1,13 @@
+<article class="card photo" id="photo-{{ item.id }}" data-photo="{{ item.id }}">
+<div class="creator"><span>{{ item.name }}</span>{% if item.verified %}<small>موثّق</small>{% endif %}<small>المستوى {{ item.level }}</small></div>
+{% if item.title %}<p>{{ item.title }}</p>{% endif %}
+{% if item.image %}<img src="{{ item.image }}" loading="lazy" alt="صورة من {{ item.name }}">{% endif %}
+{% if item.locked %}<span class="locked">محتوى مقفل · {{ item.price }} كوين · الفتح من التطبيق</span>
+{% else %}<div class="photo-actions">
+{% if full_enabled %}
+<button type="button" data-like aria-pressed="{{ item.liked|yesno:'true,false' }}">♡ إعجاب</button>
+{% if item.comments %}<button type="button" data-comments aria-expanded="false">تعليق</button>{% endif %}
+{% endif %}<button type="button" data-share>مشاركة</button></div>
+{% if full_enabled and item.comments %}
+<section hidden><form><input aria-label="تعليق جديد" required maxlength="500" placeholder="اكتب تعليقاً"><button class="secondary">إرسال</button></form><div></div></section>
+{% endif %}<small role="status"></small>{% endif %}</article>

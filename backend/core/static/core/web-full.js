@@ -27,4 +27,93 @@ const kind=$('publish-kind');function change(){if(!kind)return;const service=kin
 const base64=file=>new Promise((resolve,reject)=>{const r=new FileReader();r.onload=()=>resolve(String(r.result).split(',')[1]);r.onerror=()=>reject(Error('تعذر قراءة الملف.'));r.readAsDataURL(file)});
 form('publish-form',async(f,element)=>{const k=f.get('kind'),file=f.get('media'),price=Number(f.get('price')),desc=String(f.get('description')||'');if(!file?.size||file.size>(k==='reel'?20:8)*1024*1024)throw Error('اختر ملفًا صالحًا ضمن الحد.');if(!Number.isSafeInteger(price)||price<0)throw Error('السعر غير صالح.');if(k==='service'&&(price<1||desc.length<10||String(f.get('title')).length<3))throw Error('أدخل عنوانًا ووصفًا وسعرًا صحيحًا.');const u=await api('upload','POST',{purpose:k==='service'?'offer':k==='reel'?'reel':'paid_photo',data:await base64(file)});const common={price_cents:price,owner_only:f.get('owner_only')==='on'};const r=k==='service'?await api('services','POST',{...common,image_id:u.id,title:String(f.get('title')),description:desc,category:String(f.get('category')),publish_key:crypto.randomUUID()}):await api(k==='reel'?'reels':'paid-posts','POST',{...common,media_id:u.id,caption:desc});say(r.id?'تم حفظ المنشور على الخادم.':'تم استلام الطلب.');element.reset();change()});
 (async()=>{try{if(page==='messages'){const v=await api('conversations');for(const p of v.items)person(list,p);if(!v.items.length)list.append(el('p','لا توجد محادثات. ابحث عن حساب.'))}else if(page==='notifications')await notify();else if(page==='store')await store();else if(page==='calls')await incoming()}catch(e){say(e.message)}})();
+const viewer = $('viewer');
+if (viewer) {
+  const player = viewer.querySelector('video');
+  const notice = viewer.querySelector('p');
+  const previews = new IntersectionObserver(entries => {
+    for (const {target, isIntersecting} of entries) {
+      if (!isIntersecting) continue;
+      previews.unobserve(target);
+      if (navigator.connection?.saveData) continue;
+      const video = el('video');
+      video.muted = video.playsInline = true;
+      video.preload = 'metadata';
+      video.onloadedmetadata = () => { video.currentTime = Math.min(1, video.duration / 3) || 0; };
+      video.onerror = () => video.remove();
+      video.src = target.dataset.src;
+      target.prepend(video);
+    }
+  });
+  for (const clip of document.querySelectorAll('button.clip')) {
+    const image = clip.querySelector('img');
+    if (image) {
+      const fallback = () => { image.remove(); previews.observe(clip); };
+      image.onerror = fallback;
+      if (image.complete && !image.naturalWidth) fallback();
+    } else previews.observe(clip);
+    clip.onclick = () => {
+      player.poster = clip.querySelector('img')?.src || '';
+      player.src = clip.dataset.src;
+      viewer.showModal();
+      notice.textContent = 'جارٍ التحميل…';
+      player.play().catch(() => { if (viewer.open) notice.textContent = 'اضغط للتشغيل أو أعد المحاولة'; });
+    };
+  }
+  player.onplaying = () => { notice.textContent = ''; };
+  player.onerror = () => { notice.textContent = 'تعذّر تحميل الفيديو'; };
+  viewer.querySelector('button').onclick = () => viewer.close();
+  viewer.onclose = () => { player.pause(); player.removeAttribute('src'); player.load(); };
+}
+document.addEventListener('play', event => {
+  if (event.target.tagName === 'VIDEO') {
+    document.querySelectorAll('video').forEach(v => { if (v !== event.target) v.pause(); });
+  }
+},true);
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) document.querySelectorAll('video').forEach(v => v.pause());
+});
+for (const post of document.querySelectorAll('[data-photo]')) {
+  const path = 'photos/'+post.dataset.photo+'/';
+  const note = post.querySelector('[role=status]');
+  function action(control, fn) {
+    if (!control) return;
+    control.onclick = async () => {
+      note.textContent = '';
+      control.disabled = true;
+      try { await fn(control); }
+      catch (err) { if (err.name !== 'AbortError') note.textContent = err.message; }
+      finally { control.disabled = false; }
+    };
+  }
+  action(post.querySelector('[data-share]'), async () => {
+    const url = new URL('?view=photos&before='+(BigInt(post.dataset.photo)+1n)+'#'+post.id,location.href).href;
+    if (navigator.share) await navigator.share({url});
+    else { await navigator.clipboard.writeText(url); note.textContent = 'تم نسخ رابط الصورة'; }
+  });
+  action(post.querySelector('[data-like]'), async b => {
+    const v = await api(path+'like','POST',{liked:b.getAttribute('aria-pressed') !== 'true'});
+    b.setAttribute('aria-pressed',String(v.liked));
+  });
+  const panel = post.querySelector('section');
+  if (!panel) continue;
+  const render = data => panel.querySelector('div').replaceChildren(...data.items.map(c => el('p',c.name+' · '+c.body)));
+  action(post.querySelector('[data-comments]'), async b => {
+    if (panel.hidden) render(await api(path+'comments'));
+    panel.hidden = !panel.hidden;
+    b.setAttribute('aria-expanded',String(!panel.hidden));
+  });
+  panel.querySelector('form').onsubmit = async e => {
+    e.preventDefault();
+    const field = panel.querySelector('input');
+    const send = panel.querySelector('button');
+    if (!field.value.trim() || send.disabled) return;
+    send.disabled = field.disabled = true;
+    try {
+      render(await api(path+'comments','POST',{body:field.value.trim()}));
+      field.value = note.textContent = '';
+    } catch(err) { note.textContent = err.message; }
+    finally { send.disabled = field.disabled = false; }
+  };
+}
 })();

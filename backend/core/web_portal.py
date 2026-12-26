@@ -199,19 +199,25 @@ def browse(user, tab, before):
     for row in rows:
         if not content_visible(user,row):continue
         identity=face[row.owner_id]
-        card={'name':identity['name'],'level':identity['level'],'verified':identity['identity_verified'],
+        card={'id':row.pk,'name':identity['name'],'level':identity['level'],'verified':identity['identity_verified'],
               'price':row.price_cents}
         if tab=='feed':
             card.update(title=row.title,description=row.description,category=row.category,
                         image=route('service',row,'image') if row.image_id else '')
         else:
             allowed=_content_access(user,row.owner,row)
-            card.update(title=row.caption,locked=not allowed,
+            card.update(title=row.caption,comments=row.comments_allowed,locked=not allowed,
                         image=route('reel' if tab=='reels' else 'photo',row,'preview') if row.preview_id and (allowed or row.preview.purpose=='paid_preview') else '')
             if allowed and row.media_id:
                 if tab=='reels':card['video']=route('reel',row,'original')
                 else:card['image']=route('photo',row,'original')
         cards.append(card)
+    if tab == 'photos' and cards and os.environ.get('RELAXIA_WEB_FULL_ENABLED') == '1':
+        from reactions.models import PhotoLike
+        liked = set(PhotoLike.objects.filter(user=user, post_id__in=[c['id'] for c in cards])
+                    .values_list('post_id', flat=True))
+        for card in cards:
+            card['liked'] = card['id'] in liked
     return cards,next_cursor
 
 
@@ -277,6 +283,10 @@ def portal(request):
                          'balance':wallet.balance_cents-wallet.reserved_cents if wallet else None}, full_enabled=os.environ.get('RELAXIA_WEB_FULL_ENABLED')=='1')
         raw=request.GET.get('before','');before=int(raw) if raw.isascii() and raw.isdigit() and len(raw)<=18 and int(raw)>0 else None
         if tab in ('feed','reels','photos'): context['cards'],context['next_cursor']=browse(user,tab,before)
+        if tab == 'feed' and not before:
+            context['rooms'], context['live_available'] = listed_live(user)
+            context['suggestions'] = browse(user, 'reels', None)[0][:12]
+            context['community'] = browse(user, 'photos', None)[0][:6]
         if tab=='live': context['rooms'],context['live_available']=listed_live(user)
     return headers(render(request,'core/web_portal.html',context,status=status))
 

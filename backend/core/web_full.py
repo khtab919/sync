@@ -82,6 +82,27 @@ def api(request,action):
             data=json.loads(request.body)
             if not isinstance(data,dict):raise views.ApiError('invalid_input')
         else:data={}
+        photo = re.fullmatch(r'photos/([1-9][0-9]{0,17})/(comments|like)', action)
+        if photo:
+            from . import publication
+            from reactions.models import PhotoLike
+            post = web_portal.post_query(user).select_related('owner').filter(pk=int(photo[1])).first()
+            if not post or not web_portal.content_visible(user, post) or not web_portal._content_access(user, post.owner, post):
+                raise Http404()
+            if photo[2] == 'comments':
+                if method not in ('GET', 'POST') or set(data) - {'body'}:
+                    raise views.ApiError('invalid_input')
+                path = f'/api/publications/photo/{post.pk}/comments'
+                return response(internal(request, row, path, publication.comments, method, data, ('photo', post.pk)))
+            if method != 'POST' or set(data) != {'liked'} or type(data['liked']) is not bool:
+                raise views.ApiError('invalid_input')
+            if web_portal.blocked(user, 'messages'):
+                raise views.ApiError('feature_restricted', 403)
+            if data['liked']:
+                PhotoLike.objects.get_or_create(post=post, user=user)
+            else:
+                PhotoLike.objects.filter(post=post, user=user).delete()
+            return JsonResponse({'liked': data['liked']})
         direct={
           'notifications':(wallet_v2.notifications,{'GET','POST'}),
           'conversations':(views.conversations,{'GET'}),
