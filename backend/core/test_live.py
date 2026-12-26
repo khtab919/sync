@@ -27,6 +27,37 @@ class LiveBroadcastTests(TestCase):
         p={'title':'Actual session','private':private,'price_cents':100,'invite_only':invite,'invite_names':[self.viewer.username] if invite else [],'max_viewers':2,'minimum_seconds':30}
         r=self.request('/api/live',p);self.assertEqual(r.status_code,201);row=LiveBroadcast.objects.get(pk=r.json()['id']);self.join(row,self.owner);self.parts=[{'identity':'host-'+str(self.owner.pk),'tracks':[{'type':'VIDEO','muted':False}]}];live.synchronize(row,True);return row
     def join(self,row,user=None):return self.request(f'/api/live/{row.pk}/admission',{'confirmed':True,'price_cents':100},user or self.viewer)
+    def test_public_id_invitation_does_not_guess_legacy_handle(self):
+        pid=self.viewer.profile.public_id
+        # Legacy username deliberately collides with the viewer's public ID.
+        self.other.username=pid;self.other.save(update_fields=['username'])
+        payload={'title':'Public ID invitation fixture','invite_only':True,'invite_names':['public:'+pid],'max_viewers':2}
+        r=self.request('/api/live',payload)
+        self.assertEqual(r.status_code,201)
+        row=LiveBroadcast.objects.get(pk=r.json()['id'])
+        self.assertEqual(list(row.invited.values_list('pk',flat=True)),[self.viewer.pk])
+        self.assertEqual(self.join(row,self.owner).status_code,200)
+        self.parts=[{'identity':'host-'+str(self.owner.pk),'tracks':[{'type':'VIDEO','muted':False}]}]
+        live.synchronize(row,True)
+        self.assertEqual(self.join(row,self.other).status_code,403)
+        self.assertEqual(self.join(row,self.viewer).status_code,200)
+        self.assertEqual(row.invited.count(),1)
+
+    def test_invalid_public_id_invitation_rolls_back_without_provider_call(self):
+        before=LiveBroadcast.objects.count()
+        payload={'title':'Invalid ID invitation fixture','invite_only':True,'invite_names':['public:00000'],'max_viewers':2}
+        r=self.request('/api/live',payload)
+        self.assertEqual(r.status_code,400)
+        self.assertEqual(LiveBroadcast.objects.count(),before)
+        self.assertFalse(any(c.args[0]=='CreateRoom' for c in self.mock.call_args_list))
+        free=next(str(i) for i in range(10000,100000) if not Profile.objects.filter(public_id=str(i)).exists())
+        payload['invite_names']=['public:'+free]
+        self.assertEqual(self.request('/api/live',payload).status_code,400)
+        self.assertEqual(LiveBroadcast.objects.count(),before)
+        payload['invite_names']=['public:'+self.viewer.profile.public_id,self.viewer.username]
+        self.assertEqual(self.request('/api/live',payload).status_code,400)
+        self.assertEqual(LiveBroadcast.objects.count(),before)
+
     def test_public_host_eligibility_and_no_recording_grants(self):
         Profile.objects.filter(user=self.viewer).update(broadcast_allowed=False)
         self.assertEqual(self.request('/api/live',{'title':'Denied'},self.viewer).status_code,403)

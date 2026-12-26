@@ -13,7 +13,7 @@ document.querySelector('.top-name').textContent=peerName;$('verifiedBadge').hidd
 if(config.peerAvatar&&/^https:\/\//.test(config.peerAvatar)){const img=$('avatar');img.onload=()=>img.hidden=false;img.src=config.peerAvatar;const ambient=$('ambientImg');ambient.onload=()=>ambient.hidden=false;ambient.src=config.peerAvatar}
 if(config.video)document.body.classList.add('video');
 remote.muted=true;local.muted=true;
-function state(message,detail=''){if(!stopped){$('state').textContent=message;$('substate').textContent=detail}}
+function state(message,detail=''){if(!stopped){$('state').textContent=message;$('topState').textContent=message;$('substate').textContent=detail}}
 async function api(method='GET',body){
  const abort=new AbortController(),timer=setTimeout(()=>abort.abort(),12000);
  try{
@@ -128,9 +128,7 @@ window.setNativeBackground=hidden=>{
   localVideo();updateControls();
  });
 };
-$('speaker').onclick=()=>{if(window.LayaliCall)window.LayaliCall.toggleSpeaker();else document.querySelector('#speaker .label').textContent='الصوت من الجهاز'};
-window.updateSpeaker=value=>$('speaker').setAttribute('aria-pressed',String(value));
-$('hangup').onclick=async()=>{finish('انتهت المكالمة');try{await api('POST',{kind:'hangup',data:{}})}catch(e){}if(window.LayaliCall)window.LayaliCall.endCall();else if(config.web)location.assign('/web/?view=calls')};
+$('hangup').onclick=()=>window.relaxiaConfirmEnd(async()=>{finish('انتهت المكالمة');try{await api('POST',{kind:'hangup',data:{}})}catch(e){}if(window.LayaliCall)window.LayaliCall.endCall();else if(config.web)location.assign('/web/?view=calls')},stopped);
 $('resume').onclick=()=>callRoom?.startAudio().then(()=>$('resume').style.display='none').catch(()=>{});
 setInterval(()=>{if(started&&!stopped){const n=Math.floor((Date.now()-started)/1000),elapsed=Math.floor(n/60)+':'+String(n%60).padStart(2,'0');$('timer').textContent=elapsed;$('topTimer').textContent=elapsed}},1000);
 window.addEventListener('pagehide',()=>finish('انتهت المكالمة'));window.addEventListener('beforeunload',()=>finish('انتهت المكالمة'));

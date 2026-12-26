@@ -25,11 +25,11 @@ class Quiet(WSGIRequestHandler):
 with tempfile.TemporaryDirectory(prefix='live-sfu-test-') as directory:
     settings.DATABASES['default']['NAME']=str(Path(directory)/'test.sqlite3');settings.MEDIA_ROOT=Path(directory)/'media';settings.ALLOWED_HOSTS=['127.0.0.1','localhost'];settings.SECURE_SSL_REDIRECT=False
     call_command('migrate',verbosity=0)
-    ids=[];tokens=[]
+    ids=[];tokens=[];public_ids=[]
     for i in range(14):
-        u=get_user_model().objects.create_user('sfu_test_'+str(i),password=secrets.token_urlsafe(24));Profile.objects.create(user=u,gender="male" if i%2==0 else "female");Wallet.objects.create(user=u,balance_cents=10000 if i>0 else 0)
+        u=get_user_model().objects.create_user('sfu_test_'+str(i),password=secrets.token_urlsafe(24));profile=Profile.objects.create(user=u,gender="male" if i%2==0 else "female",display_name=("مشارك تجريبي "+str(i)) if i!=2 else "");public_ids.append(profile.public_id);Wallet.objects.create(user=u,balance_cents=10000 if i>0 else 0)
         token=secrets.token_urlsafe(48);SessionToken.objects.create(user=u,digest=hashlib.sha256(token.encode()).hexdigest(),expires_at=timezone.now()+timedelta(hours=1));ids.append(u.pk);tokens.append(token)
-    Path(os.environ['LIVE_SMOKE_CONFIG']).write_text(json.dumps({'ids':ids,'tokens':tokens}));Path(os.environ['LIVE_SMOKE_CONFIG']).chmod(0o600)
+    Path(os.environ['LIVE_SMOKE_CONFIG']).write_text(json.dumps({'ids':ids,'tokens':tokens,'public_ids':public_ids}));Path(os.environ['LIVE_SMOKE_CONFIG']).chmod(0o600)
     # SQLite is a media-fixture store, not the production concurrency test database.
     # Serialize fixture HTTP/reconciliation writes; PostgreSQL races are tested separately.
     fixture_lock=threading.RLock()

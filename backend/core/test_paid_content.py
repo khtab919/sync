@@ -104,3 +104,57 @@ class PaidContentTests(TestCase):
             {'title':'New Offer'},self.tseller)
         self.assertEqual(update.status_code,200,update.content)
         self.assertEqual(Service.objects.get(pk=service.pk).title,'New Offer')
+
+    def test_home_photo_pages_include_only_eligible_posts(self):
+        from .models import Follow, PaidPost, UserBlock
+        response = self.req('/api/paid-posts', 'POST',
+                            {'media_id': str(self.media.pk), 'price_cents': 0}, self.tseller)
+        self.assertEqual(response.status_code, 201, response.content)
+        public_id = response.json()['id']
+        public = PaidPost.objects.get(pk=public_id)
+        self.assertEqual(self.req('/api/paid-posts?following=1').json()['items'], [])
+        Follow.objects.create(user=self.buyer, creator=self.seller)
+        result = self.req('/api/paid-posts?limit=1&following=1').json()
+        self.assertEqual([x['id'] for x in result['items']], [public_id])
+        self.assertTrue(result['items'][0]['media_url'])
+        self.assertEqual(self.client.get(result['items'][0]['media_url']).status_code, 200)
+        self.assertEqual([x['id'] for x in self.req('/api/paid-posts', token=self.tseller).json()['items']], [public_id])
+        public.owner_only = True  # even inconsistent active=True data must fail closed
+        public.save(update_fields=['owner_only'])
+        self.assertEqual(self.req('/api/paid-posts').json()['items'], [])
+        public.owner_only = False
+        public.save(update_fields=['owner_only'])
+        UserBlock.objects.create(user=self.seller, blocked=self.buyer)
+        self.assertEqual(self.req('/api/paid-posts?following=1').json()['items'], [])
+
+    def test_paid_raw_custom_cover_is_replaced_and_old_cover_fails_closed(self):
+        from .models import Reel
+        def fake_video():
+            v = UploadedMedia(owner=self.seller, purpose='reel', mime='video/mp4', size=100)
+            v.file.save(uuid.uuid4().hex+'.mp4', ContentFile(b'0'*100), save=False)
+            v.save()
+            return v
+        with self.media.file.open('rb') as f:
+            raw = f.read()
+        custom = UploadedMedia(owner=self.seller,purpose='offer',mime='image/jpeg',size=len(raw))
+        custom.file.save(uuid.uuid4().hex+'.jpg', ContentFile(raw), save=False)
+        custom.save()
+        video = fake_video()
+        response = self.req('/api/reels', 'POST', {'media_id':str(video.pk),
+                            'cover_id': str(custom.pk), 'price_cents':125}, self.tseller)
+        self.assertEqual(response.status_code,201,response.content)
+        paid = Reel.objects.get(pk=response.json()['id'])
+        self.assertNotEqual(paid.preview_id, custom.pk)
+        self.assertEqual(paid.preview.purpose, 'paid_preview')
+        self.assertEqual(self.client.get('/api/media/'+str(custom.pk)).status_code,403)
+        feed = self.req('/api/reels').json()['items'][0]
+        self.assertEqual(feed['video_url'], '')
+        self.assertTrue(feed['preview_url'].endswith(str(paid.preview_id)))
+        self.assertEqual(self.client.get(feed['preview_url']).status_code, 200)
+        paid.preview = custom  # historical paid record linked to a raw custom cover
+        paid.save(update_fields=['preview'])
+        self.assertEqual(self.req('/api/reels').json()['items'][0]['preview_url'], '')
+        self.assertEqual(self.client.get('/api/media/'+str(custom.pk)).status_code,403)
+        free = self.req('/api/reels', 'POST', {'media_id':str(fake_video().pk), 'cover_id':str(custom.pk)}, self.tseller)
+        self.assertEqual(free.status_code, 201, free.content)
+        self.assertEqual(self.client.get('/api/media/'+str(custom.pk)).status_code,200)

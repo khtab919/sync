@@ -294,9 +294,9 @@ class ApiTests(TestCase):
         visible_reels = self.client.get('/api/reels', HTTP_AUTHORIZATION='Bearer ' + self.creator_token).json()['items']
         self.assertIn(reel.pk, [item['id'] for item in visible_reels])
         reel_info = next(item for item in visible_reels if item['id'] == reel.pk)
-        self.assertEqual(reel_info['owner_name'], self.user.profile.display_name or self.user.username)
+        self.assertEqual(reel_info['owner_name'], self.user.profile.display_name or 'ID: '+self.user.profile.public_id)
         self.assertIn('avatar_url', reel_info)
-        self.assertEqual(reel_info['owner_username'], self.user.username)
+        self.assertEqual(reel_info['owner_username'], '')
         self.assertEqual(reel_info['owner_public_id'], self.user.profile.public_id)
         self.assertFalse(reel_info['following'])
         self.assertFalse(reel_info['identity_verified'])
@@ -921,7 +921,8 @@ class ReliableChatTests(TestCase):
         self.assertEqual(self.post(path,dict(payload,body=5),self.sender).status_code,400)
         row=Message.objects.get();self.assertIsNone(row.delivered_at)
         received=self.client.get(f'/api/messages/{self.sender.pk}',HTTP_AUTHORIZATION='Bearer '+self.tokens[self.receiver.pk]).json()
-        self.assertEqual(received['peer']['username'],'actual_sender')
+        self.assertEqual(received['peer']['username'],'')
+        self.assertEqual(received['peer']['display_name'],'ID: '+self.sender.profile.public_id)
         row.refresh_from_db();self.assertIsNone(row.delivered_at)
         ack=f'/api/messages/{self.sender.pk}/delivered'
         self.assertEqual(self.post(ack,{'ids':[row.pk]},self.stranger).status_code,200)

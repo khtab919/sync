@@ -11,9 +11,9 @@ from PIL import Image, ImageFilter, ImageOps, UnidentifiedImageError
 from .views import endpoint, ApiError, text, amount, User, profile_json, service_json
 from .models import (
     PaidPost, Reel, ContentUnlock, UploadedMedia, Profile,
-    Service, UserBlock, FinancialOperation
+    Service, UserBlock, FinancialOperation, Follow
 )
-from .paging import visible_owners
+from .paging import page_rows, visible_owners
 from .commerce import grant_url
 
 
@@ -84,10 +84,11 @@ def post_json(row,request):
 
 def reel_json(row,request):
     unlocked=row.price_cents<=0 or _content_access(request.actor,row.owner,row)
+    safe_preview = row.preview_id and (row.price_cents <= 0 or row.preview.purpose == 'paid_preview')
     return {
         'owner_only':row.owner_only,'comments_allowed':row.comments_allowed,'id':row.pk,'owner_id':row.owner_id,'caption':row.caption,
         'price_cents':row.price_cents,'locked':not unlocked,
-        'preview_url':request.build_absolute_uri('/api/media/'+str(row.preview_id)) if row.preview_id else '',
+        'preview_url':request.build_absolute_uri('/api/media/'+str(row.preview_id)) if safe_preview else '',
         'video_url':grant_url(request,row.media) if unlocked and row.media_id else (row.video_url if unlocked else ''),
     }
 
@@ -96,7 +97,7 @@ def reel_json(row,request):
 def paid_posts(request):
     if request.method=='GET':
         owner=request.GET.get('owner')
-        queryset=PaidPost.objects.filter(active=True,owner__is_active=True)
+        queryset=PaidPost.objects.filter(active=True,owner_only=False,owner__is_active=True)
         if owner:
             owner_id=int(owner)
             if owner_id in visible_owners(request.actor):
@@ -104,8 +105,10 @@ def paid_posts(request):
             queryset=queryset.filter(owner_id=owner_id)
         else:
             queryset=queryset.exclude(owner_id__in=visible_owners(request.actor))
-        posts=list(queryset.select_related('owner','media','preview').order_by('-created_at')[:100])
-        return JsonResponse({'items':[post_json(p,request) for p in posts]})
+        if request.GET.get('following') == '1':
+            queryset = queryset.filter(owner_id__in=Follow.objects.filter(user=request.actor).values('creator_id'))
+        posts, next_cursor = page_rows(queryset.select_related('owner','media','preview'), request)
+        return JsonResponse({'items':[post_json(p,request) for p in posts], 'next_cursor':next_cursor})
     if not Profile.objects.filter(user=request.actor,publishing_allowed=True).exists():
         raise ApiError('publishing_not_allowed',403)
     media_id=uuid.UUID(text(request.payload,'media_id',36,36))

@@ -1,6 +1,6 @@
 /* Two synthetic browser devices on the existing ephemeral SFU CI. No real users
  * or provider credentials. Exercise actual private-call template, not a stub. */
-const {chromium}=require('playwright'),fs=require('fs'),assert=require('node:assert/strict'),crypto=require('node:crypto');
+const {chromium}=require('playwright'),fs=require('fs'),assert=require('node:assert/strict'),crypto=require('node:crypto'),path=require('path');
 const fixture=JSON.parse(fs.readFileSync(process.env.LIVE_SMOKE_CONFIG,'utf8'));
 const base='http://127.0.0.1:8880';
 async function roomExists(id){
@@ -27,6 +27,34 @@ async function roomExists(id){
   assert.equal(await page.evaluate(()=>config.transport),'livekit');return page;
  }
  async function diagnostic(page){return page.evaluate(()=>({stopped,joining,mediaReady,connected:callRoom?.state||null,participants:callRoom?.remoteParticipants.size||0,failures,reconnecting:!!reconnectSince,captureCalls:qaCaptureCalls,status:$('state').textContent}))}
+ async function layout(page,mode){
+  for(const [w,h] of [[320,480],[360,640],[430,820]])for(const theme of ['light','dark']){
+   await page.setViewportSize({width:w,height:h});
+   await page.evaluate(theme=>document.documentElement.dataset.theme=theme,theme);
+   await page.waitForFunction(h=>Math.abs(document.body.getBoundingClientRect().height-h)<3,h);
+   const g=await page.evaluate(()=>{
+    const box=id=>{const el=$(id),r=el.getBoundingClientRect();return {x:r.x,y:r.y,w:r.width,h:r.height,bottom:r.bottom,right:r.right,visible:!!r.width&&!!r.height}};
+    const color=id=>getComputedStyle($(id)).color;
+    return {body:document.body.getBoundingClientRect().height,controls:box('controls'),mute:box('mute'),hangup:box('hangup'),camera:box('camera'),speaker:box('speaker'),content:box('callContent'),name:box('peerName'),state:box('state'),timer:box('timer'),color:color('peerName'),background:getComputedStyle(document.body).backgroundColor};
+   });
+   for(const b of [g.mute,g.hangup])assert.ok(b.visible&&b.w>=44&&b.h>=44&&b.y>=g.controls.y-1&&b.bottom<=h+1&&b.x>=0&&b.right<=w+1,JSON.stringify(g));
+   assert.ok(g.content.bottom<=g.controls.y+1 && g.controls.bottom<=h+1,JSON.stringify(g));
+   assert.equal(g.camera.visible,mode==='video');
+   assert.equal(g.speaker.visible,false,'browser lacks native audio-route bridge');
+   if(mode==='audio'){assert.ok(g.name.visible&&g.state.visible&&g.timer.visible,JSON.stringify(g));assert.notEqual(g.color,g.background)}
+   if(process.env.LIVE_PREVIEW_DIR){fs.mkdirSync(process.env.LIVE_PREVIEW_DIR,{recursive:true});await page.screenshot({path:path.join(process.env.LIVE_PREVIEW_DIR,'private-call-'+mode+'-'+theme+'-'+w+'.png')})}
+  }
+  // Mock only the JavaScript bridge contract. Native physical route is not emulated.
+  await page.evaluate(()=>{window.routeCalls=0;window.LayaliCall={toggleSpeaker:()=>{routeCalls++}};window.updateSpeaker(false,true)});
+  assert.ok(await page.locator('#speaker').isVisible());await page.locator('#speaker').click();
+  assert.equal(await page.evaluate(()=>routeCalls),1);await page.evaluate(()=>window.updateSpeaker(true,true));
+  assert.equal(await page.locator('#speaker').getAttribute('aria-pressed'),'true');
+  await page.evaluate(()=>window.updateSpeaker(true,false));assert.ok(await page.locator('#routeNotice').isVisible());
+  await page.evaluate(()=>{delete window.LayaliCall;window.updateSpeaker(false);$('routeNotice').hidden=true});
+  assert.equal(await page.locator('#speaker').isVisible(),false);
+  await page.setViewportSize({width:360,height:820});
+  console.log('PASS private call '+mode+' 320/360/430 light/dark pinned real controls and native bridge contract');
+ }
  async function actualRtp(page,video){
   const until=Date.now()+40000;let consecutive=0,lastSignature='';
   while(Date.now()<until){
@@ -69,6 +97,7 @@ async function roomExists(id){
    assert.equal(await roomExists(call.id),true);
    await Promise.all([caller,callee].map(page=>actualRtp(page,mode==='video')));
    console.log('PASS current accepted pair '+mode+' bidirectional RTP and camera policy on stable live publications');
+   await layout(caller,mode);
    // Gateway also rejects the same previously-issued access token after end.
    const access=await caller.evaluate(()=>api('POST',{kind:'media_token',data:{}}));
    const gateway=()=>contexts[0].request.get(base+'/api/live/authorize',{headers:{'X-Forwarded-Uri':'/rtc?access_token='+access.token}});
@@ -89,7 +118,9 @@ async function roomExists(id){
    await caller.evaluate(()=>callRoom.disconnect());
    await actualRtp(caller,mode==='video');await actualRtp(callee,mode==='video');
    for(const page of [caller,callee])await page.evaluate(()=>{window.qaCaptured=[...callRoom.localParticipant.trackPublications.values()].map(p=>p.track?.mediaStreamTrack).filter(Boolean)});
-   await caller.locator('#hangup').click();
+   await caller.locator('#hangup').click();await caller.locator('#endDialog').waitFor({state:'visible'});
+   await caller.locator('#cancelEnd').click();assert.equal(await caller.evaluate(()=>stopped),false);
+   await caller.locator('#hangup').click();await caller.locator('#confirmEnd').click();
    for(const page of [caller,callee])await page.waitForFunction(()=>stopped&&callRoom===null&&qaCaptured.every(t=>t.readyState==='ended'),null,{timeout:15000});
    assert.equal((await gateway()).status(),403);assert.equal(await roomExists(call.id),false,'provider room removed');
    assert.equal((await api(0,'/api/calls/'+call.id)).value.status,'ended');

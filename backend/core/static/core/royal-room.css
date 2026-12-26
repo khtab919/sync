@@ -213,3 +213,89 @@ html[data-theme] body.audio-mode #stage.royal-room header #follow:not([hidden]){
 #sheet.gift-store-open .gift-grid{min-height:9rem;max-height:36dvh;overflow:auto;flex:none}
 #sheet.gift-store-open .gift-checkout{position:sticky;bottom:0;z-index:2;background:#162841;color:white;border-radius:16px;padding:8px}
 #sheet label:has(select){display:flex;gap:8px;align-items:center;justify-content:space-between}
+
+
+/* voice-transcript-1: independent clipped transcript and opaque in-flow dock.
+   Keep real controls reachable under Android visualViewport/IME resize. */
+html[data-theme] body.audio-mode #stage.royal-room #messages[role=log] {
+  position:relative!important; inset:auto!important; flex:1 1 0!important;
+  min-height:0!important; height:auto!important; width:auto!important;
+  margin:0 12px!important; padding:4px 3px 8px!important; gap:2px!important;
+  display:flex; justify-content:flex-start!important; align-items:stretch!important;
+  overflow:hidden auto!important; overscroll-behavior:contain; contain:paint;
+  overflow-anchor:none; mask-image:none!important; -webkit-mask-image:none!important;
+  z-index:2!important; box-sizing:border-box;
+}
+html[data-theme] body.audio-mode #stage.royal-room #messages .comment-bubble {
+  width:100%!important; max-width:100%!important; box-sizing:border-box;
+  min-width:0; flex:0 0 auto!important; align-items:center!important;
+  padding:2px 1px!important; margin:0!important; gap:6px!important;
+}
+html[data-theme] body.audio-mode #stage.royal-room #messages .comment-body {
+  flex:1; min-width:0; font-size:13px!important; line-height:1.35!important;
+  overflow-wrap:anywhere; white-space:normal;
+}
+html[data-theme] body.audio-mode #stage.royal-room #messages .comment-avatar {
+  flex:0 0 30px!important; width:30px!important; height:30px!important;
+  aspect-ratio:1; box-sizing:border-box;
+}
+html[data-theme] body.audio-mode #stage.royal-room #messages .comment-actions {
+  flex:0 0 44px!important; width:44px!important;height:44px!important;
+  min-height:44px!important; padding:0!important; margin:0!important;
+  background:transparent!important; border:0!important; box-shadow:none!important;
+}
+html[data-theme] body.audio-mode #stage.royal-room #messages .comment-empty {
+  padding:5px 2px!important;margin:0!important;
+}
+html[data-theme] body.audio-mode #stage.royal-room #pinned:not([hidden]) {
+  position:relative!important; inset:auto!important; order:3; flex:none;
+  margin:2px 12px!important; width:auto!important; max-height:42px; overflow:auto;
+  padding:4px 8px!important; font-size:12px; box-sizing:border-box;
+}
+html[data-theme] body.audio-mode #stage.royal-room #messages[role=log]{order:4}
+html[data-theme] body.audio-mode #stage.royal-room #commentNotice:not([hidden]) {
+  position:relative!important; inset:auto!important; order:5; flex:none;
+  width:auto!important; max-width:none!important; margin:0 12px 3px!important;
+  padding:4px 8px!important; font-size:12px; box-sizing:border-box;
+}
+html[data-theme] body.audio-mode #stage.royal-room footer {
+  position:relative!important; inset:auto!important; order:6; flex:0 0 auto!important;
+  margin:0!important; height:auto!important; min-height:0!important;
+  padding:6px 12px max(6px,env(safe-area-inset-bottom,0px))!important;
+  background:#112442!important; border-top:1px solid #819cc34d!important;
+  z-index:3!important; isolation:isolate;
+}
+html[data-theme] body.audio-mode #stage.royal-room footer .bottom #composer {
+  flex:0 0 auto!important; min-height:48px!important;
+  background:#213b60!important; border:1px solid #91afda73!important;
+}
+html[data-theme] body.audio-mode #stage.royal-room #audioStage.seat-grid {
+  max-height:53%!important; min-height:0!important;
+}
+html[data-theme] body.audio-mode.comments-hidden #stage.royal-room #audioStage.seat-grid {
+  max-height:none!important;
+}
+html[data-theme] body.audio-mode.ime-open #stage.royal-room #audioStage.seat-grid,
+html[data-theme] body.audio-mode.ime-open #stage.royal-room footer .bottom .quick-actions {
+  display:none!important;
+}
+html[data-theme] body.audio-mode.ime-open #stage.royal-room footer #composer {
+  min-height:48px!important;
+}
+html[data-theme] body.audio-mode #stage.royal-room .room-portrait {
+  box-sizing:border-box; padding:0!important; overflow:visible!important;
+}
+html[data-theme] body.audio-mode #stage.royal-room .room-portrait.has-ornament {
+  border:0!important; background:transparent!important; box-shadow:none!important;
+}
+/* The sprite's actual aperture is known. Place it at the circle center while
+   keeping the complete square sprite inside its own reserved avatar footprint. */
+html[data-theme] body.audio-mode #stage.royal-room .room-portrait.has-ornament .portrait-face {
+  top:50%!important;left:50%!important; width:var(--portrait-face-size)!important;
+  height:auto!important; aspect-ratio:1; transform:translate(-50%,-50%)!important;
+}
+html[data-theme] body.audio-mode #stage.royal-room .room-portrait.has-ornament .portrait-frame {
+  inset:auto!important; width:var(--portrait-art-size)!important;height:var(--portrait-art-size)!important;
+  left:var(--portrait-art-left)!important;top:var(--portrait-art-top)!important;
+  transform:none!important; border-radius:0!important; aspect-ratio:1;
+}

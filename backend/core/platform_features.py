@@ -1,4 +1,5 @@
 """Account blocking, message actions, service escrow and financial receipts."""
+from .public_name import public_name, public_label
 import uuid
 from django.db import transaction
 from django.db.models import Q
@@ -21,7 +22,7 @@ def blocks(request):
             from .models import InternalCall
             InternalCall.objects.filter(Q(caller=request.actor,callee=target)|Q(caller=target,callee=request.actor),status__in=['ringing','accepted']).update(status='ended',ended_at=timezone.now())
         else:UserBlock.objects.filter(user=request.actor,blocked=target).delete()
-    return JsonResponse({'items':[{'id':b.blocked_id,'name':getattr(getattr(b.blocked,'profile',None),'display_name','') or b.blocked.username} for b in UserBlock.objects.filter(user=request.actor).select_related('blocked__profile')]})
+    return JsonResponse({'items':[{'id':b.blocked_id,'name':public_name(b.blocked)} for b in UserBlock.objects.filter(user=request.actor).select_related('blocked__profile')]})
 
 @endpoint(['POST'])
 def message_action(request,message_id):
@@ -85,7 +86,7 @@ def receipt(request,reference):
     history=__import__('json').loads(financial_history.__wrapped__(request, reference).content)['items']
     found=next((row for row in history if row['id']==reference),None)
     if found is None:raise ApiError('receipt_unavailable',404)
-    found['account_name']=request.actor.profile.display_name or request.actor.username
+    found['account_name']=public_name(request.actor)
     found['receipt_notice']='إيصال حركة رصيد داخل المنصة، وليس إثبات سحب خارجي.'
     return JsonResponse(found)
 
@@ -109,7 +110,7 @@ def payouts(request):
             elif action=='reject':row.status='rejected'
             else:raise ApiError('invalid_action')
             wallet.reserved_cents-=row.amount_cents;wallet.save(update_fields=['balance_cents','reserved_cents']);row.processed_at=timezone.now();row.save();audit(request.actor,row,'Withdrawal '+action)
-    return JsonResponse({'items':[{'id':r.pk,'user_id':r.user_id,'name':r.user.profile.display_name or r.user.username,'amount_cents':r.amount_cents,'destination':r.destination,'status':r.status,'payout_reference':r.payout_reference,'processed_at':r.processed_at} for r in Withdrawal.objects.select_related('user__profile').order_by('-created_at')[:100]]})
+    return JsonResponse({'items':[{'id':r.pk,'user_id':r.user_id,'name':public_name(r.user),'amount_cents':r.amount_cents,'destination':r.destination,'status':r.status,'payout_reference':r.payout_reference,'processed_at':r.processed_at} for r in Withdrawal.objects.select_related('user__profile').order_by('-created_at')[:100]]})
 
 @endpoint(['GET','POST'])
 def admin_bookings(request):

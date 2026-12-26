@@ -1,74 +1,92 @@
 <!doctype html><html lang="ar" dir="rtl" data-theme="{{ theme|default:'dark' }}"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>اتصال Relaxia</title>
 <style>
-*{box-sizing:border-box}body{margin:0;background:linear-gradient(165deg,#4c2037,#1b1418 75%);color:#fff9f3;font-family:system-ui,sans-serif;height:100dvh;overflow:hidden}#remote{position:absolute;width:100%;height:100%;object-fit:cover;background:transparent;opacity:0;transition:opacity .2s}body.video.connected #remote{opacity:1}#shade{position:absolute;inset:0;background:linear-gradient(#1b141888,transparent 40%,#1b1418e8);pointer-events:none}#local{position:absolute;top:74px;left:16px;width:25%;max-height:24%;border-radius:18px;object-fit:cover;border:1px solid #ad909d66;transform:scaleX(-1);display:none}#identity{position:absolute;top:24%;left:12%;right:12%;text-align:center}#portrait{display:grid;place-items:center;position:relative;margin:0 auto 24px;width:min(40vw,164px);aspect-ratio:1;border:1px solid #ad909d;border-radius:50%;background:#281e24;overflow:hidden}#portrait img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}#initial{font-size:48px}#peerName{font-size:26px;font-weight:650;overflow-wrap:anywhere}#state{margin:14px 0 0;text-align:center;font-size:17px;color:#c4aeb7}#timer{font-size:18px;font-variant-numeric:tabular-nums;min-height:30px;margin-top:10px;color:#fff9f3}body.video.connected #identity{top:18px;left:25%;right:25%}body.video.connected #portrait{display:none}body.video.connected #peerName{font-size:19px}body.video.connected #state{font-size:13px;margin:6px 0}body.video.connected #timer{font-size:15px;margin:4px 0}#controls{position:absolute;bottom:max(24px,env(safe-area-inset-bottom));left:14px;right:14px;display:flex;justify-content:center;align-items:flex-start;gap:12px;flex-wrap:wrap}button{border:0;color:#fff9f3;background:none;font:inherit;cursor:pointer;padding:0;display:flex;align-items:center;flex-direction:column;gap:9px;min-width:56px;font-size:12px}button .disc{border:1px solid #ad909d55;background:#3c2c3555;display:grid;place-items:center;width:54px;height:54px;border-radius:50%;transition:background .15s}button[aria-pressed="true"] .disc{background:#a04b63}button:disabled{opacity:.4}button svg{width:23px;height:23px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}#hangup .disc{background:#ad4652;border-color:#bd6770}#resume{display:none;position:absolute;bottom:135px;left:30%;right:30%;padding:10px;background:#4c2037;border-radius:16px}#camera,#switch{display:none}@media(max-height:520px){#identity{top:12%}#portrait{width:80px;margin-bottom:8px}#peerName{font-size:20px}#controls{bottom:10px}button .disc{width:44px;height:44px}}
-
-html[data-theme="light"] body{background:#faf6f2;color:#30232a}html[data-theme="light"] header{background:linear-gradient(#faf6f2ee,transparent)}html[data-theme="light"] footer{background:linear-gradient(transparent,#faf6f2ee)}html[data-theme="light"] #status,html[data-theme="light"] #state{color:#4c2037}html[data-theme="light"] #messages p{background:#FFFFFFe8;color:#30232a;text-shadow:none}html[data-theme="light"] input{background:#FFFFFF;color:#30232a;border-color:#806c75}html[data-theme="light"] #ended{background:#faf6f2ef;color:#30232a}html[data-theme="light"] #participants{background:#FFFFFF;color:#30232a}html[data-theme="light"] #portrait{background:#f0e0e3;border-color:#792d45}html[data-theme="light"] #shade{background:linear-gradient(#faf6f288,transparent 40%,#faf6f2dd)}html[data-theme="light"] #timer{color:#4c2037}html[data-theme="light"] button{color:#4c2037}html[data-theme="light"] #actions button,html[data-theme="light"] #composer button{background:#792d45;color:#FFFFFF}html[data-theme="light"] #hangup{color:#FFFFFF}
-
-/* Relaxia call v2.4: pure presentation; WebRTC signaling remains unchanged. */
-body{background:radial-gradient(ellipse at 50% 28%,#34202a 0%,#16151c 62%,#090e14 100%)}
-#ambientBackdrop{position:absolute;inset:-25px;overflow:hidden;pointer-events:none;z-index:0}
-#ambientImg{position:absolute;width:150%;height:150%;inset:-25%;object-fit:cover;filter:blur(72px) brightness(.34);opacity:.38}
-#remote{z-index:1;background:#07090c}
-#shade{z-index:2;background:linear-gradient(180deg,#0f0b1499,transparent 35%,#0f0b14dc);display:none}
+:root{color-scheme:dark;--call-bg:#0b1528;--call-surface:#172947;--call-ink:#f0f5ff;--call-muted:#b4c6e5;--call-border:#344966;--call-accent:#adc1ff;--call-end:#c53d50;--call-h:100dvh;--safe-top:env(safe-area-inset-top,0px);--safe-bottom:env(safe-area-inset-bottom,0px)}
+html[data-theme="light"]{color-scheme:light;--call-bg:#f2f5fc;--call-surface:#fff;--call-ink:#142850;--call-muted:#506582;--call-border:#c5d4ea;--call-accent:#244db3;--call-end:#ae2e43}
+*{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden}body{height:var(--call-h);font-family:system-ui,Tahoma,sans-serif;background:var(--call-bg);color:var(--call-ink);display:grid;grid-template-rows:minmax(0,1fr) auto;position:relative;isolation:isolate}
+[hidden]{display:none!important}#ambientBackdrop{position:absolute;inset:0;overflow:hidden;pointer-events:none;opacity:.2;z-index:-1}#ambientImg{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;filter:blur(55px)}
+#remote{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;opacity:0;background:#090f1a;pointer-events:none}body.video.connected #remote{opacity:1}
+#shade{display:none;position:absolute;inset:0;background:linear-gradient(180deg,#081221b8,transparent 28%,transparent 68%,#081221c9);pointer-events:none}
 body.video.connected #shade{display:block}
-#identity{z-index:6;top:22%}
-#portraitWrapper{position:relative;width:min(42vw,156px);height:min(42vw,156px);margin:0 auto 24px}
-#portraitWrapper #portrait{width:100%;height:100%;margin:0;border:2px solid #856f7d88;box-shadow:0 12px 35px #0008;z-index:2}
-.pulse-ring{position:absolute;inset:-12px;border:1.5px solid #b95c7b88;border-radius:50%;pointer-events:none;animation:relaxiaPulse 2.8s ease-out infinite}
-.pulse-ring:nth-child(2){animation-delay:.9s}
-.pulse-ring:nth-child(3){animation-delay:1.8s}
-@keyframes relaxiaPulse{0%{transform:scale(.9);opacity:.7}100%{transform:scale(1.72);opacity:0}}
-#identity .peer-row{display:flex;justify-content:center;align-items:center;gap:8px}
-#verifiedBadge,.top-verified{color:#d886a0;font-weight:700;font-size:20px}
-#substate{margin-top:5px;color:#c7afb9;font-size:14px}
-#topBar{position:absolute;top:max(18px,env(safe-area-inset-top));left:16px;right:16px;z-index:10;display:none;align-items:center;justify-content:center;text-align:center}
-body.video.connected #topBar{display:flex}
-#topMeta{display:flex;flex-direction:column;gap:4px;align-items:center}
-#topTimer{font-variant-numeric:tabular-nums;font-size:14px}
-#signalIndicator{display:flex;align-items:end;gap:3px;height:14px}
-#signalIndicator[hidden]{display:none}
-#signalIndicator span{width:3px;border-radius:2px;background:#7b8b91}
-#signalIndicator span:nth-child(1){height:4px}
-#signalIndicator span:nth-child(2){height:7px}
-#signalIndicator span:nth-child(3){height:10px}
-#signalIndicator span:nth-child(4){height:13px}
-#signalIndicator span.on{background:#22bb82}
-#pipContainer{position:absolute;top:max(75px,calc(env(safe-area-inset-top) + 58px));right:16px;width:110px;height:150px;border:1.5px solid #ffffff50;border-radius:18px;box-shadow:0 12px 35px #0009;overflow:hidden;z-index:12;display:none;background:#111}
-body.video.connected #pipContainer{display:block}
-#pipContainer #local{position:absolute;inset:0;top:0;left:0;width:100%;height:100%;max-height:none;border:0;border-radius:0;object-fit:cover}
-#pipSwitch{position:absolute;left:50%;bottom:9px;transform:translateX(-50%);width:36px;height:36px;min-width:0;padding:0;border:1px solid #ffffff55;border-radius:50%;background:#000a;display:grid;place-items:center}
-#pipSwitch svg{width:20px;height:20px}
-body.video.connected #identity{display:none}
-#controls{z-index:14;gap:12px;align-items:center}
-body.video.connected #controls{left:14px;right:14px;bottom:max(20px,env(safe-area-inset-bottom));padding:10px 8px;border:1px solid #ffffff26;background:#171922c9;backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px);border-radius:38px;gap:10px}
-button .disc{background:#ffffff14;border-color:#ffffff35;border-radius:50%}
-button[aria-pressed="true"] .disc{background:#8b304e}
-#hangup .disc{background:#c64656;box-shadow:0 8px 20px #ac283c66}
-html[data-theme="light"] body{background:radial-gradient(ellipse at 50% 30%,#f3e6ea,#ece8eb 68%,#e7e6ec);color:#201e25}
-html[data-theme="light"] #substate{color:#675a62}
-html[data-theme="light"] #topBar{color:#fff}
-html[data-theme="light"] body.video.connected #controls{background:#151824de;color:#fff}
-html[data-theme="light"] body.video.connected #controls button{color:#fff}
-@media (prefers-reduced-motion:reduce){.pulse-ring{animation:none;opacity:.25}}
-
+#callContent{grid-row:1;position:relative;display:grid;min-height:0;overflow:auto;padding:calc(12px + var(--safe-top)) 16px 12px;z-index:2}
+#identity{align-self:center;justify-self:center;width:min(100%,420px);text-align:center;min-height:0;padding:12px 4px}
+#portraitWrapper{position:relative;width:clamp(78px,24vw,116px);height:clamp(78px,24vw,116px);margin:0 auto 14px}
+#portrait{display:grid;place-items:center;position:absolute;inset:0;border-radius:50%;background:var(--call-surface);border:2px solid var(--call-border);overflow:hidden;z-index:1;color:var(--call-accent)}
+#portrait img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}#initial{font-size:36px;font-weight:700}
+.pulse-ring{position:absolute;inset:-6px;border-radius:50%;border:1px solid var(--call-accent);opacity:.25;pointer-events:none}
+.pulse-ring:nth-child(2){inset:-12px;opacity:.15}.pulse-ring:nth-child(3){display:none}
+.peer-row{display:flex;justify-content:center;align-items:center;gap:7px;min-width:0}
+#peerName{font-size:clamp(20px,5.6vw,26px);line-height:1.35;font-weight:750;overflow-wrap:anywhere}
+#verifiedBadge,.top-verified{color:var(--call-accent);font-size:19px}
+#state{margin:8px 0 0;color:var(--call-ink);font-size:15px;font-weight:650;line-height:1.4}
+#substate{color:var(--call-muted);font-size:13px;margin:5px 0;line-height:1.4}#substate:empty{display:none}
+#timer{color:var(--call-accent);font-size:22px;font-weight:650;font-variant-numeric:tabular-nums;line-height:1.3;margin-top:6px;min-height:0}#timer:empty{display:none}
+#topBar{position:absolute;top:calc(10px + var(--safe-top));inset-inline:12px;display:none;align-items:center;justify-content:center;text-align:center;color:#f4f7ff;z-index:3;pointer-events:none}
+body.video.connected #topBar{display:flex}#topMeta{display:flex;flex-direction:column;gap:3px;align-items:center;background:#11203be8;border:1px solid #7189ae66;border-radius:19px;max-width:100%;padding:6px 12px}
+.top-name{font-size:17px;font-weight:700;overflow-wrap:anywhere}#topTimer{font-size:13px;font-variant-numeric:tabular-nums}#topState{font-size:12px;color:#d9e6fb}
+#signalIndicator{display:flex;align-items:end;gap:3px;height:14px}#signalIndicator span{width:3px;border-radius:2px;background:#7b8b91}#signalIndicator span:nth-child(1){height:4px}#signalIndicator span:nth-child(2){height:7px}#signalIndicator span:nth-child(3){height:10px}#signalIndicator span:nth-child(4){height:13px}#signalIndicator span.on{background:#32c48d}
+#pipContainer{position:absolute;top:calc(88px + var(--safe-top));inset-inline-end:12px;width:clamp(64px,24vw,108px);aspect-ratio:3/4;max-height:32%;border:1px solid #fff7;border-radius:14px;overflow:hidden;z-index:3;display:none;background:#0c1729}
+body.video.connected #pipContainer{display:block}#local{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;transform:scaleX(-1);display:none}
+#pipSwitch{position:absolute;inset-inline-end:5px;bottom:6px;width:40px;height:40px;min-height:40px;border-radius:50%;background:#12233ce8;color:#fff;display:grid;place-items:center}
+body.video.connected #identity{visibility:hidden}
+#controls{grid-row:2;position:relative;z-index:4;padding:10px 8px max(10px,var(--safe-bottom));background:var(--call-surface);border-top:1px solid var(--call-border);display:flex;align-items:flex-start;justify-content:center;gap:6px;flex-wrap:wrap;min-width:0}
+#controls button{flex:0 1 62px;min-width:52px;max-width:88px;min-height:68px;display:flex;align-items:center;flex-direction:column;gap:5px;font:600 11px/1.25 system-ui,Tahoma,sans-serif;color:var(--call-ink);text-align:center;overflow-wrap:anywhere;border:0;background:none;padding:0;cursor:pointer}
+#controls .disc{display:grid;place-items:center;width:46px;height:46px;min-height:46px;border-radius:50%;color:var(--call-ink);background:var(--call-bg);border:1px solid var(--call-border)}
+button svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+#controls button[aria-pressed=true] .disc{background:var(--call-accent);color:var(--call-bg);border-color:var(--call-accent)}
+button:disabled{opacity:.45;cursor:default}button:focus-visible{outline:2px solid var(--call-accent);outline-offset:3px}
+#controls #hangup .disc{background:var(--call-end);color:white;border-color:var(--call-end)}#controls #hangup{font-weight:700}
+#camera,#switch{display:none}#resume{position:absolute;bottom:12px;inset-inline:16px;z-index:3;display:none;min-height:44px;border:1px solid var(--call-border);background:var(--call-surface);color:var(--call-ink);border-radius:15px;font:inherit}
+#routeNotice{grid-row:1;align-self:end;justify-self:center;z-index:3;color:var(--call-ink);background:var(--call-surface);border:1px solid var(--call-border);font-size:12px;padding:5px 9px;border-radius:10px;max-width:90%;margin:0 0 8px;pointer-events:none}
+#endDialog{width:min(90%,360px);border-radius:22px;background:var(--call-surface);color:var(--call-ink);border:1px solid var(--call-border);padding:18px;text-align:start}
+#endDialog::backdrop{background:#0611229c}#endDialog h2{font-size:19px;margin:0 0 10px}#endDialog p{font-size:14px;color:var(--call-muted);margin:0 0 16px}
+#endDialog .actions{display:flex;gap:8px}#endDialog button{min-height:48px;flex:1;border-radius:12px;border:1px solid var(--call-border);background:var(--call-bg);color:var(--call-ink);font:inherit}#confirmEnd{background:var(--call-end)!important;color:white!important;border-color:var(--call-end)!important}
+@media(max-width:350px){#controls{gap:3px;padding-inline:4px}#controls button{flex-basis:57px;min-width:52px}#controls .disc{width:44px;height:44px;min-height:44px}}
+@media(max-height:460px){#callContent{padding-top:calc(4px + var(--safe-top));padding-bottom:4px}#identity{padding:4px}#portraitWrapper{width:66px;height:66px;margin-bottom:7px}#initial{font-size:27px}#peerName{font-size:19px}#state{margin-top:4px}#timer{font-size:17px;margin-top:3px}#controls{padding-top:5px;padding-bottom:max(5px,var(--safe-bottom))}#controls button{min-height:60px}#pipContainer{max-height:27%;top:calc(72px + var(--safe-top))}}
 </style>
 <div id="ambientBackdrop"><img id="ambientImg" alt="" hidden></div>
 <video id="remote" autoplay playsinline></video><div id="shade"></div>
-<header id="topBar"><div id="topMeta"><div><span class="top-name"></span><span class="top-verified" hidden aria-label="تم التحقق">✦</span></div><div style="display:flex;align-items:center;gap:9px"><span id="topTimer">00:00</span><span id="signalIndicator" title="جودة الاتصال التقديرية" hidden><span></span><span></span><span></span><span></span></span></div></div></header>
+<header id="topBar"><div id="topMeta"><div><span class="top-name"></span><span class="top-verified" hidden aria-label="تم التحقق">✦</span></div><div style="display:flex;align-items:center;gap:9px"><span id="topTimer">00:00</span><span id="topState"></span><span id="signalIndicator" title="جودة الاتصال التقديرية" hidden><span></span><span></span><span></span><span></span></span></div></div></header>
 <div id="pipContainer"><video id="local" autoplay muted playsinline></video><button id="pipSwitch" aria-label="تبديل الكاميرا" type="button"><svg viewBox="0 0 24 24"><path d="M20 7a9 9 0 0 0-15-2L2 8m0-5v5h5M4 17a9 9 0 0 0 15 2l3-3m0 5v-5h-5"/></svg></button></div>
-<div id="identity"><div id="portraitWrapper"><div class="pulse-ring"></div><div class="pulse-ring"></div><div class="pulse-ring"></div><div id="portrait"><span id="initial"></span><img id="avatar" alt="" hidden></div></div><div class="peer-row"><strong id="peerName"></strong><span id="verifiedBadge" hidden aria-label="تم التحقق">✦</span></div><div id="state">جارٍ الاتصال…</div><div id="substate">بانتظار الرد</div><div id="timer"></div></div>
-<button id="resume">تشغيل الصوت</button>
+<main id="callContent"><div id="identity"><div id="portraitWrapper"><div class="pulse-ring"></div><div class="pulse-ring"></div><div class="pulse-ring"></div><div id="portrait"><span id="initial"></span><img id="avatar" alt="" hidden></div></div><div class="peer-row"><strong id="peerName"></strong><span id="verifiedBadge" hidden aria-label="تم التحقق">✦</span></div><div id="state" role="status">جارٍ الاتصال…</div><div id="substate">بانتظار الرد</div><div id="timer"></div></div>
+<button id="resume" type="button">تشغيل الصوت</button></main>
+<div id="routeNotice" role="status" hidden></div>
 <div id="controls">
 <button id="mute" disabled aria-label="كتم الميكروفون" aria-pressed="false"><span class="disc"><svg viewBox="0 0 24 24"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10v2a7 7 0 0 0 14 0v-2M12 19v3M8 22h8"/></svg></span><span class="label">كتم</span></button>
-<button id="speaker" aria-label="مكبر الصوت" aria-pressed="false"><span class="disc"><svg viewBox="0 0 24 24"><path d="M11 5 6 9H2v6h4l5 4zM15 8a6 6 0 0 1 0 8M18 5a10 10 0 0 1 0 14"/></svg></span><span class="label">مكبر الصوت</span></button>
+<button id="speaker" hidden aria-label="مكبر الصوت" aria-pressed="false"><span class="disc"><svg viewBox="0 0 24 24"><path d="M11 5 6 9H2v6h4l5 4zM15 8a6 6 0 0 1 0 8M18 5a10 10 0 0 1 0 14"/></svg></span><span class="label">مكبر الصوت</span></button>
 <button id="camera" disabled aria-label="الكاميرا" aria-pressed="false"><span class="disc"><svg viewBox="0 0 24 24"><rect x="2" y="5" width="13" height="14" rx="3"/><path d="m15 9 7-4v14l-7-4"/></svg></span><span class="label">الكاميرا</span></button>
 <button id="switch" disabled aria-label="تبديل الكاميرا"><span class="disc"><svg viewBox="0 0 24 24"><path d="M20 7a9 9 0 0 0-15-2L2 8m0-5v5h5M4 17a9 9 0 0 0 15 2l3-3m0 5v-5h-5"/></svg></span><span class="label">تبديل</span></button>
 <button id="hangup" aria-label="إنهاء المكالمة"><span class="disc"><svg viewBox="0 0 24 24"><path d="M3 16v-5c5-5 13-5 18 0v5l-5-1v-4M8 11v4z"/></svg></span><span class="label">إنهاء</span></button>
 </div>
+<dialog id="endDialog" aria-labelledby="endTitle"><h2 id="endTitle">إنهاء المكالمة؟</h2><p>سيتم قطع الاتصال مع الطرف الآخر.</p><div class="actions"><button id="cancelEnd" type="button">استمرار</button><button id="confirmEnd" type="button">إنهاء</button></div></dialog>
 {{ config|json_script:"config" }}
+<script nonce="{{ nonce }}">
+/* Presentation only. Native route changes are reflected by its actual callback. */
+(function(){
+ const by=id=>document.getElementById(id);
+ function viewport(){const h=Math.round(Math.min(window.innerHeight||0,window.visualViewport?.height||window.innerHeight||0));if(h>0)document.documentElement.style.setProperty('--call-h',h+'px')}
+ viewport();window.addEventListener('resize',viewport,{passive:true});window.visualViewport?.addEventListener('resize',viewport,{passive:true});
+ let routeTimer;
+ const speaker=by('speaker'),supported=()=>typeof window.LayaliCall?.toggleSpeaker==='function';
+ speaker.hidden=!supported();
+ speaker.onclick=()=>{if(supported())window.LayaliCall.toggleSpeaker()};
+ window.updateSpeaker=(value,ok=true)=>{
+  if(!supported()){speaker.hidden=true;return}speaker.hidden=false;
+  speaker.setAttribute('aria-pressed',String(!!value));speaker.querySelector('.label').textContent=value?'مكبر الصوت يعمل':'مكبر الصوت';
+  if(ok===false){const n=by('routeNotice');n.hidden=false;n.textContent='تعذّر تغيير مسار الصوت';clearTimeout(routeTimer);routeTimer=setTimeout(()=>{n.hidden=true},3000)}
+ };
+ const dialog=by('endDialog');
+ window.relaxiaConfirmEnd=(action,terminal)=>{
+  if(terminal){action();return}
+  by('confirmEnd').onclick=()=>{dialog.close();action()};
+  by('cancelEnd').onclick=()=>dialog.close();
+  if(typeof dialog.showModal==='function'&&!dialog.open)dialog.showModal();
+  else if(!dialog.open&&window.confirm('إنهاء المكالمة؟'))action();
+ };
+})();
+</script>
 {% if config.transport == "livekit" %}
 <script nonce="{{ nonce }}" src="/static/core/livekit-client.umd.min.js"></script>
-<script nonce="{{ nonce }}" src="/static/core/private-call-livekit.js?v=private-sfu-1"></script>
+<script nonce="{{ nonce }}" src="/static/core/private-call-livekit.js?v=private-sfu-1-call-ui-2"></script>
 {% else %}
 <script nonce="{{ nonce }}">
 'use strict';
@@ -81,7 +99,7 @@ const queued=[],outgoingIce=[],path='/api/calls/'+config.call+'/signal';
 async function api(method='GET',body){const abort=new AbortController(),timeout=setTimeout(()=>abort.abort(),8000);try{const response=await fetch(path+(method==='GET'?'?after='+after:''),{method,headers:{'X-Call-Token':config.token,'Content-Type':'application/json',...(config.web?{'X-CSRFToken':config.csrf}:{})},body:body?JSON.stringify(body):undefined,cache:'no-store',signal:abort.signal});if(!response.ok)throw Error('network');return response.json()}finally{clearTimeout(timeout)}}
 async function send(kind,data){await api('POST',{kind,data})}
 async function sdp(kind,data){pendingSdp={kind,data};await send(kind,data);pendingSdp=null}
-function state(message){if(!stopped){statusEl.textContent=message;document.getElementById('substate').textContent=message.includes('اتصال')?'بانتظار الرد':''}}
+function state(message){if(!stopped){statusEl.textContent=message;document.getElementById('topState').textContent=message;document.getElementById('substate').textContent=message.includes('اتصال')?'بانتظار الرد':''}}
 function finish(message){if(stopped)return;stopped=true;statusEl.textContent=message;if(stream)stream.getTracks().forEach(t=>t.stop());if(pc)pc.close();remote.srcObject=null;local.srcObject=null;document.body.classList.remove('connected');document.querySelectorAll('#controls button:not(#hangup)').forEach(b=>b.disabled=true)}
 async function flush(){for(let i=queued.length-1;i>=0;i--){const item=queued[i];if(item.revision<remoteRevision){queued.splice(i,1);continue}if(item.revision===remoteRevision&&pc.remoteDescription){await pc.addIceCandidate(item.data);queued.splice(i,1)}}}
 async function restart(){if(stopped||restarting||!pc||pc.signalingState!=='stable'||Date.now()-lastRestart<5000||revision>=8)return;restarting=true;lastRestart=Date.now();state('إعادة الاتصال…');try{if(config.caller){revision++;const offer=await pc.createOffer({iceRestart:true});await pc.setLocalDescription(offer);await sdp('offer',{type:pc.localDescription.type,sdp:pc.localDescription.sdp,revision})}else await send('reconnect',{})}catch(e){state('الشبكة ضعيفة · إعادة الاتصال…')}finally{restarting=false}}
@@ -103,9 +121,7 @@ window.setNativeBackground=hidden=>{
 document.getElementById('camera').onclick=()=>{const t=stream?.getVideoTracks()[0];if(t){t.enabled=!t.enabled;local.style.visibility=t.enabled?'visible':'hidden';document.getElementById('camera').setAttribute('aria-pressed',String(!t.enabled));document.querySelector('#camera .label').textContent=t.enabled?'الكاميرا':'تشغيل الكاميرا'}};
 document.getElementById('pipSwitch').onclick=()=>document.getElementById('switch').click();
 document.getElementById('switch').onclick=async()=>{if(switching||stopped)return;switching=true;try{const facing=videoFacing==='user'?'environment':'user',replacement=await navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:{exact:facing},width:{ideal:640},height:{ideal:480}}});if(stopped){replacement.getTracks().forEach(t=>t.stop());return}const old=stream.getVideoTracks()[0],track=replacement.getVideoTracks()[0],sender=pc.getSenders().find(s=>s.track&&s.track.kind==='video');track.enabled=old.enabled;await sender.replaceTrack(track);stream.removeTrack(old);old.stop();stream.addTrack(track);local.srcObject=stream;videoFacing=facing;local.style.transform=facing==='user'?'scaleX(-1)':'none'}catch(e){document.querySelector('#switch .label').textContent='غير متاحة'}finally{switching=false}};
-document.getElementById('speaker').onclick=()=>{if(window.LayaliCall){window.LayaliCall.toggleSpeaker()}else{document.querySelector('#speaker .label').textContent='الصوت من الجهاز'}};
-window.updateSpeaker=value=>document.getElementById('speaker').setAttribute('aria-pressed',String(value));
-document.getElementById('hangup').onclick=async()=>{try{await send('hangup',{})}catch(e){}finish('انتهت المكالمة');if(window.LayaliCall)window.LayaliCall.endCall();else if(config.web)location.assign('/web/?view=calls')};
+document.getElementById('hangup').onclick=()=>window.relaxiaConfirmEnd(async()=>{try{await send('hangup',{})}catch(e){}finish('انتهت المكالمة');if(window.LayaliCall)window.LayaliCall.endCall();else if(config.web)location.assign('/web/?view=calls')},stopped);
 document.getElementById('resume').onclick=()=>remote.play().then(()=>document.getElementById('resume').style.display='none').catch(()=>{});
 setInterval(()=>{if(started&&!stopped){const n=Math.floor((Date.now()-started)/1000);const elapsed=Math.floor(n/60)+':'+String(n%60).padStart(2,'0');document.getElementById('timer').textContent=elapsed;document.getElementById('topTimer').textContent=elapsed}},1000);
 

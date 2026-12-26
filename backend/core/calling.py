@@ -1,4 +1,5 @@
 """Two-party WebRTC calls. Media is never posted to Django or recorded."""
+from .public_name import public_name, public_label
 import base64
 import hashlib
 import hmac
@@ -56,7 +57,7 @@ def get_call(user, call_id, locked=False):
 
 
 def call_json(row):
-    return {'id': row.pk, 'caller_id': row.caller_id, 'callee_id': row.callee_id, 'caller_name':getattr(getattr(row.caller,'profile',None),'display_name','') or row.caller.username, 'callee_name':getattr(getattr(row.callee,'profile',None),'display_name','') or row.callee.username, 'mode': row.mode, 'status': row.status, 'ringing_at':row.ringing_at, 'caller_avatar':getattr(getattr(row.caller,'profile',None),'avatar_url',''), 'callee_avatar':getattr(getattr(row.callee,'profile',None),'avatar_url','')}
+    return {'id': row.pk, 'caller_id': row.caller_id, 'callee_id': row.callee_id, 'caller_name':public_name(row.caller), 'callee_name':public_name(row.callee), 'mode': row.mode, 'status': row.status, 'ringing_at':row.ringing_at, 'caller_avatar':getattr(getattr(row.caller,'profile',None),'avatar_url',''), 'callee_avatar':getattr(getattr(row.callee,'profile',None),'avatar_url','')}
 
 
 @endpoint(['GET', 'POST'])
@@ -171,7 +172,7 @@ def room(request, call_id):
     nonce = secrets.token_urlsafe(24)
     peer = call.callee if user.pk == call.caller_id else call.caller
     peer_profile = Profile.objects.filter(user=peer).first()
-    config = {'web':row.session.digest.startswith('web:'),'peerAvatar':peer_profile.avatar_url if peer_profile else '', 'peerName': (peer_profile.display_name if peer_profile else '') or peer.username, 'peerVerified': bool(peer_profile and peer_profile.identity_verified), 'call': str(call.pk), 'caller': user.pk == call.caller_id, 'video': call.mode == 'video', 'token': token, 'transport':transport,'iceServers': [] if transport=='livekit' else ice_servers(user, call.pk), 'relayOnly': os.environ.get('LAYALI_TESTING') == '1' and os.environ.get('LAYALI_CALL_TEST_RELAY_ONLY') == '1'}
+    config = {'web':row.session.digest.startswith('web:'),'peerAvatar':peer_profile.avatar_url if peer_profile else '', 'peerName': public_name(peer), 'peerVerified': bool(peer_profile and peer_profile.identity_verified), 'call': str(call.pk), 'caller': user.pk == call.caller_id, 'video': call.mode == 'video', 'token': token, 'transport':transport,'iceServers': [] if transport=='livekit' else ice_servers(user, call.pk), 'relayOnly': os.environ.get('LAYALI_TESTING') == '1' and os.environ.get('LAYALI_CALL_TEST_RELAY_ONLY') == '1'}
     if config['web']:
         from django.middleware.csrf import get_token
         config['csrf']=get_token(request)

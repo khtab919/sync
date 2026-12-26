@@ -1,3 +1,4 @@
+from .public_name import public_name, public_label
 from . import bank_transfer
 import base64
 import binascii
@@ -67,10 +68,10 @@ def media_file(request, media_id):
     public = media.owner.is_active and (
         (media.purpose=='avatar' and Profile.objects.filter(user=media.owner,avatar_url__endswith=f'/api/media/{media.pk}').exists())
         or Service.objects.filter(image=media,active=True,approved=True).exists()
-        or Reel.objects.filter(preview=media,active=True,approved=True).exists()
+        or Reel.objects.filter(preview=media,active=True,approved=True,owner_only=False,price_cents=0).exists()
         or (media.purpose=='paid_preview' and (
             PaidPost.objects.filter(preview=media,active=True).exists()
-            or Reel.objects.filter(preview=media,approved=True,active=True).exists()))
+            or Reel.objects.filter(preview=media,approved=True,active=True,owner_only=False).exists()))
         or Reel.objects.filter(media=media,approved=True,active=True,price_cents=0).exists()
     )
     if not public:
@@ -431,7 +432,7 @@ def review_requests(request):
 def message_json(request, row):
     from .models import ChatCharge
     unlocked=not row.deleted_at and (not row.media_price_cents or request.actor.pk==row.sender_id or ChatCharge.objects.filter(message=row,buyer=request.actor,kind='unlock').exists())
-    return {'id': row.pk, 'sender_id': row.sender_id, 'recipient_id': row.recipient_id, 'body': 'حُذفت هذه الرسالة' if row.deleted_at else row.body, 'deleted':bool(row.deleted_at), 'reply_to':row.reply_to_id, 'reply_preview':(row.reply_to.body[:100] if row.reply_to and not row.reply_to.deleted_at else '') if row.reply_to_id else '', 'created_at': row.created_at, 'attachment_url': grant_url(request, row.attachment) if row.attachment_id and unlocked else '', 'media_price_cents':row.media_price_cents, 'media_locked':bool(not row.deleted_at and not unlocked), 'attachment_mime': row.attachment.mime if row.attachment_id and not row.deleted_at else '', 'client_key': str(row.client_key) if row.client_key else '', 'delivered_at': row.delivered_at, 'read_at': row.read_at, 'recipient_name': getattr(getattr(row.recipient,'profile',None),'display_name','') or row.recipient.username, 'sender_name': getattr(getattr(row.sender,'profile',None),'display_name','') or row.sender.username, 'call_url': '', 'call_id': str(row.call_id) if row.call_id else '', 'call_mode': row.call.mode if row.call_id else '', 'call_status': row.call.status if row.call_id else ''}
+    return {'id': row.pk, 'sender_id': row.sender_id, 'recipient_id': row.recipient_id, 'body': 'حُذفت هذه الرسالة' if row.deleted_at else row.body, 'deleted':bool(row.deleted_at), 'reply_to':row.reply_to_id, 'reply_preview':(row.reply_to.body[:100] if row.reply_to and not row.reply_to.deleted_at else '') if row.reply_to_id else '', 'created_at': row.created_at, 'attachment_url': grant_url(request, row.attachment) if row.attachment_id and unlocked else '', 'media_price_cents':row.media_price_cents, 'media_locked':bool(not row.deleted_at and not unlocked), 'attachment_mime': row.attachment.mime if row.attachment_id and not row.deleted_at else '', 'client_key': str(row.client_key) if row.client_key else '', 'delivered_at': row.delivered_at, 'read_at': row.read_at, 'recipient_name': public_name(row.recipient), 'sender_name': public_name(row.sender), 'call_url': '', 'call_id': str(row.call_id) if row.call_id else '', 'call_mode': row.call.mode if row.call_id else '', 'call_status': row.call.status if row.call_id else ''}
 
 
 def wheel_settings(config):

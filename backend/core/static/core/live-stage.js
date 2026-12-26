@@ -36,6 +36,14 @@ if(roomFooter&&footerSizeObserver)footerSizeObserver.observe(roomFooter);
 window.visualViewport?.addEventListener('resize',syncRoomFooterMetrics,{passive:true});
 window.addEventListener('resize',syncRoomFooterMetrics,{passive:true});
 requestAnimationFrame(syncRoomFooterMetrics);
+const transcript=$('messages');
+let transcriptFollowing=true;
+if(config.mode==='audio'&&transcript){
+ transcript.addEventListener('scroll',()=>{transcriptFollowing=transcript.scrollHeight-transcript.clientHeight-transcript.scrollTop<38},{passive:true});
+ if(typeof ResizeObserver!=='undefined'){
+  new ResizeObserver(()=>{if(transcriptFollowing)transcript.scrollTop=transcript.scrollHeight;}).observe(transcript);
+ }
+}
 let roomMusicMuted=false,roomMusicBackground=false;
 let state={},speaking=false,activating=false,latestGift=0,haveGiftBaseline=false,giftQueue=[],effectBusy=false,giftKey=null,giftPending=null,quality=720,serverOffset=0;
 // Keep the current gift recipient list in sync with server-approved speakers.
@@ -61,9 +69,9 @@ function roomMusicUnavailableReason(){
  if(room?.state!==ConnectionState.Connected||roomMusicBackground)return 'انتظر حتى يكتمل اتصال الغرفة ثم أعد فتح خيارات الموسيقى.';
  return 'لم يسمح الخادم بنشر مسار الموسيقى بعد. تحقق من اتصال الغرفة ثم أعد فتح الخيارات.';
 }
-function roomMusicSheet(){
+function roomMusicSheet(openPicker=false){
  if(config.owner!==true||config.mode!=='audio')return;
- if(roomMusic?.allowed()){roomMusic.mount(sheet('إضافة موسيقى','music'));return}
+ if(roomMusic?.allowed()){roomMusic.mount(sheet('إضافة موسيقى','music'),openPicker===true);return}
  const box=sheet('موسيقى الغرفة');
  const reason=document.createElement('p');reason.setAttribute('role','status');reason.textContent=roomMusicUnavailableReason();box.append(reason);
  settingTool(box,'music','التحقق مرة أخرى',roomMusicSheet);
@@ -529,7 +537,7 @@ function settingTool(box,icon,label,fn,cls=''){
 function moreSheet(){
  const box=sheet('إعدادات وأدوات البث');
  sectionHeading(box,'الصوت والمقاعد');
- if(config.owner===true&&config.mode==='audio')settingTool(box,'music',roomMusic?.allowed()?'إضافة موسيقى من الهاتف':'موسيقى الغرفة · التحقق من الإتاحة',roomMusicSheet);
+ if(config.owner===true&&config.mode==='audio')settingTool(box,'music',roomMusic?.allowed()?'إضافة موسيقى من الهاتف':'موسيقى الغرفة · التحقق من الإتاحة',()=>roomMusicSheet(true));
  if(config.mode==='audio'&&!config.owner&&hasRemoteRoomMusic())settingTool(box,'music',roomMusicMuted?'تشغيل الموسيقى':'كتم الموسيقى فقط',()=>{roomMusicMuted=!roomMusicMuted;for(const el of document.querySelectorAll('audio[data-room-music]'))el.muted=speakerMuted||roomMusicMuted;moreSheet()});
  if(config.mode==='audio')settingTool(box,'speaker',speakerMuted?'تشغيل صوت الغرفة':'كتم صوت الغرفة',()=>{$('sheet').close();$('speaker').click()});
  if(speaking){
@@ -658,11 +666,19 @@ function renderPortrait(node,user){
  }
  const index=(user.selected_frame-110)/10;
  const opening=frameOpenings[index];
+ node.classList.toggle('has-ornament',!!opening);
  if(!opening)return;
  const [x,y,radius]=opening;
- face.style.left=(x*100)+'%';
- face.style.top=(y*100)+'%';
- face.style.width=(radius*205)+'%';
+ // Map the real aperture to the avatar's center, without stretching the atlas.
+ // Limit art to the available square even for asymmetrical ornaments.
+ const size=Math.min(1,0.5/Math.max(x,y,1-x,1-y));
+ node.style.setProperty('--portrait-art-size',(size*100)+'%');
+ node.style.setProperty('--portrait-art-left',((.5-size*x)*100)+'%');
+ node.style.setProperty('--portrait-art-top',((.5-size*y)*100)+'%');
+ node.style.setProperty('--portrait-face-size',(size*radius*205)+'%');
+ if(config.mode!=='audio'){
+  face.style.left=(x*100)+'%';face.style.top=(y*100)+'%';face.style.width=(radius*205)+'%';
+ }
  const ornament=document.createElement('span');
  ornament.className='portrait-frame';
  ornament.style.backgroundPosition=(index%5*25)+'% '+(Math.floor(index/5)*100)+'%';
@@ -687,14 +703,25 @@ function drawState(result){state=result;updateRoomMusic();
   requestMic.hidden=!!speaking;
   requestMic.textContent=result.seat_status==='pending'?'طلب الانضمام قيد المراجعة':'طلب الانضمام';
  }
- const signature=JSON.stringify([!!result.manage_room,result.comments||[]]);if(lastComments!==signature){lastComments=signature;const box=$('messages');const nearBottom=box.scrollHeight-box.clientHeight-box.scrollTop<38,previousScroll=box.scrollTop;box.replaceChildren();for(const c of result.comments||[]){const p=document.createElement('div');p.className='comment-bubble';const av=document.createElement('div');av.className='comment-avatar';renderPortrait(av,c);const body=document.createElement('div');body.className='comment-body';const name=document.createElement('span');name.className='comment-author';name.textContent=c.name;
+ const signature=JSON.stringify([!!result.manage_room,result.comments||[]]);if(lastComments!==signature){lastComments=signature;const box=$('messages');const nearBottom=box.scrollHeight-box.clientHeight-box.scrollTop<38,previousScroll=box.scrollTop;
+ const boxTop=box.getBoundingClientRect().top;
+ const anchor=config.mode==='audio'&&!nearBottom?[...box.querySelectorAll('[data-comment-id]')].find(row=>row.getBoundingClientRect().bottom>boxTop):null;
+ const anchorId=anchor?.dataset.commentId,anchorOffset=anchor?anchor.getBoundingClientRect().top-boxTop:0;
+ box.replaceChildren();for(const c of result.comments||[]){const p=document.createElement('div');p.className='comment-bubble';const av=document.createElement('div');av.className='comment-avatar';renderPortrait(av,c);const body=document.createElement('div');body.className='comment-body';const name=document.createElement('span');name.className='comment-author';name.textContent=c.name;
  if(Number.isInteger(c.level)&&c.level>0){
   const badge=document.createElement('small');badge.className='public-level';
   badge.textContent='Lv '+c.level;name.append(badge);
  }
  if(c.vip_tier>0)name.append(' VIP '+c.vip_tier);
  if(c.identity_verified)name.append(' ✓');
- name.append(' · ');body.append(name,document.createTextNode(c.text));p.dataset.userId=String(c.user_id);p.dataset.commentId=String(c.id);p.append(av,body);if(result.manage_room){const manage=document.createElement('button');manage.type='button';manage.className='comment-actions';manage.textContent='⋯';manage.setAttribute('aria-label','إدارة تعليق '+(c.name||''));manage.onclick=()=>commentActionsSheet(c);p.append(manage)}box.append(p)}if(!(result.comments||[]).length){const blank=document.createElement('p');blank.className='comment-empty';blank.textContent='لا توجد تعليقات بعد · ابدأ الحوار';box.append(blank)}box.scrollTop=nearBottom?box.scrollHeight:Math.min(previousScroll,Math.max(0,box.scrollHeight-box.clientHeight))}
+ name.append(' · ');body.append(name,document.createTextNode(c.text));p.dataset.userId=String(c.user_id);p.dataset.commentId=String(c.id);p.append(av,body);if(result.manage_room){const manage=document.createElement('button');manage.type='button';manage.className='comment-actions';manage.textContent='⋯';manage.setAttribute('aria-label','إدارة تعليق '+(c.name||''));manage.onclick=()=>commentActionsSheet(c);p.append(manage)}box.append(p)}if(!(result.comments||[]).length){const blank=document.createElement('p');blank.className='comment-empty';blank.textContent='لا توجد تعليقات بعد · ابدأ الحوار';box.append(blank)}box.scrollTop=nearBottom?box.scrollHeight:Math.min(previousScroll,Math.max(0,box.scrollHeight-box.clientHeight));
+ if(config.mode==='audio'){
+  const restore=()=>{if(nearBottom)box.scrollTop=box.scrollHeight;
+   else if(anchorId){const row=[...box.querySelectorAll('[data-comment-id]')].find(r=>r.dataset.commentId===anchorId);
+    if(row)box.scrollTop+=row.getBoundingClientRect().top-box.getBoundingClientRect().top-anchorOffset;
+   }};
+  restore();requestAnimationFrame(restore);
+ }}
  $('pinned').hidden=!result.pinned_comment||!commentsVisible;if(result.pinned_comment)$('pinned').textContent='مثبّت · '+result.pinned_comment.name+': '+result.pinned_comment.text;
  $('goal').hidden=!result.gift_goal_cents;if(result.gift_goal_cents){if($('goalText'))$('goalText').textContent=(result.gift_total_cents||0)+' / '+result.gift_goal_cents;if($('goalProgress'))$('goalProgress').style.width=Math.min(100,Math.round(((result.gift_total_cents||0)/result.gift_goal_cents)*100))+'%';else $('goal').textContent='هدف الهدايا '+(result.gift_total_cents||0)+' / '+result.gift_goal_cents;}
  $('pk').hidden=!result.pk;document.body.classList.toggle('has-pk',!!result.pk);if(result.pk){const pk=result.pk;const teams=pk.teams.map(team=>team.map(id=>result.speakers?.find(s=>s.user_id===id)?.name||'مشارك').join(' + '));$('pkTeams').replaceChildren();for(let i=0;i<2;i++){const span=document.createElement('span');span.title=teams[i];span.textContent=(i===0?'الفريق الأول':'الفريق الثاني')+' · '+pk.scores[i];$('pkTeams').append(span)}const total=pk.scores[0]+pk.scores[1];$('pkProgress').value=total?pk.scores[0]/total*100:50;pkClock()}
@@ -822,7 +849,7 @@ $('speaker').onclick=async()=>{
  }
 };
 $('follow').onclick=()=>api({action:'follow',following:!state.following}).then(refresh).catch(message);
-if($('roomMusic'))$('roomMusic').onclick=roomMusicSheet;
+if($('roomMusic'))$('roomMusic').onclick=()=>roomMusicSheet(true);
 $('gift').onclick=giftSheet;$('guests').onclick=guestSheet;
 $('micQuick').onclick=()=>{if(speaking)$('mute').click();else guestSheet()};
 if($('requestMic'))$('requestMic').onclick=()=>guestSheet();

@@ -76,10 +76,69 @@ async function geometry(page,width,height,kind,id,save=false){
 }
 async function close(page){await page.locator('#closeSheet').click();assert.equal(await page.locator('#sheet').isVisible(),false)}
 async function click(page,name){await page.getByRole('button',{name,exact:true}).click()}
+async function checkTranscript(browser,w,h,theme){
+ const page=await setup(browser,w,h,'audio','viewer',theme);
+ await page.evaluate(()=>{
+  const host={...qaRoom.speakers[0],selected_frame:110};
+  const guest={...qaRoom.speakers[1],selected_frame:150};
+  const comments=Array.from({length:36},(_,i)=>({...guest,id:100+i,
+    text:i%5===0?'نص تجريبي متعدد الكلمات لاختبار عرض سطر جديد دون انقطاع أو تداخل مع حقل الكتابة':'تعليق تجريبي '+i}));
+  qaRoom={...qaRoom,speakers:[host,guest],comments};
+  drawState(qaRoom);
+ });
+ await page.waitForFunction(()=>Math.abs($('messages').scrollHeight-$('messages').clientHeight-$('messages').scrollTop)<2);
+ const inspect=()=>page.evaluate(()=>{
+  const rect=el=>{const r=el.getBoundingClientRect();return {x:r.x,y:r.y,w:r.width,h:r.height,bottom:r.bottom,right:r.right}};
+  const log=$('messages'),last=log.querySelector('.comment-bubble:last-child'),footer=document.querySelector('footer');
+  const portraits=[...document.querySelectorAll('#profile .has-ornament,#audioStage .has-ornament,#messages .has-ornament')].slice(0,6).map(el=>{
+   const outer=rect(el),face=rect(el.querySelector('.portrait-face')),art=rect(el.querySelector('.portrait-frame'));
+   return {outer,face,art};
+  });
+  return {log:rect(log),last:rect(last),footer:rect(footer),composer:rect($('composer')),
+    scroll:log.scrollTop,max:log.scrollHeight-log.clientHeight,portrait:portraits,
+    overflow:log.scrollWidth-log.clientWidth,
+    row:rect(log.querySelector('.comment-bubble:nth-child(2)')),
+    bg:getComputedStyle(footer).backgroundColor,seat:getComputedStyle($('audioStage')).display};
+ });
+ const check=(g,height)=>{
+  assert.ok(g.log.bottom<=g.footer.y+1 && g.last.bottom<=g.log.bottom+1 && g.log.bottom<=g.composer.y+1,JSON.stringify(g));
+  assert.ok(g.composer.bottom<=height+1 && g.composer.h>=47 && g.overflow<=1,JSON.stringify(g));
+  assert.ok(g.row.h<=43,'normal one-line row should be compact '+JSON.stringify(g.row));
+  assert.ok(g.portrait.length>=3,'must test actual header/seat/comments frame');
+  for(const {outer,face,art} of g.portrait){
+   assert.ok(Math.abs(face.x+face.w/2-outer.x-outer.w/2)<1.6&&Math.abs(face.y+face.h/2-outer.y-outer.h/2)<1.6,JSON.stringify({outer,face}));
+   assert.ok(Math.abs(art.w-art.h)<1.5&&art.x>=outer.x-1&&art.y>=outer.y-1&&art.right<=outer.right+1&&art.bottom<=outer.bottom+1,JSON.stringify({outer,art}));
+  }
+  assert.equal(g.bg,'rgb(17, 36, 66)');
+ };
+ check(await inspect(),h);
+ if(process.env.LIVE_PREVIEW_DIR){fs.mkdirSync(process.env.LIVE_PREVIEW_DIR,{recursive:true});await page.screenshot({path:path.join(process.env.LIVE_PREVIEW_DIR,'transcript-'+theme+'-'+w+'.png')});}
+ // Move up to a specific existing ID, then append and truncate near oldest.
+ const anchor=await page.evaluate(()=>{
+  const log=$('messages'),row=log.querySelector('[data-comment-id="112"]');log.scrollTop+=row.getBoundingClientRect().top-log.getBoundingClientRect().top;
+  return row.getBoundingClientRect().top-log.getBoundingClientRect().top;
+ });
+ await page.evaluate(()=>{qaRoom={...qaRoom,comments:qaRoom.comments.slice(4).concat({...qaRoom.comments[0],id:150,text:'تعليق جديد'})};drawState(qaRoom)});
+ await page.waitForTimeout(80);
+ const preserved=await page.evaluate(()=>$('messages').querySelector('[data-comment-id="112"]').getBoundingClientRect().top-$('messages').getBoundingClientRect().top);
+ assert.ok(Math.abs(preserved-anchor)<2,'older reader anchor '+preserved+' vs '+anchor);
+ await page.evaluate(()=>$('messages').scrollTop=$('messages').scrollHeight);
+ await page.waitForTimeout(40);
+ await page.locator('#text').focus();await page.setViewportSize({width:w,height:400});
+ await page.waitForFunction(()=>document.body.classList.contains('ime-open'));
+ await page.waitForFunction(()=>Math.abs($('messages').scrollHeight-$('messages').clientHeight-$('messages').scrollTop)<2);
+ check(await inspect(),400);assert.equal((await inspect()).seat,'none');
+ if(process.env.LIVE_PREVIEW_DIR)await page.screenshot({path:path.join(process.env.LIVE_PREVIEW_DIR,'transcript-ime-'+theme+'-'+w+'.png')});
+ await page.locator('#text').blur();await page.setViewportSize({width:w,height:h});
+ await page.waitForFunction(()=>!document.body.classList.contains('ime-open'));
+ assert.equal(await page.evaluate(()=>sent.length),0,'synthetic read-only fixture');
+ await page.close();console.log('PASS transcript '+theme+' '+w+'x'+h+' compact, viewport, frame geometry, scroll anchor, IME');
+}
 (async()=>{
  const browser=await chromium.launch({headless:true,...(process.env.CAPTURE_CHROMIUM?{executablePath:process.env.CAPTURE_CHROMIUM}:{}),args:['--no-sandbox','--disable-dev-shm-usage']});
  try{
  for(const [w,h] of [[320,640],[360,820],[430,820]]){
+  for(const theme of ['dark','light'])await checkTranscript(browser,w,h,theme);
   for(const [mode,role,theme] of [['audio','host','dark'],['video','host','light'],['audio','viewer','dark'],['video','moderator','dark']]){
    const page=await setup(browser,w,h,mode,role,theme);
    const owner=role==='host',manage=owner||role==='moderator',key=mode+'-'+role;
@@ -144,6 +203,27 @@ async function click(page,name){await page.getByRole('button',{name,exact:true})
   await click(restricted,'موسيقى الغرفة · التحقق من الإتاحة');
   assert.ok(await restricted.getByText('الموسيقى متاحة لصاحب الغرفة الصوتية المجانية والعامة وغير المقفلة فقط.',{exact:true}).isVisible());
   assert.equal(await restricted.locator('input[type=file]').count(),0);await restricted.close();
+  if(w===320){
+   const direct=await setup(browser,w,h,'audio','host','dark');
+   // New app bridge capability: one explicit quick-control tap opens the
+   // real chooser event; no rights checkbox is needed just to browse.
+   await direct.evaluate(()=>window.LayaliLive.canBrowseRoomAudio=()=>true);
+   const [firstPicker]=await Promise.all([direct.waitForEvent('filechooser'),direct.locator('#roomMusic').click()]);
+   assert.equal(await direct.evaluate(()=>window.relaxiaRoomAudioDirectLibraryV1),true);
+   assert.equal(await direct.getByRole('checkbox',{name:'أؤكد أن لدي حق بث الملف المختار'}).count(),0);
+   assert.equal(await direct.getByRole('button',{name:'تشغيل',exact:true}).isDisabled(),true);
+   await firstPicker.setFiles({name:'synthetic-direct-a.wav',mimeType:'audio/wav',buffer:Buffer.from('synthetic selection only')});
+   const rights=direct.getByRole('checkbox',{name:'أؤكد أن لدي حق بث الملف المختار'});
+   assert.equal(await rights.isChecked(),false);
+   assert.equal(await direct.getByRole('button',{name:'تشغيل',exact:true}).isDisabled(),true);
+   await rights.check();assert.equal(await direct.getByRole('button',{name:'تشغيل',exact:true}).isEnabled(),true);
+   const [secondPicker]=await Promise.all([direct.waitForEvent('filechooser'),direct.getByRole('button',{name:'فتح مكتبة الموسيقى',exact:true}).click()]);
+   await secondPicker.setFiles({name:'synthetic-direct-b.wav',mimeType:'audio/wav',buffer:Buffer.from('synthetic other selection only')});
+   assert.equal(await rights.isChecked(),false,'new track must have independent rights confirmation');
+   assert.equal(await direct.getByRole('button',{name:'تشغيل',exact:true}).isDisabled(),true);
+   assert.equal(await direct.evaluate(()=>sent.length),0,'browsing does not publish or send any action');
+   await close(direct);await direct.close();
+  }
  }
  }finally{await browser.close()}
 })().catch(e=>{console.error(e);process.exitCode=1});
