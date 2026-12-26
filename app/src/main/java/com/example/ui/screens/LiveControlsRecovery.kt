@@ -34,6 +34,14 @@ internal fun relaxiaLiveFooterRepairScript(): String = """
       if (cssRevision >= 3 && jsRevision >= 2) {
         var modernInput = document.getElementById('text');
         if (modernInput) modernInput.setAttribute('enterkeyhint','send');
+        // Preserve the visible keyboard focus indication from the older APK
+        // without taking ownership of any server layout geometry.
+        if (!document.getElementById('relaxia-native-modern-focus-hint')) {
+          var focusStyle = document.createElement('style');
+          focusStyle.id = 'relaxia-native-modern-focus-hint';
+          focusStyle.textContent = '#stage footer #composer:focus-within{outline:2px solid #d7e7ff!important;outline-offset:2px!important}';
+          document.head.appendChild(focusStyle);
+        }
         return 'modern-layout';
       }
       var footer = stage.querySelector('footer');

@@ -10,13 +10,14 @@ function run(links,scripts){
  const input={setAttribute(name,value){mutations.push(name+'='+value)}};
  const result=vm.runInNewContext(script,{URL,window:{location:{origin}},document:{
   baseURI:origin+'/api/live/synthetic/room',getElementById(id){return id==='stage'?stage:id==='text'?input:null},
+  createElement(tag){assert.equal(tag,'style');return {}},head:{appendChild(n){mutations.push(n.id)}},
   querySelectorAll(selector){return (selector==='link[href]'?links:scripts).map(raw=>({getAttribute(){return raw}}))}
  }});
  return {result,mutations};
 }
 test('modern paired actual transcript markers preserve server structure, only set input action hint',()=>{
- assert.deepEqual(run([css+'3'],[js+'2']),{result:'modern-layout',mutations:['enterkeyhint=send']});
- assert.deepEqual(run([css+'4-extra'],[js+'3-future']),{result:'modern-layout',mutations:['enterkeyhint=send']});
+ assert.deepEqual(run([css+'3'],[js+'2']),{result:'modern-layout',mutations:['enterkeyhint=send','relaxia-native-modern-focus-hint']});
+ assert.deepEqual(run([css+'4-extra'],[js+'3-future']),{result:'modern-layout',mutations:['enterkeyhint=send','relaxia-native-modern-focus-hint']});
 });
 test('mixed, legacy, external and wrong-path assets retain compatibility path',()=>{
  for(const [links,scripts] of [

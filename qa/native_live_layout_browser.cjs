@@ -54,7 +54,7 @@ async function inspect(page){
   const rect=el=>{let r=el.getBoundingClientRect();return {top:r.top,bottom:r.bottom,height:r.height,width:r.width}};
   const log=$('messages'),footer=document.querySelector('footer'),seats=$('audioStage'),actions=document.querySelector('footer .quick-actions');
   return {legacyStyle:!!$('relaxia-native-live-controls-repair'),legacyKeyboard:!!window.relaxiaLiveKeyboardFixAttached,
-   chatFocused:document.body.classList.contains('chat-focused'),ime:document.body.classList.contains('ime-open'),
+   focusOutline:getComputedStyle($('composer')).outlineWidth,chatFocused:document.body.classList.contains('chat-focused'),ime:document.body.classList.contains('ime-open'),
    seats:rect(seats),log:rect(log),footer:rect(footer),actions:rect(actions),composer:rect($('composer')),
    tail:Math.abs(log.scrollHeight-log.clientHeight-log.scrollTop),calls:sent.length};
  });
@@ -77,7 +77,7 @@ async function inspect(page){
     if(version==='before'){assert.equal(normal.legacyStyle,true);assert.equal(normal.legacyKeyboard,true)}
     else{
      assert.equal(normal.legacyStyle,false);assert.equal(normal.legacyKeyboard,false);
-     assert.equal(ime.chatFocused,false);assert.ok(ime.seats.height>=48&&ime.seats.bottom<=ime.log.top+1,JSON.stringify(ime));
+     assert.equal(ime.chatFocused,false);assert.equal(ime.focusOutline,'2px','visible keyboard focus preserved');assert.ok(ime.seats.height>=48&&ime.seats.bottom<=ime.log.top+1,JSON.stringify(ime));
      assert.ok(ime.log.bottom<=ime.footer.top+1&&ime.composer.height>=47&&ime.composer.bottom<=400+1&&ime.actions.height>=44&&ime.actions.bottom<=400+1,JSON.stringify(ime));
      assert.ok(ime.tail<2,JSON.stringify(ime));
     }
