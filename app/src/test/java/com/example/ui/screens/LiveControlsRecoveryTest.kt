@@ -6,6 +6,14 @@ import org.junit.Test
 
 class LiveControlsRecoveryTest {
 
+    @Test fun modernPairedServerLayoutBypassesLegacyMutationBeforeFooterLookup() {
+        val script = relaxiaLiveFooterRepairScript()
+        assertTrue(script.contains("u.origin !== window.location.origin || u.pathname !== pathname"))
+        assertTrue(script.contains("cssRevision >= 3 && jsRevision >= 2"))
+        assertTrue(script.indexOf("return 'modern-layout'") < script.indexOf("var footer = stage.querySelector"))
+        assertTrue(script.contains("return 'repaired'"))
+    }
+
     @Test fun legacyFooterIsRearrangedWithoutReplacingControlsOrTouchingMedia() {
         val script = relaxiaLiveFooterRepairScript()
         assertTrue(script.contains("bottom.insertBefore(actions, bottom.firstChild)"))

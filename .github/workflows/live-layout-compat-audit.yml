@@ -1,0 +1,48 @@
+name: Relaxia exact Android and server live layout audit
+on:
+  push:
+    branches: [review/relaxia-live-layout-audit-20261226]
+permissions:
+  contents: read
+jobs:
+  audit:
+    if: github.ref == 'refs/heads/review/relaxia-live-layout-audit-20261226'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: 33843752e60a585cc12d5c28fc1b7904850d8792
+          path: audit-before-android
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: ebb4a8be90c543c135b564db23bc852657229ef7
+          path: audit-exact-server
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install -r audit-exact-server/backend/requirements.txt
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node --test qa/native_live_layout_compat_test.cjs
+      - name: Actual synthetic browser on paired exact Android/server source
+        env:
+          RELAXIA_AUDIT_BACKEND: ${{ github.workspace }}/audit-exact-server/backend
+          RELAXIA_AUDIT_BEFORE_ANDROID: ${{ github.workspace }}/audit-before-android
+          LIVE_PREVIEW_DIR: ${{ runner.temp }}/paired-live-layout
+        run: |
+          npm install --prefix "$RUNNER_TEMP/rtc-node" playwright@1.56.1
+          "$RUNNER_TEMP/rtc-node/node_modules/.bin/playwright" install --with-deps chromium
+          NODE_PATH="$RUNNER_TEMP/rtc-node/node_modules" node qa/native_live_layout_browser.cjs
+      - name: Store synthetic before and after previews
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: exact-paired-live-layout-previews
+          path: ${{ runner.temp }}/paired-live-layout
+          if-no-files-found: ignore

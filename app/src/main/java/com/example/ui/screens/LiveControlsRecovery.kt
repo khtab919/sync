@@ -12,6 +12,30 @@ internal fun relaxiaLiveFooterRepairScript(): String = """
     (function () {
       var stage = document.getElementById('stage');
       if (!stage) return 'missing-stage';
+      // The server's tested transcript layout owns footer, dialogs and IME from
+      // CSS transcript-3 + JS transcript-2 onward. Applying legacy !important
+      // rules on this paired version hides seats and overwrites compact layout.
+      // Keep fallback for unknown/partial/older deployments, without touching
+      // current stage DOM, listeners, scroll state or media.
+      function transcriptAssetRevision(selector,attribute,pathname) {
+        var nodes = document.querySelectorAll(selector);
+        for (var i = 0; i < nodes.length; i++) {
+          try {
+            var u = new URL(nodes[i].getAttribute(attribute), document.baseURI);
+            if (u.origin !== window.location.origin || u.pathname !== pathname) continue;
+            var m = (u.searchParams.get('v') || '').match(/(?:^|-)transcript-([0-9]+)(?:-|$)/);
+            if (m) return Number(m[1]);
+          } catch (ignored) {}
+        }
+        return 0;
+      }
+      var cssRevision = transcriptAssetRevision('link[href]','href','/static/core/royal-room.css');
+      var jsRevision = transcriptAssetRevision('script[src]','src','/static/core/live-stage.js');
+      if (cssRevision >= 3 && jsRevision >= 2) {
+        var modernInput = document.getElementById('text');
+        if (modernInput) modernInput.setAttribute('enterkeyhint','send');
+        return 'modern-layout';
+      }
       var footer = stage.querySelector('footer');
       var bottom = footer && footer.querySelector('.bottom');
       if (!bottom) return 'missing-footer';
