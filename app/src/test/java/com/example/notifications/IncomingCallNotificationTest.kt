@@ -27,7 +27,7 @@ class IncomingCallNotificationTest {
         "event_id" to "10","call_mode" to "video","expires_at_ms" to (now+45_000).toString())
     private fun notice()=incomingCallNotice(payload,7,now)!!
     @Before fun prepare(){IncomingCallActions.switchAccount(ctx,7);IncomingCallActions.clear(ctx)}
-    @After fun clean(){IncomingCallActions.switchAccount(ctx,0);IncomingCallActions.clear(ctx);NotificationRoutes.incomingAction.value=null}
+    @After fun clean(){IncomingCallActions.switchAccount(ctx,0);IncomingCallActions.clear(ctx);NotificationRoutes.incomingAction.value=null;NotificationRoutes.pending.value=null}
 
     @Test fun validPushRequiresExactAccountCanonicalCallAndShortExpiry(){
         assertEquals(call,notice().callId)

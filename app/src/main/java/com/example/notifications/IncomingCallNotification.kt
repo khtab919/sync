@@ -95,8 +95,13 @@ internal object IncomingCallActions {
     }
 
     @Synchronized fun post(context:Context,notice:IncomingCallNotice,content:PendingIntent,now:Long){
+        val previous=record(context)?.optString("event")
         val nonce=issue(context,notice,now)?:return
-        context.getSystemService(NotificationManager::class.java).notify(NOTIFICATION_ID,notification(context,notice,nonce,content,now))
+        val manager=context.getSystemService(NotificationManager::class.java)
+        // Only a retransmission of the same call should be silent; a distinct
+        // verified ringing invitation must get its own alert.
+        if(previous!=null&&previous!=notice.eventId)manager.cancel(NOTIFICATION_ID)
+        manager.notify(NOTIFICATION_ID,notification(context,notice,nonce,content,now))
     }
 
     fun notification(context:Context,notice:IncomingCallNotice,nonce:String,content:PendingIntent,now:Long):Notification {
