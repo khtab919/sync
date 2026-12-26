@@ -177,15 +177,15 @@ class ReferenceDesignTest {
     fun streamDiscoveryRendersEachRoomOnceAndOpensItsRealId() {
         var opened = ""
         val room = JSONObject().put("id", "identity-42").put("title", "غرفة الأصدقاء")
-            .put("owner_name", "سمر").put("mode", "audio").put("viewers", 5)
+            .put("owner_name", "سمر").put("mode", "audio").put("viewers", 5).put("status","active")
         compose.setContent {
             MyApplicationTheme {
                 RelaxiaActiveHomeStreams(listOf(room, JSONObject(room.toString())), false, false,
                     onOpenRoom = { opened = it.getString("id") }, onBrowse = {})
             }
         }
-        compose.onAllNodesWithText("غرفة الأصدقاء").assertCountEquals(1)
-        compose.onNodeWithText("غرفة الأصدقاء").performClick()
+        compose.onAllNodesWithContentDescription("سمر").assertCountEquals(1)
+        compose.onNodeWithContentDescription("سمر").performClick()
         compose.runOnIdle { org.junit.Assert.assertEquals("identity-42", opened) }
         screenshot("24-live-home-card-320")
     }

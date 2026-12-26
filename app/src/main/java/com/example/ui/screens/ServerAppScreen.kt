@@ -530,7 +530,7 @@ internal fun ServerAppScreenContent(baseUrl: String, testApi: LayaliApi? = null)
     }
     if(securityDialog)AccountSecurityDialog(api,!signedIn,{securityDialog=false}){signedIn=false;remembered=false;profile=JSONObject();page=""}
     val screen = page.ifBlank { destinations[tab] }
-    var homeReels by remember(profile.optInt("id")){mutableStateOf(emptyList<JSONObject>())}
+    var homeReels by remember(profile.optInt("id"), followingOnly){mutableStateOf(emptyList<JSONObject>())}
     var homePhotos by remember(profile.optInt("id"), followingOnly) { mutableStateOf(emptyList<JSONObject>()) }
     var homePhotosCursor by remember(profile.optInt("id"), followingOnly) { mutableStateOf("") }
     var homePhotosLoading by remember(profile.optInt("id"), followingOnly) { mutableStateOf(true) }
@@ -552,9 +552,9 @@ internal fun ServerAppScreenContent(baseUrl: String, testApi: LayaliApi? = null)
         catch(_:Exception) { homePhotosFailed=true }
         finally { homePhotosLoading=false }
     }
-    LaunchedEffect(screen,signedIn,revision){
+    LaunchedEffect(screen,signedIn,revision,followingOnly){
         if(screen=="تصفح" && signedIn){
-            try{homeReels=api.request("/api/reels").rows().take(8)}
+            try{homeReels=api.request("/api/reels"+(if(followingOnly) "?following=1" else "")).rows().take(20)}
             catch(cancel:kotlinx.coroutines.CancellationException){throw cancel}
             catch(_:Exception){homeReels=emptyList()}
         }
@@ -581,7 +581,7 @@ internal fun ServerAppScreenContent(baseUrl: String, testApi: LayaliApi? = null)
                 if(response.optInt("stage_version")<3 || !response.optBoolean("available")){
                     livePreviewError=true
                 }else{
-                    livePreview=response.rows().take(30)
+                    livePreview=response.rows().filter { it.optString("status") == "active" }.take(30)
                     livePreviewError=false
                 }
             }catch(e:CancellationException){throw e}
@@ -1096,16 +1096,11 @@ internal fun ServerAppScreenContent(baseUrl: String, testApi: LayaliApi? = null)
             }
             return@MyApplicationTheme
         }
-        val showHomeBroadcast = page.isBlank() && screen == "تصفح" && heldRoom.isBlank()
         Scaffold(
             contentWindowInsets = WindowInsets.safeDrawing,
-            floatingActionButtonPosition = if (showHomeBroadcast) FabPosition.Center else FabPosition.Start,
+            floatingActionButtonPosition = FabPosition.Start,
             floatingActionButton = {
                 when {
-                    showHomeBroadcast -> HomeStartBroadcastButton {
-                        selectedHomeRoomId = ""
-                        open(HomeBroadcastSetupRoute)
-                    }
                     page.isBlank() && screen == "العرض" -> {
                         SmallFloatingActionButton(
                             onClick = { showCreationSheet = true },
@@ -1118,7 +1113,15 @@ internal fun ServerAppScreenContent(baseUrl: String, testApi: LayaliApi? = null)
             },
             containerColor = MaterialTheme.colorScheme.background,
             topBar = {
-                if (screen != "حسابي" && screen != "صفحة المذيعة" && !fullScreenReels) TopAppBar(
+                if (screen == "تصفح") {
+                    RoyalHomeHeader(profile, unreadNotifications,
+                        onNotices={open("الإشعارات")}, onExplore={selectedHomeRoomId="";open("البث المباشر")},
+                        onProfile={page="";tab=4},
+                        onBroadcast={selectedHomeRoomId="";open(HomeBroadcastSetupRoute)},
+                        onCreate={showCreationSheet=true}, onWallet={buyCredits()},
+                        onSaved={open("المحفوظات")}, onRefresh={revision++},
+                        onSupport={open("الدعم وخدمة العملاء")})
+                } else if (screen != "حسابي" && screen != "صفحة المذيعة" && !fullScreenReels) TopAppBar(
                     title = {
                         if (screen == "تصفح") Text("Relaxia", fontSize = 23.sp, fontWeight = FontWeight.Bold)
                         else Text(if (screen == "محادثة") peerName.ifBlank { "محادثة" } else if(screen=="العرض") "السوق" else if(screen=="دردشة") "الرسائل" else screen, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -1309,48 +1312,35 @@ internal fun ServerAppScreenContent(baseUrl: String, testApi: LayaliApi? = null)
                                 .background(Color(0xDC101D37), CircleShape)
                         ) { Icon(Icons.Rounded.ArrowForward, "رجوع", tint=Color.White) }
                     }
-                } else PullToRefreshBox(isRefreshing = loading, onRefresh = { if (!loading) revision++ }, modifier = Modifier.weight(1f)) {
-                LazyColumn(Modifier.fillMaxSize().then(if (screen == "المحفظة") Modifier.imePadding() else Modifier), state=mainListState, contentPadding = PaddingValues(top = 6.dp, bottom = if(screen in listOf("تصفح", "العرض")) 68.dp else 24.dp), verticalArrangement = Arrangement.spacedBy(if (screen == "تصفح") 8.dp else 12.dp)) {
+                } else PullToRefreshBox(isRefreshing = loading || (screen=="تصفح" && homePhotosLoading), onRefresh = { if (!loading && (screen!="تصفح" || !homePhotosLoading)) revision++ }, modifier = Modifier.weight(1f)) {
+                LazyColumn(Modifier.fillMaxSize().then(if (screen == "المحفظة") Modifier.imePadding() else Modifier), state=mainListState, contentPadding = PaddingValues(top = 6.dp, bottom = when(screen) {"العرض"->68.dp;"تصفح"->12.dp;else->24.dp}), verticalArrangement = Arrangement.spacedBy(if (screen == "تصفح") 8.dp else 12.dp)) {
                     if ((loading && rows.isEmpty() && screen in listOf("دردشة", "الحجوزات", "المحفوظات", "ريلز")) || (loading && services.isEmpty() && screen == "العرض")) item { LuxurySkeletonCards() }
                     when (screen) {
                         "تصفح" -> {
-                            item(key = "home_greeting") {
-                                RelaxiaHomeGreeting(profile, onProfile = { page = ""; tab = 4 })
-                            }
-                            item(key = "home_live_preview") {
+                            if (!livePreviewError && livePreview.isNotEmpty()) item(key = "home_live_preview") {
                                 RelaxiaActiveHomeStreams(
-                                    rooms = livePreview,
-                                    loading = livePreviewLoading,
-                                    unavailable = livePreviewError,
+                                    rooms = livePreview, loading = livePreviewLoading, unavailable = livePreviewError,
                                     onOpenRoom = { room ->
                                         selectedHomeRoomId = room.optString("id")
                                         open("البث المباشر")
                                     },
-                                    onBrowse = {
-                                        selectedHomeRoomId = ""
-                                        open("البث المباشر")
-                                    }
+                                    onBrowse = { selectedHomeRoomId = ""; open("البث المباشر") }
                                 )
                             }
-                            if(homeReels.isNotEmpty()) item(key="suggested_reels"){
-                                ServerHomeReelCovers(homeReels, onOpenReel={enterReels(preview=it)},
-                                    onOpenAll={enterReels()})
+                            item(key="suggested_reels"){
+                                ServerHomeReelCovers(homeReels, onOpenReel={enterReels(target=if(followingOnly)it.toString() else null,preview=it)},
+                                    onOpenAll={enterReels()}, following=followingOnly,
+                                    onFollowing={followingOnly=it},
+                                    onCreator={showCreator(it)})
                             }
                             item(key = "home_feed_heading") {
-                                Row(
-                                    Modifier.fillMaxWidth().padding(horizontal = 18.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                                ) {
-                                    Text("المجتمع", Modifier.weight(1f),
-                                        style = MaterialTheme.typography.titleMedium,
-                                        fontWeight = FontWeight.Bold, maxLines = 1)
-                                    FilterChip(!followingOnly, { followingOnly = false }, label = { Text("لك") })
-                                    FilterChip(followingOnly, { followingOnly = true }, label = { Text("أتابعهم") })
+                                Row(Modifier.fillMaxWidth().padding(horizontal=14.dp,vertical=4.dp),verticalAlignment=Alignment.CenterVertically){
+                                    Icon(Icons.Rounded.Groups,null,Modifier.size(26.dp),tint=MaterialTheme.colorScheme.primary)
+                                    Spacer(Modifier.width(5.dp))
+                                    Text("المجتمع",style=MaterialTheme.typography.titleMedium,fontWeight=FontWeight.Bold)
                                 }
                             }
-                            val visible = services
-                            if (visible.isEmpty() && homePhotos.isEmpty() && !homePhotosLoading && !homePhotosFailed && !loading && contentError.isBlank()) item(key = "home_empty") {
+                            if (homePhotos.isEmpty() && !homePhotosLoading && !homePhotosFailed && !loading && contentError.isBlank()) item(key = "home_empty") {
                                 CompactHomeEmpty { showCreationSheet = true }
                             }
                             items(homePhotos,key={ "feed-photo-"+it.optInt("id") }) { photo ->
@@ -1363,21 +1353,14 @@ internal fun ServerAppScreenContent(baseUrl: String, testApi: LayaliApi? = null)
                                         }},
                                         onDeleted={homePhotos=homePhotos.filterNot { it.optInt("id")==id }},
                                         onPlayReel={ reelId->enterReels(reelId.toString()) },
-                                        onOpenService={ offer->showService(offer) })
+                                        onOpenService={ offer->showService(offer) }, homePresentation=true,
+                                        onOwner={ photo.positiveServerId("owner_id")?.let { showCreator(it) } })
                                 }
                             }
                             if (homePhotosFailed || homePhotosCursor.isNotBlank()) item(key="more-home-photos") {
                                 TextButton(enabled=!homePhotosLoading,onClick={
                                     if(homePhotosFailed) revision++ else homePhotosBefore=homePhotosCursor
                                 }) { Text(if(homePhotosFailed) "إعادة تحميل الصور" else "تحميل صور أقدم") }
-                            }
-                            visible.forEach { service ->
-                                item(key = "feed-service-${service.optInt("id")}") {
-                                    FeedCard(service, { showCreator(service.optInt("owner_id")) }, { showService(service) }, { kind -> perform {
-                                        val updated = api.request("/api/services/${service.optInt("id")}/reaction", "POST", JSONObject().put("kind", kind).put("enabled", !service.optBoolean(if (kind == "like") "liked" else "saved")))
-                                        services = services.map { if (it.optInt("id") == updated.optInt("id")) updated else it }
-                                    } }, { startChat(service.optInt("owner_id"), service.publicAccountName("owner_name")) })
-                                }
                             }
                         }
                         "العرض", "المحفوظات" -> {
@@ -2529,10 +2512,10 @@ private fun ReelItemView(
             )
         })
 
-        if(locked){
+        if(locked || (buffering && row.optInt("price_cents", -1) == 0)){
             val cover=row.optString("preview_url")
-            if(cover.startsWith("https://"))ReferenceImage(cover,Modifier.fillMaxSize(),OpenedMediaScale)
-            Box(Modifier.fillMaxSize().background(Color(0x77051530)))
+            if(cover.startsWith("https://") && (!locked || row.optBoolean("preview_safe")))ReferenceImage(cover,Modifier.fillMaxSize(),OpenedMediaScale)
+            if(locked) Box(Modifier.fillMaxSize().background(Color(0x77051530)))
         }
         // Gradient scrims
         Box(
@@ -2935,44 +2918,6 @@ internal fun RelaxiaQuickShortcuts(
                 ){
                     Icon(icon,title,Modifier.size(18.dp),tint=MaterialTheme.colorScheme.primary)
                     Text(title,fontSize=13.sp,fontWeight=FontWeight.SemiBold,maxLines=1)
-                }
-            }
-        }
-    }
-}
-
-@Composable
-internal fun ServerHomeReelCovers(
-    rows: List<JSONObject>,
-    onOpenReel: (Int) -> Unit,
-    onOpenAll: () -> Unit,
-    image: @Composable (String, Modifier) -> Unit = { url, modifier -> ReferenceImage(url,modifier) }
-) {
-    val covered=rows.filter {
-        !it.optBoolean("owner_only") && it.optString("preview_url").startsWith("https://") &&
-            it.positiveServerId("id") != null
-    }.distinctBy { it.optInt("id") }
-    Column(Modifier.fillMaxWidth().padding(horizontal=14.dp)){
-        Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
-            Text("ريلز مقترحة",Modifier.weight(1f),style=MaterialTheme.typography.titleMedium,maxLines=1)
-            TextButton(onClick=onOpenAll){Text("عرض الكل",maxLines=1)}
-        }
-        if(covered.isNotEmpty()) LazyRow(horizontalArrangement=Arrangement.spacedBy(8.dp)){
-            items(covered,key={it.optInt("id")}){clip->
-                Surface(onClick={onOpenReel(clip.getInt("id"))},
-                    shape=RoundedCornerShape(14.dp),color=MaterialTheme.colorScheme.surfaceVariant){
-                    Column(Modifier.width(112.dp).padding(8.dp)){
-                        Box(Modifier.fillMaxWidth().height(118.dp)) {
-                            image(clip.optString("preview_url"),Modifier.matchParentSize())
-                            val locked=clip.optBoolean("locked")
-                            Icon(if(locked) Icons.Rounded.Lock else Icons.Rounded.PlayArrow,
-                                if(locked) "ريلز مدفوع" else "تشغيل",
-                                Modifier.align(Alignment.BottomEnd).padding(6.dp).size(24.dp)
-                                    .background(Color(0xAA101D37),CircleShape),tint=Color.White)
-                        }
-                        Text(clip.optString("caption").ifBlank{clip.publicAccountName("owner_name")},
-                            maxLines=1,overflow=TextOverflow.Ellipsis)
-                    }
                 }
             }
         }

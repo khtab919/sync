@@ -1,6 +1,10 @@
 package com.example.ui.screens
 
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.clickable
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.material.icons.rounded.Verified
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Lock
@@ -23,7 +27,8 @@ import java.util.UUID
 internal fun CreatorContentCard(
     api:LayaliApi,item:JSONObject,mine:Boolean,
     onChanged:(JSONObject)->Unit,onDeleted:()->Unit,
-    onPlayReel:(Int)->Unit,onOpenService:(JSONObject)->Unit
+    onPlayReel:(Int)->Unit,onOpenService:(JSONObject)->Unit,
+    homePresentation:Boolean=false,onOwner:()->Unit={}
 ){
     val scope=rememberCoroutineScope()
     val type=item.optString("kind")
@@ -55,11 +60,31 @@ internal fun CreatorContentCard(
             finally{busy=false}
         }
     }
-    Card(Modifier.fillMaxWidth(),shape=RoundedCornerShape(20.dp)){
-        Column(Modifier.fillMaxWidth().padding(14.dp),verticalArrangement=Arrangement.spacedBy(9.dp)){
+    Card(Modifier.fillMaxWidth(),shape=RoundedCornerShape(if(homePresentation) 14.dp else 20.dp),
+        colors=CardDefaults.cardColors(containerColor=MaterialTheme.colorScheme.surface)){
+        Column(Modifier.fillMaxWidth().padding(if(homePresentation) 10.dp else 14.dp),verticalArrangement=Arrangement.spacedBy(if(homePresentation) 5.dp else 9.dp)){
             Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
-                Text(label,color=MaterialTheme.colorScheme.primary)
-                Spacer(Modifier.weight(1f))
+                if(homePresentation){
+                    val name=item.publicAccountName("owner_name")
+                    Row(Modifier.weight(1f).clickable(onClick=onOwner),verticalAlignment=Alignment.CenterVertically,
+                        horizontalArrangement=Arrangement.spacedBy(7.dp)){
+                        ReferenceAvatar(name,item.optInt("owner_frame"),38,item.optString("owner_avatar_url"))
+                        Column(Modifier.weight(1f)){
+                            Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(4.dp)){
+                                Text(name,style=MaterialTheme.typography.titleSmall,fontWeight=FontWeight.Bold,
+                                    maxLines=1,overflow=TextOverflow.Ellipsis,modifier=Modifier.weight(1f,false))
+                                if(item.optBoolean("identity_verified"))Icon(Icons.Rounded.Verified,"حساب موثق",Modifier.size(14.dp),tint=MaterialTheme.colorScheme.primary)
+                            }
+                            val id=publicAccountId(item.optString("owner_public_id"))
+                            val time=item.optString("created_at").takeIf{it.length>=16}?.take(16)?.replace('T',' ').orEmpty()
+                            val detail=listOf(if(id.isNotBlank())"ID: $id" else "",time).filter{it.isNotBlank()}.joinToString(" · ")
+                            if(detail.isNotBlank())Text(detail,style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.onSurfaceVariant,maxLines=1,overflow=TextOverflow.Ellipsis)
+                        }
+                    }
+                }else {
+                    Text(if(type=="photo"&&item.optInt("price_cents")==0)"صورة" else label,color=MaterialTheme.colorScheme.primary)
+                    Spacer(Modifier.weight(1f))
+                }
                 if(locked){
                     Icon(Icons.Rounded.Lock,null,Modifier.size(16.dp))
                     Text(" "+item.optInt("price_cents")+" كوين")
@@ -72,11 +97,11 @@ internal fun CreatorContentCard(
                     }
                 }
             }
-            Text(title,style=MaterialTheme.typography.titleMedium,fontWeight=FontWeight.Bold)
+            if(!homePresentation || item.optString("caption").isNotBlank()) Text(if(homePresentation)item.optString("caption") else title,style=MaterialTheme.typography.titleMedium,fontWeight=FontWeight.Bold)
             if(image.startsWith("https://")){
-                Box(Modifier.fillMaxWidth().height(210.dp)){
-                    if (!locked && type == "photo") OpenableFittedPhoto(image,Modifier.fillMaxSize())
-                    else ReferenceImage(image,Modifier.fillMaxSize())
+                Box(Modifier.fillMaxWidth().then(if(homePresentation)Modifier.aspectRatio(16f/9f) else Modifier.height(210.dp))){
+                    if (!locked && type == "photo") OpenableFittedPhoto(image,Modifier.fillMaxSize(),fittedInline=homePresentation)
+                    else ReferenceImage(image,Modifier.fillMaxSize(),if(homePresentation) ContentScale.Fit else ContentScale.Crop)
                     if(locked)Surface(
                         color=Color(0xB20F2342),shape=RoundedCornerShape(16.dp),
                         modifier=Modifier.align(Alignment.Center)){
@@ -100,6 +125,7 @@ internal fun CreatorContentCard(
                 type=="reel"->OutlinedButton(onClick={onPlayReel(id)},
                     modifier=Modifier.fillMaxWidth()){Text("تشغيل الريلز")}
             }
+            if(homePresentation && type=="photo" && item.optBoolean("comments_allowed")) PublicationComments(api,"photo",id)
             if(error.isNotBlank())Text(error,color=MaterialTheme.colorScheme.error)
             if(busy)LinearProgressIndicator(Modifier.fillMaxWidth())
         }
