@@ -294,9 +294,9 @@ class ApiTests(TestCase):
         visible_reels = self.client.get('/api/reels', HTTP_AUTHORIZATION='Bearer ' + self.creator_token).json()['items']
         self.assertIn(reel.pk, [item['id'] for item in visible_reels])
         reel_info = next(item for item in visible_reels if item['id'] == reel.pk)
-        self.assertEqual(reel_info['owner_name'], self.user.profile.display_name or self.user.username)
+        self.assertEqual(reel_info['owner_name'], self.user.profile.display_name or 'ID: '+self.user.profile.public_id)
         self.assertIn('avatar_url', reel_info)
-        self.assertEqual(reel_info['owner_username'], self.user.username)
+        self.assertEqual(reel_info['owner_username'], '')
         self.assertEqual(reel_info['owner_public_id'], self.user.profile.public_id)
         self.assertFalse(reel_info['following'])
         self.assertFalse(reel_info['identity_verified'])
