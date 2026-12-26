@@ -17,11 +17,13 @@ def blocks(request):
     if request.method=='POST':
         target=User.objects.filter(pk=amount(request.payload,'user_id')).exclude(pk=request.actor.pk).first()
         if not target:raise ApiError('account_unavailable',404)
-        if request.payload.get('blocked') is True:
-            UserBlock.objects.get_or_create(user=request.actor,blocked=target)
-            from .models import InternalCall
-            InternalCall.objects.filter(Q(caller=request.actor,callee=target)|Q(caller=target,callee=request.actor),status__in=['ringing','accepted']).update(status='ended',ended_at=timezone.now())
-        else:UserBlock.objects.filter(user=request.actor,blocked=target).delete()
+        with transaction.atomic():
+            list(User.objects.select_for_update().filter(pk__in=sorted([request.actor.pk,target.pk])).order_by("pk"))
+            if request.payload.get('blocked') is True:
+                UserBlock.objects.get_or_create(user=request.actor,blocked=target)
+                from .models import InternalCall
+                InternalCall.objects.filter(Q(caller=request.actor,callee=target)|Q(caller=target,callee=request.actor),status__in=['ringing','accepted']).update(status='ended',ended_at=timezone.now())
+            else:UserBlock.objects.filter(user=request.actor,blocked=target).delete()
     return JsonResponse({'items':[{'id':b.blocked_id,'name':public_name(b.blocked)} for b in UserBlock.objects.filter(user=request.actor).select_related('blocked__profile')]})
 
 @endpoint(['POST'])

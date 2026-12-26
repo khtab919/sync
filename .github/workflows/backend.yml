@@ -38,6 +38,11 @@ jobs:
       - run: pip install -r backend/requirements.txt
       - run: python backend/manage.py makemigrations --check --dry-run
       - run: python backend/manage.py test core --verbosity 2
+      - name: Rehearse encrypted synthetic backup and restore before additive merge
+        if: github.ref == 'refs/heads/review/relaxia-message-photo-migration-fcm-20261226'
+        env:
+          PG_TEST_CONTAINER: ${{ job.services.postgres.id }}
+        run: bash backend/qa/request_photo_restore_rehearsal.sh
       - name: Verify web portal defaults and static syntax
         run: |
           node --check backend/core/static/core/web-full.js

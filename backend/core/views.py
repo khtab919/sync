@@ -9,7 +9,7 @@ from django.contrib.auth import authenticate, get_user_model
 from django.contrib.auth.password_validation import validate_password
 from django.core.exceptions import ValidationError,ObjectDoesNotExist
 from django.db import IntegrityError, connection, transaction
-from django.db.models import Q, Count
+from django.db.models import Q, Count, F
 from django.http import JsonResponse
 from django.utils import timezone
 from django.views.decorators.csrf import csrf_exempt
@@ -126,7 +126,7 @@ def issue_token(user):
 def health(request):
     with connection.cursor() as cursor:
         cursor.execute('SELECT 1')
-    return JsonResponse({'status': 'ok', 'registration_version': 6, 'avatar_upload_version':1, 'identity_required': False, 'brand': 'Relaxia', 'mobile_admin_version': 2, 'commerce_version': 1, 'calls_version': 2, 'messaging_version': 3, 'paid_chat_version':1, 'shop_version': 2, 'live_version':2, 'booking_payment_version':1, 'pagination_version':1, 'upload_version':3, 'push_version':1, 'account_version':1, 'build':'11.6', 'revision':__import__('os').environ.get('RELEASE_COMMIT','development')})
+    return JsonResponse({'status': 'ok', 'registration_version': 6, 'avatar_upload_version':1, 'identity_required': False, 'brand': 'Relaxia', 'mobile_admin_version': 2, 'commerce_version': 1, 'calls_version': 2, 'messaging_version': 3, 'message_requests_version':1, 'paid_chat_version':1, 'shop_version': 2, 'live_version':2, 'booking_payment_version':1, 'pagination_version':1, 'upload_version':3, 'push_version':1, 'account_version':1, 'build':'11.6', 'revision':__import__('os').environ.get('RELEASE_COMMIT','development')})
 
 def create_registered_user(p):
     """Shared mobile/web account validation. Caller must issue its own scoped session."""
@@ -476,6 +476,12 @@ def conversations(request):
     from django.db.models import OuterRef, Subquery, Case, When, IntegerField
     latest = Message.objects.filter(Q(sender=OuterRef('pk'),recipient=request.actor)|Q(sender=request.actor,recipient=OuterRef('pk'))).order_by('-id')
     peers = User.objects.filter(Q(pk__in=Message.objects.filter(sender=request.actor).values('recipient_id'))|Q(pk__in=Message.objects.filter(recipient=request.actor).values('sender_id')),is_active=True, profile__isnull=False).exclude(pk=request.actor.pk).exclude(pk__in=visible_owners(request.actor)).annotate(last_id=Subquery(latest.values('id')[:1])).filter(last_id__isnull=False).select_related('profile').order_by('-last_id')
+    from . import message_requests as requests
+    mode=request.GET.get("inbox","legacy")
+    if mode not in ("legacy","main","requests","ignored"):
+        raise ApiError("invalid_inbox")
+    request_unread=requests.request_inbox_unread(request.actor.pk,peers.values("pk"))
+    peers=requests.inbox_filter(request.actor.pk,peers,mode)
     before=request.GET.get('before')
     if before: peers=peers.filter(last_id__lt=int(before))
     peers=list(peers[:101]); more=len(peers)>100; peers=peers[:100]
@@ -488,7 +494,7 @@ def conversations(request):
         m=messages[peer.last_id]; profile=peer.profile
         preview='حُذفت هذه الرسالة' if m.deleted_at else ('مكالمة' if m.call_id else ('رسالة صوتية' if m.attachment_id and m.attachment.mime.startswith('audio') else 'مرفق' if m.attachment_id else m.body))
         result.append({'id':peer.pk,'public_id':profile.public_id,'username':'','display_name':public_label(profile.display_name, profile.public_id),'level':identities[peer.pk]['level'],'vip_tier':identities[peer.pk]['vip_tier'],'selected_frame':identities[peer.pk]['selected_frame'],'avatar_url':profile.avatar_url,'last_message':preview,'unread_count':unread.get(peer.pk,0),'is_mine':m.sender_id==request.actor.pk,'delivered_at':m.delivered_at.isoformat() if m.delivered_at else None,'read_at':m.read_at.isoformat() if m.read_at else None,'created_at':m.created_at})
-    return JsonResponse({'items':result,'next_cursor':str(peers[-1].last_id) if more else None})
+    return JsonResponse({'items':result,'next_cursor':str(peers[-1].last_id) if more else None,'requests_unread':request_unread})
 
 @endpoint(['GET', 'POST'])
 def support(request):
@@ -531,7 +537,7 @@ def messages(request, peer_id):
     if request.method == 'GET':
         rows, next_cursor = page_rows(Message.objects.filter(Q(sender=request.actor, recipient=peer) | Q(sender=peer, recipient=request.actor)).select_related('attachment', 'call', 'sender__profile', 'recipient__profile','reply_to'), request)
         peer_profile = Profile.objects.filter(user=peer).first()
-        return JsonResponse({'peer': {'id':peer.pk,'public_id':peer_profile.public_id if peer_profile else '', 'username':'','display_name':public_name(peer),'avatar_url':peer_profile.avatar_url if peer_profile else '', 'creator':bool(peer_profile and peer_profile.creator), 'chat_price_cents':peer_profile.chat_price_cents if peer_profile else 0, 'online':bool(peer_profile and peer_profile.last_active_at and peer_profile.last_active_at > timezone.now()-timedelta(seconds=25)), 'last_active_at':peer_profile.last_active_at if peer_profile else None}, 'items': [message_json(request, row) for row in rows], 'next_cursor':next_cursor})
+        return JsonResponse({'peer': {'id':peer.pk,'public_id':peer_profile.public_id if peer_profile else '', 'username':'','display_name':public_name(peer),'avatar_url':peer_profile.avatar_url if peer_profile else '', 'creator':bool(peer_profile and peer_profile.creator), 'chat_price_cents':peer_profile.chat_price_cents if peer_profile else 0, 'online':bool(peer_profile and peer_profile.last_active_at and peer_profile.last_active_at > timezone.now()-timedelta(seconds=25)), 'last_active_at':peer_profile.last_active_at if peer_profile else None}, 'items': [message_json(request, row) for row in rows], 'next_cursor':next_cursor, 'request':__import__('core.message_requests',fromlist=['state_for']).state_for(request.actor.pk,peer.pk)})
     from .platform_features import blocked
     if blocked(request.actor,peer):raise ApiError('recipient_unavailable',403)
     submitted_body=request.payload.get('body','')
@@ -579,11 +585,23 @@ def messages(request, peer_id):
         media_price=p.get('media_price_cents',0)
         if type(media_price) is not int or not 0<=media_price<=1000000:raise ApiError('invalid_media_price')
         if media_price and (not attachment or attachment.purpose not in ('chat_image','chat_video') or not Profile.objects.filter(user=request.actor,publishing_allowed=True).exists()):raise ApiError('creator_account_required',403)
+        from .message_requests import before_send
+        before_send(request.actor.pk,peer.pk)
         message=Message.objects.create(sender=request.actor,recipient=peer,body=body.strip(),attachment=attachment,client_key=client_key,media_price_cents=media_price,reply_to=reply)
         if price:
             from .commerce import charge_chat
             charge_chat(message,'message',request.actor,peer,price)
     return JsonResponse(message_json(request, message), status=201)
+
+@endpoint(['GET'])
+def message_request_count(request):
+    from .message_requests import unread_count
+    return unread_count(request)
+
+@endpoint(['POST'])
+def message_request_decision(request, peer_id):
+    from .message_requests import decide
+    return decide(request,peer_id)
 
 @endpoint(['POST'])
 def delivered(request, peer_id):
@@ -649,7 +667,12 @@ def reels(request):
     ).values_list('creator_id', flat=True))
     reels = rank_feed(reels, likes=likes, following=following_ids,
                       viewer_id=request.actor.pk)[:100]
-    # Real reactions only, with no fabricated views, comments, or metrics.
+    # Recorded unique signed-in viewers with >=3s client-reported watch time.
+    # These are not ad impressions, money, or XP; exclude owner and blocked users.
+    viewer_counts=dict(ReelPreference.objects.filter(reel_id__in=reel_ids,user__is_active=True,watch_seconds__gte=3)
+        .exclude(user_id=F('reel__owner_id')).exclude(user_id__in=visible_owners(request.actor))
+        .values('reel_id').annotate(n=Count('user_id',distinct=True)).values_list('reel_id','n'))
+    # Real reaction records only; no fabricated metrics.
     items = []
     from .public_presence import public_presence_bulk
     identities = public_presence_bulk(reel.owner for reel in reels)
@@ -667,7 +690,9 @@ def reels(request):
             'selected_frame': identity['selected_frame'], 'level':identity['level'], 'vip_tier':identity['vip_tier'],
             'created_at': reel.created_at.isoformat(),
             'liked': reel.pk in liked_ids,
-            'like_count': likes.get(reel.pk, 0)
+            'like_count': likes.get(reel.pk, 0),
+            'view_count': viewer_counts.get(reel.pk,0),
+            'view_count_kind':'signed_in_watch_3s'
         })
     return JsonResponse({'items': items, 'next_cursor':next_cursor})
 
@@ -741,7 +766,8 @@ def reports(request):
 @endpoint(['GET'])
 def incoming_messages(request):
     from .commerce import message_json
-    rows=Message.objects.filter(recipient=request.actor,delivered_at__isnull=True,sender__is_active=True).select_related('sender__profile','recipient__profile','attachment','call','reply_to').order_by('id')[:100]
+    from .message_requests import incoming_peer_filter
+    rows=Message.objects.filter(recipient=request.actor,delivered_at__isnull=True,sender__is_active=True).exclude(incoming_peer_filter(request.actor.pk,'sender_id',('pending','ignored','declined'))).select_related('sender__profile','recipient__profile','attachment','call','reply_to').order_by('id')[:100]
     return JsonResponse({'items':[message_json(request,row) for row in rows]})
 
 @endpoint(['POST'])
