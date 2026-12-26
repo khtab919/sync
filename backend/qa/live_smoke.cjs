@@ -58,6 +58,32 @@ const base='http://127.0.0.1:8880';
  for(const p of [audioHost,audioGuest])if(await p.evaluate(()=>room.localParticipant.videoTrackPublications.size!==0))throw Error('Audio stage captured camera');
  await audioHost.evaluate(()=>refresh());if(await audioHost.locator('.audio-seat').count()!==audioRoom.max_speakers)throw Error('Audio room must show the configured seats');await preview(audioHost,'04-audio-stage');await audioHost.evaluate(()=>document.documentElement.dataset.theme='light');await preview(audioHost,'05-audio-light');if(!await audioHost.evaluate(()=>getComputedStyle(document.getElementById('stage')).backgroundImage.includes('linear-gradient')))throw Error('Audio day theme should use a calm layered background');
  await api(0,'/api/live/'+audioRoom.id,{action:'end'});
+ for(const p of pages)await p.close();pages.length=0;
+ // Separate FREE video fixture: forcing a connected guest's mic mute revokes
+ // the old grant, but the explicit camera-only grant must preserve video.
+ await contexts[1].addInitScript(()=>{
+  window.qaCaptureKinds=[];const get=navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
+  navigator.mediaDevices.getUserMedia=async c=>{window.qaCaptureKinds.push({camera:!!c.video,mic:!!c.audio});return get(c)};
+ });
+ const cameraCreated=await api(0,'/api/live',{title:'Synthetic camera-only grant',mode:'video',private:false,max_speakers:2,max_viewers:3,minimum_seconds:30});
+ if(cameraCreated.status!==201)throw Error('Camera-only fixture create failed');
+ const cameraRoom=cameraCreated.value,cameraHost=await open(0,cameraRoom);
+ for(let i=0;i<20;i++){if((await api(0,'/api/live/'+cameraRoom.id)).value.status==='active')break;await new Promise(r=>setTimeout(r,500))}
+ const cameraGuest=await open(1,cameraRoom);
+ if((await api(1,'/api/live/'+cameraRoom.id+'/events',{action:'seat_request',mode:'video'})).status!==200)throw Error('Camera-only fixture guest request failed');
+ if((await api(0,'/api/live/'+cameraRoom.id+'/events',{action:'seat_decision',user_id:fixture.ids[1],approve:true})).status!==200)throw Error('Camera-only fixture approval failed');
+ await cameraGuest.evaluate(async()=>{await refresh();await activateSeat()});
+ await cameraGuest.waitForFunction(()=>mediaReady&&speaking&&room.localParticipant.audioTrackPublications.size>0&&room.localParticipant.videoTrackPublications.size>0,null,{timeout:30000});
+ const guestIdentity=await cameraGuest.evaluate(()=>room.localParticipant.identity);
+ await cameraGuest.evaluate(()=>{window.qaCaptureKinds=[]});
+ if((await api(0,'/api/live/'+cameraRoom.id+'/events',{action:'force_mute_mic',user_id:fixture.ids[1]})).status!==200)throw Error('Force-mic fixture failed');
+ await cameraGuest.waitForFunction(()=>room.state==='connected'&&!retrying&&speaking&&mediaReady&&state.publish_sources?.includes('camera')&&!state.publish_sources.includes('microphone')&&room.localParticipant.audioTrackPublications.size===0&&room.localParticipant.videoTrackPublications.size>0,null,{timeout:45000});
+ const cameraCaptures=await cameraGuest.evaluate(()=>window.qaCaptureKinds);
+ if(!cameraCaptures.some(x=>x.camera)||cameraCaptures.some(x=>x.mic))throw Error('Camera-only reconnect captured unauthorized microphone '+JSON.stringify(cameraCaptures));
+ await cameraHost.waitForFunction(async identity=>{const peer=room.remoteParticipants.get(identity);if(!peer||peer.audioTrackPublications.size!==0)return false;for(const pub of peer.videoTrackPublications.values())if(pub.track){const stats=await pub.track.getRTCStatsReport();if([...stats.values()].some(s=>s.type==='inbound-rtp'&&s.bytesReceived>0))return true}return false},guestIdentity,{timeout:30000});
+ await api(0,'/api/live/'+cameraRoom.id,{action:'end'});
+ for(const p of pages)await p.close();pages.length=0;
+ console.log('PASS real forced-mic camera-only reconnect: camera captured and receives video RTP at host, no guest mic capture/publication (free synthetic room)');
  // Explicit denial must produce a recoverable camera error, without joining/publishing.
  await contexts[0].addInitScript(()=>{navigator.mediaDevices.getUserMedia=async()=>{throw new DOMException('Denied by regression test','NotAllowedError')}});
  const deniedCreated=await api(0,'/api/live',{title:'Synthetic denied camera',max_viewers:1,minimum_seconds:30});if(deniedCreated.status!==201)throw Error('Denied fixture create failed');

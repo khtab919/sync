@@ -162,20 +162,34 @@ function renderTrack(track,participant,local=false,publication=null){
 }
 function layout(){const n=document.querySelectorAll('.tile').length;$('video').classList.toggle('group',n>1);$('video').classList.toggle('many',n>4);$('video').hidden=config.mode==='audio';$('audioStage').hidden=config.mode!=='audio';}
 async function configurePublishing(){
- const allowed=!!(config.owner||state.can_publish),sources=state.publish_sources||(config.mode==='audio'?['microphone']:['microphone','camera']);
- $('publisherControls').hidden=!speaking;$('camera').hidden=!sources.includes('camera');$('switch').hidden=!sources.includes('camera');
+ const allowed=!!(config.owner||state.can_publish),sources=Array.isArray(state.publish_sources)?state.publish_sources:[];
+ $('publisherControls').hidden=!speaking;$('mute').hidden=!sources.includes('microphone');$('camera').hidden=!sources.includes('camera');$('switch').hidden=!sources.includes('camera');
  if(!allowed&&speaking){await room.localParticipant.setMicrophoneEnabled(false);await room.localParticipant.setCameraEnabled(false);speaking=false;$('publisherControls').hidden=true;updateQuickMic()}
 }
-async function prepareTracks(){
- releasePrepared();mediaFault=false;mediaReady=false;$('connection').classList.remove('media-fault');$('retryMedia').hidden=true;$('status').textContent='جارٍ تجهيز الكاميرا والميكروفون…';
- const sources=state.publish_sources||(config.mode==='audio'?['microphone']:['microphone','camera']);
- preparedTracks=await RelaxiaMedia.prepare({sdk:LivekitClient,video:sources.includes('camera')&&!cameraOff,facing,isClosed:()=>closed||leaving,render:track=>renderTrack(track,{identity:'local-preview'},true),report:(stage,outcome)=>diagnostic(stage,outcome)});
+// The same fresh token grant governs local capture and later publication.
+// Never infer a mic (or camera) grant from room mode, owner role, or stale poll.
+function explicitCapturePlan(grant){
+ if(grant?.can_publish!==true||typeof grant.token!=='string'||!grant.token||!Array.isArray(grant.publish_sources))throw Error('stage_unavailable');
+ const audio=grant.publish_sources.includes('microphone'),video=grant.publish_sources.includes('camera');
+ if(!audio&&!video)throw Error('stage_unavailable');
+ return {audio,video};
+}
+async function prepareTracks(plan){
+ releasePrepared();mediaFault=false;mediaReady=false;$('connection').classList.remove('media-fault');$('retryMedia').hidden=true;
+ if(closed||leaving||roomMusicBackground)throw Error('background_capture_paused');
+ $('status').textContent=plan.video&&plan.audio?'جارٍ تجهيز الكاميرا والميكروفون…':plan.video?'جارٍ تجهيز الكاميرا…':'جارٍ تجهيز الميكروفون…';
+ try{
+  preparedTracks=await RelaxiaMedia.prepare({sdk:LivekitClient,video:plan.video&&!cameraOff,audio:plan.audio,facing,isClosed:()=>closed||leaving||roomMusicBackground,render:track=>renderTrack(track,{identity:'local-preview'},true),report:(stage,outcome)=>diagnostic(stage,outcome)});
+ }catch(e){if(roomMusicBackground)throw Error('background_capture_paused');throw e}
+ if(closed||leaving||roomMusicBackground){releasePrepared();throw Error('background_capture_paused')}
 }
 async function enableTracks(){
  try{
   let roomVideo=null;
   for(const track of preparedTracks){
+   if(closed||leaving||roomMusicBackground)throw Error('background_capture_paused');
    const publication=await room.localParticipant.publishTrack(track,{source:track.kind===Track.Kind.Video?Track.Source.Camera:Track.Source.Microphone});
+   if(closed||leaving||roomMusicBackground)throw Error('background_capture_paused');
    if(!publication||!publication.track)throw Error('publication_missing');
    if(track.kind===Track.Kind.Video){
     track.detach().forEach(el=>el.closest('.tile')?.remove());
@@ -190,7 +204,7 @@ async function enableTracks(){
    catch(e){throw new RelaxiaMedia.MediaFailure('room_video',e)}
   }
   mediaReady=true;speaking=true;diagnostic('media_publish','ready');await configurePublishing();updateQuickMic();
- }catch(e){room?.removeAllListeners();await room?.disconnect();releasePrepared();throw e.name==='MediaFailure'?e:new RelaxiaMedia.MediaFailure('media_publish',e)}
+ }catch(e){room?.removeAllListeners();await room?.disconnect();releasePrepared();if(roomMusicBackground||closed||leaving||e.message==='background_capture_paused')throw Error('background_capture_paused');throw e.name==='MediaFailure'?e:new RelaxiaMedia.MediaFailure('media_publish',e)}
 }
 // Time out a stalled LiveKit handshake rather than locking the room forever.
 async function connectWithTimeout(client,url,token){
@@ -198,12 +212,27 @@ async function connectWithTimeout(client,url,token){
  try{return await Promise.race([client.connect(url,token),new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error('signaling_timeout')),18000)})])}
  finally{clearTimeout(timer)}
 }
-async function connect(token){
+async function connect(grant){
  if(connecting)throw Error('connection_already_pending');
  connecting=true;
  try{
- if(config.owner||speaking){await prepareTracks();if(!token){const fresh=await api({action:'token'});state.can_publish=fresh.can_publish;state.publish_sources=fresh.publish_sources;if(!fresh.can_publish){releasePrepared();throw Error('stage_unavailable')}token=fresh.token;}else if(state.can_publish===false){releasePrepared();throw Error('stage_unavailable')}}
- token=token||config.token;
+ let token=grant?.token||config.token;
+ if(closed||leaving){releasePrepared();return}
+ if(config.owner||speaking){
+  if(roomMusicBackground)throw Error('background_capture_paused');
+  const fresh=grant||await api({action:'token'});
+  if(closed||leaving){releasePrepared();return}
+  const plan=explicitCapturePlan(fresh);
+  state.can_publish=fresh.can_publish;state.publish_sources=fresh.publish_sources;token=fresh.token;
+  await prepareTracks(plan);
+  // Capture may take longer than the 30-second token TTL. Re-authorize before
+  // signaling and do not publish anything if mic/camera grants changed midway.
+  const latest=await api({action:'token'});
+  if(closed||leaving||roomMusicBackground){releasePrepared();throw Error('background_capture_paused')}
+  const current=explicitCapturePlan(latest);
+  if(current.audio!==plan.audio||current.video!==plan.video){releasePrepared();throw Error('stage_unavailable')}
+  state.can_publish=latest.can_publish;state.publish_sources=latest.publish_sources;token=latest.token;
+ }
  if(closed||leaving){releasePrepared();return}
  room=new Room({adaptiveStream:true,dynacast:true,audioCaptureDefaults:{echoCancellation:true,noiseSuppression:true,autoGainControl:true},videoCaptureDefaults:{resolution:{width:1280,height:720,frameRate:30},facingMode:facing},publishDefaults:{simulcast:false,videoEncoding:{maxBitrate:1500000,maxFramerate:30}}});
  let identityRefresh;
@@ -219,13 +248,13 @@ async function connect(token){
  room.on(RoomEvent.ConnectionQualityChanged,(q,p)=>{if(p===room.localParticipant&&['poor','lost'].includes(String(q).toLowerCase())){$('connection').classList.remove('is-ready');$('status').textContent='الشبكة ضعيفة · يجري تكييف الجودة'}});
  room.on(RoomEvent.ActiveSpeakersChanged,participants=>{activeSpeakerIds=new Set(participants.map(p=>p.identity));document.querySelectorAll('.audio-person').forEach(el=>el.classList.toggle('speaking',activeSpeakerIds.has(el.dataset.identity)))});
  room.on(RoomEvent.Disconnected,()=>{roomMusic?.stop();if(room===sessionRoom&&!closed&&!leaving)reconnect()});
- await connectWithTimeout(room,config.url,token);updateRoomMusic();$('reconnectAction').hidden=true;for(const participant of room.remoteParticipants.values()){for(const publication of participant.trackPublications.values()){if(publication.isSubscribed&&publication.track)renderTrack(publication.track,participant,false,publication);}}if(closed||leaving){room.removeAllListeners();await room.disconnect();releasePrepared();return}if(config.owner||speaking)await enableTracks();$('status').textContent='مباشر';
+ await connectWithTimeout(room,config.url,token);updateRoomMusic();$('reconnectAction').hidden=true;for(const participant of room.remoteParticipants.values()){for(const publication of participant.trackPublications.values()){if(publication.isSubscribed&&publication.track)renderTrack(publication.track,participant,false,publication);}}if(closed||leaving){room.removeAllListeners();await room.disconnect();releasePrepared();return}if(config.owner||speaking){if(roomMusicBackground){releasePrepared();throw Error('background_capture_paused')}await enableTracks()}$('status').textContent='مباشر';
  $('follow').hidden=config.mode!=='audio'&&config.owner;$('gift').hidden=true;$('speaker').hidden=config.mode!=='audio';updateSpeakerControl();updateQuickMic();
  layout();if(!polling){polling=true;poll()}
  }catch(e){room?.removeAllListeners();try{await room?.disconnect()}finally{releasePrepared();mediaReady=false}throw e}
  finally{connecting=false}
 }
-async function reconnect(){if(retrying||connecting||closed||leaving)return;roomMusic?.stop();retrying=true;try{for(let attempt=0;attempt<6&&!closed&&!leaving;attempt++){$('connection').classList.remove('is-ready');$('status').textContent='إعادة الاتصال…';await new Promise(r=>setTimeout(r,Math.min(5000,1000*(attempt+1))));try{const fresh=await api({action:'token'});state.can_publish=fresh.can_publish;state.publish_sources=fresh.publish_sources;if(closed||leaving)return;room?.removeAllListeners();await room?.disconnect();document.querySelectorAll('audio').forEach(el=>el.remove());$('video').replaceChildren();if(state.can_publish===false&&!config.owner)speaking=false;await connect(fresh.token);return}catch(e){if(e.name==='MediaFailure'){mediaMessage(e);return}if(['broadcast_forbidden','broadcast_ended','live_authorization_required','admission_refunded','feature_restricted','broadcast_permission_required'].includes(e.message)){stop('انتهت صلاحية البث');return}}}if(!closed&&!leaving){$('status').textContent='تعذّر الاتصال. جرّب إعادة الاتصال دون شراء دخول جديد.';$('reconnectAction').hidden=false}}finally{retrying=false}}
+async function reconnect(){if(retrying||connecting||closed||leaving)return;roomMusic?.stop();retrying=true;try{for(let attempt=0;attempt<6&&!closed&&!leaving;attempt++){$('connection').classList.remove('is-ready');$('status').textContent='إعادة الاتصال…';await new Promise(r=>setTimeout(r,Math.min(5000,1000*(attempt+1))));try{const fresh=await api({action:'token'});state.can_publish=fresh.can_publish;state.publish_sources=fresh.publish_sources;if(closed||leaving)return;room?.removeAllListeners();await room?.disconnect();document.querySelectorAll('audio').forEach(el=>el.remove());$('video').replaceChildren();if(state.can_publish===false&&!config.owner)speaking=false;await connect(fresh);return}catch(e){if(e.name==='MediaFailure'){mediaMessage(e);return}if(['broadcast_forbidden','broadcast_ended','live_authorization_required','admission_refunded','feature_restricted','broadcast_permission_required'].includes(e.message)){stop('انتهت صلاحية البث');return}}}if(!closed&&!leaving){$('status').textContent='تعذّر الاتصال. جرّب إعادة الاتصال دون شراء دخول جديد.';$('reconnectAction').hidden=false}}finally{retrying=false}}
 // Android System WebView can calculate a tiny CSS dialog max-height when
 // visualViewport collapses or the stage was resized by Gboard. Position the
 // modal in real, measured CSS pixels instead of relying on bottom/inset/100dvh.
@@ -338,12 +367,24 @@ async function consent(mode){
  if(!window.LayaliLive?.requestPublishPermissions)return true;
  return new Promise(resolve=>{const timer=setTimeout(()=>{window.removeEventListener('publishpermissions',done);resolve(false)},60000);function done(e){clearTimeout(timer);window.removeEventListener('publishpermissions',done);resolve(e.detail===true)}window.addEventListener('publishpermissions',done);window.LayaliLive.requestPublishPermissions(mode)})
 }
-async function activateSeat(){if(activating)return;activating=true;try{const mode=(state.publish_sources||[]).includes('camera')?'video':'audio';if(!await consent(mode))throw Error('media_permission_required');const fresh=await api({action:'token'});state.can_publish=fresh.can_publish;state.publish_sources=fresh.publish_sources;if(!fresh.can_publish)throw Error('stage_unavailable');room.removeAllListeners();await room.disconnect();$('video').replaceChildren();document.querySelectorAll('audio').forEach(el=>el.remove());speaking=true;await connect(fresh.token);$('sheet').close()}catch(e){speaking=false;message(e)}finally{activating=false}}
+async function consentFreshGrant(){
+ const grant=await api({action:'token'}),plan=explicitCapturePlan(grant);
+ if(closed||leaving||roomMusicBackground)throw Error('background_capture_paused');
+ // Current Android bridge supports microphone-only or microphone+camera.
+ // Never request microphone just to initiate a camera-only seat; an existing
+ // authorized camera may proceed, otherwise normal WebView denial stays safe.
+ if(plan.audio&&!await consent(plan.video?'video':'audio'))throw Error('media_permission_required');
+ if(closed||leaving||roomMusicBackground)throw Error('background_capture_paused');
+ const fresh=await api({action:'token'}),latest=explicitCapturePlan(fresh);
+ if((latest.audio&&!plan.audio)||(latest.video&&!plan.video))throw Error('stage_unavailable');
+ return fresh;
+}
+async function activateSeat(){if(activating)return;activating=true;try{const fresh=await consentFreshGrant();state.can_publish=fresh.can_publish;state.publish_sources=fresh.publish_sources;room.removeAllListeners();await room.disconnect();$('video').replaceChildren();document.querySelectorAll('audio').forEach(el=>el.remove());speaking=true;await connect(fresh);$('sheet').close()}catch(e){speaking=false;message(e)}finally{activating=false}}
 function guestSheet(){
  const box=sheet('الضيوف · '+(state.speakers?.length||1)+' / '+config.maxSpeakers,'members');
  for(const s of state.speakers||[]){note(box,s.name+' · '+(s.mode==='audio'?'صوت':'فيديو'));if(state.manage_room&&!s.owner)button(box,'إزالة '+s.name,()=>api({action:'seat_decision',user_id:s.user_id,approve:false}).then(refresh))}
  if(!config.owner){
-  if(state.seat_status==='approved')button(box,speaking?'مغادرة مقعد الضيف':(config.mode==='audio'?'تشغيل الميكروفون بإذني':'تشغيل الميكروفون والكاميرا بإذني'),()=>speaking?api({action:'seat_leave'}).then(refresh):activateSeat(),'primary');
+  if(state.seat_status==='approved')button(box,speaking?'مغادرة مقعد الضيف':(state.publish_sources?.includes('camera')&&!state.publish_sources?.includes('microphone')?'تشغيل الكاميرا بإذني (الميكروفون مقيد)':config.mode==='audio'?'تشغيل الميكروفون بإذني':'تشغيل الميكروفون والكاميرا بإذني'),()=>speaking?api({action:'seat_leave'}).then(refresh):activateSeat(),'primary');
   else if(state.seat_status==='pending')note(box,'طلبك بانتظار موافقة صاحب البث.');
   else if(config.maxSpeakers>1){button(box,'طلب الانضمام صوتيًا',()=>api({action:'seat_request',mode:'audio'}).then(refresh));if(config.mode!=='audio')button(box,'طلب الانضمام بالفيديو',()=>api({action:'seat_request',mode:'video'}).then(refresh))}
  }
@@ -532,7 +573,7 @@ function drawAudioSeats(result){
 function updateQuickMic(){
  const button=$('micQuick');if(!button)return;
  // Viewers already have the guest seat button. Only speakers need a quick mic.
- button.hidden=config.mode!=='audio'&&!speaking;
+ button.hidden=config.mode!=='audio'&&(!speaking||!state.publish_sources?.includes('microphone'));
  if(config.mode==='audio')window.LayaliLive?.roomMicStatus?.(speaking?(muted?'مكتوم':'المايك مفتوح'):(state.seat_status==='pending'?'طلب قيد الانتظار':'مستمع'));
  setMediaControlIcon(button,'mic',muted);
  button.setAttribute('aria-pressed',String(speaking&&!muted));
@@ -568,7 +609,8 @@ function moreSheet(){
  if(config.mode==='audio'&&!config.owner&&hasRemoteRoomMusic())settingTool(box,'music',roomMusicMuted?'تشغيل الموسيقى':'كتم الموسيقى فقط',()=>{roomMusicMuted=!roomMusicMuted;for(const el of document.querySelectorAll('audio[data-room-music]'))el.muted=speakerMuted||roomMusicMuted;moreSheet()});
  if(config.mode==='audio')settingTool(box,'speaker',speakerMuted?'تشغيل صوت الغرفة':'كتم صوت الغرفة',()=>{$('sheet').close();$('speaker').click()});
  if(speaking){
-  settingTool(box,'mic',muted?'تشغيل ميكروفوني':'كتم ميكروفوني',()=>{$('sheet').close();$('mute').click()});
+  if(state.publish_sources?.includes('microphone'))settingTool(box,'mic',muted?'تشغيل ميكروفوني':'كتم ميكروفوني',()=>{$('sheet').close();$('mute').click()});
+  else if(state.publish_sources?.includes('camera'))note(box,'الميكروفون غير مسموح حاليًا. الفيديو مستقل.');
   if((state.publish_sources||[]).includes('camera')){
    settingTool(box,'video',cameraOff?'تشغيل الكاميرا':'إيقاف الكاميرا',()=>{$('sheet').close();$('camera').click()});
    settingTool(box,'switch','تبديل الكاميرا',()=>{$('sheet').close();$('switch').click()});
@@ -857,7 +899,7 @@ $('text').addEventListener('blur',()=>{
 // Keep microphone and camera independent, including during rapid taps.
 let micToggleBusy=false;
 $('mute').onclick=async()=>{
- if(micToggleBusy||!speaking||!room?.localParticipant)return;
+ if(micToggleBusy||!speaking||!state.publish_sources?.includes('microphone')||!room?.localParticipant)return;
  micToggleBusy=true;
  const button=$('mute'),quick=$('micQuick');
  button.disabled=true;if(quick)quick.disabled=true;
@@ -898,7 +940,7 @@ if($('requestMic'))$('requestMic').onclick=()=>guestSheet();
 $('more').onclick=()=>window.moreSheet();
 $('share').onclick=async()=>{const text='انضم إلى بث '+config.ownerName+' «'+config.title+'» على Relaxia. افتح قسم البث المباشر وابحث عن عنوان البث. الدخول الخاص يتطلب تصريحًا.';try{if(window.LayaliLive?.shareLive){window.LayaliLive.shareLive(text);$('status').textContent='نُسخت دعوة البث؛ يمكنك إرسالها إلى أصدقائك.';}else if(navigator.share)await navigator.share({title:'Relaxia · مباشر',text});else if(navigator.clipboard){await navigator.clipboard.writeText(text);$('status').textContent='نُسخت دعوة البث'}else prompt('انسخ دعوة البث',text)}catch(e){if(e.name!=='AbortError')message(e)}};
 $('reconnectAction').onclick=()=>{if(connecting||retrying)return;$('reconnectAction').hidden=true;reconnectSince=Date.now();reconnect()};
-$('retryMedia').onclick=async()=>{if(activating)return;activating=true;try{if(!await consent(config.mode))throw new RelaxiaMedia.MediaFailure('camera_capture',{name:'NotAllowedError'});room?.removeAllListeners();await room?.disconnect();const fresh=await api({action:'token'});state.can_publish=fresh.can_publish;state.publish_sources=fresh.publish_sources;await connect(fresh.token)}catch(e){message(e)}finally{activating=false}};
+$('retryMedia').onclick=async()=>{if(activating)return;activating=true;try{const fresh=await consentFreshGrant();room?.removeAllListeners();await room?.disconnect();state.can_publish=fresh.can_publish;state.publish_sources=fresh.publish_sources;await connect(fresh)}catch(e){if(e.message==='media_permission_required')mediaMessage(new RelaxiaMedia.MediaFailure('camera_capture',{name:'NotAllowedError'}));else message(e)}finally{activating=false}};
 
 const heartEmojis=['💜','💖','❤️','💕','✨'];
 function spawnHeart(emoji){
@@ -957,7 +999,7 @@ window.addEventListener('pagehide',()=>{roomMusic?.stop();leaving=true;releasePr
 // Android background privacy: release camera only when the app really stops,
 // not when the user taps microphone controls. Restore and reattach on resume.
 let nativeCameraWasOn=false,nativeBackgroundTransition=Promise.resolve();
-window.setNativeBackground=hidden=>{roomMusicBackground=!!hidden;if(hidden)roomMusic?.suspend();else{updateRoomMusic();roomMusic?.refresh();}
+window.setNativeBackground=hidden=>{roomMusicBackground=!!hidden;if(hidden){roomMusic?.suspend();if(connecting)releasePrepared()}else{updateRoomMusic();roomMusic?.refresh();}
  nativeBackgroundTransition=nativeBackgroundTransition.catch(()=>{}).then(async()=>{
   const local=room?.localParticipant;
   if(!local||config.mode==='audio'||!speaking)return;
