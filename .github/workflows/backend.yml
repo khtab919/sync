@@ -38,6 +38,12 @@ jobs:
       - run: pip install -r backend/requirements.txt
       - run: python backend/manage.py makemigrations --check --dry-run
       - run: python backend/manage.py test core --verbosity 2
+      - name: Verify web portal defaults and static syntax
+        run: |
+          node --check backend/core/static/core/web-full.js
+          node --check backend/core/static/core/live-stage.js
+          cd backend
+          RELAXIA_WEB_ENABLED=0 RELAXIA_WEB_VERIFIED=0 RELAXIA_WEB_FULL_ENABLED=0 RELAXIA_WEB_SIGNUP_ENABLED=0 python manage.py check
       - name: Validate deployment containers
         run: |
           cp backend/.env.example backend/.env

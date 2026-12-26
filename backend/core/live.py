@@ -267,6 +267,7 @@ def room_detail(request,broadcast_id):
 @endpoint(['POST'])
 def admission(request,broadcast_id):
     row=find(request.actor,broadcast_id);authorized(row,request.actor)
+    if request.api_token.digest.startswith('web:') and (row.private or row.price_cents or row.invite_only):raise ApiError('web_financial_actions_disabled',403)
     if request.actor.pk!=row.owner_id and moderator(request.actor):
         from .admin_security import require
         require(request,'live.moderate')
@@ -320,7 +321,11 @@ def room(request,broadcast_id):
             a=ticket.admission;join=join_token(a,ticket.session);ticket.used_at=timezone.now();ticket.save(update_fields=['used_at'])
         nonce=secrets.token_urlsafe(24)
         control=signing.dumps({'session':ticket.session_id,'admission':a.pk},salt='live-control')
-        config={'id':str(broadcast_id),'token':join,'control':control,'url':os.environ.get('LIVEKIT_PUBLIC_URL',request.build_absolute_uri('/livekit').replace('https://','wss://')),'owner':a.user_id==a.broadcast.owner_id,'ownerId':a.broadcast.owner_id,'ownerPublicId':a.broadcast.owner.profile.public_id or '', 'ownerAvatar':a.broadcast.owner.profile.avatar_url,'ownerName':a.broadcast.owner.profile.display_name or a.broadcast.owner.username,'title':a.broadcast.title,'gifts':a.broadcast.gifts_enabled,'mode':a.broadcast.mode,'maxSpeakers':a.broadcast.max_speakers,'userId':a.user_id,'userName':a.user.profile.display_name or a.user.username,'userAvatar':a.user.profile.avatar_url,'private':a.broadcast.private,'inviteOnly':a.broadcast.invite_only,'roomAudioEnabled':room_audio_grant(a.broadcast,a)}
+        is_web=ticket.session.digest.startswith('web:')
+        config={'web':is_web,'id':str(broadcast_id),'token':join,'control':control,'url':os.environ.get('LIVEKIT_PUBLIC_URL',request.build_absolute_uri('/livekit').replace('https://','wss://')),'owner':a.user_id==a.broadcast.owner_id,'ownerId':a.broadcast.owner_id,'ownerPublicId':a.broadcast.owner.profile.public_id or '', 'ownerAvatar':a.broadcast.owner.profile.avatar_url,'ownerName':a.broadcast.owner.profile.display_name or a.broadcast.owner.username,'title':a.broadcast.title,'gifts':a.broadcast.gifts_enabled and not is_web,'mode':a.broadcast.mode,'maxSpeakers':a.broadcast.max_speakers,'userId':a.user_id,'userName':a.user.profile.display_name or a.user.username,'userAvatar':a.user.profile.avatar_url,'private':a.broadcast.private,'inviteOnly':a.broadcast.invite_only,'roomAudioEnabled':room_audio_grant(a.broadcast,a)}
+        if is_web:
+            from django.middleware.csrf import get_token
+            config['csrf']=get_token(request)
         public=urlsplit(config['url'])
         if public.scheme not in ('wss','ws') or public.username or public.password or (public.scheme=='ws' and os.environ.get('LAYALI_TESTING')!='1'):raise ApiError('invalid_live_origin',503)
         ws_origin=public.scheme+'://'+public.netloc
@@ -364,6 +369,7 @@ def room_events(request,broadcast_id):
     if not a or (row.private and request.actor.pk!=row.owner_id and not moderator(request.actor) and not a.operation_id):raise ApiError('admission_required',403)
     if request.method=='POST':
         action=request.payload.get('action')
+        if request.api_token.digest.startswith('web:') and action=='gift':raise ApiError('web_financial_actions_disabled',403)
         if action=='media_diagnostic':
             # Client-reported diagnostics, never permission or financial authority.
             from django.core.cache import cache
@@ -498,6 +504,9 @@ def control(request,broadcast_id):
         data=signing.loads(request.headers.get('X-Live-Control',''),salt='live-control',max_age=7200)
         session=SessionToken.objects.select_related('user').get(pk=data['session'],expires_at__gt=timezone.now(),user__is_active=True)
         a=LiveAdmission.objects.select_related('broadcast__owner','user','operation').get(pk=data['admission'],user=session.user,session=session,broadcast_id=broadcast_id)
+        if session.digest.startswith('web:'):
+            from .web_full import secure_room_control
+            secure_room_control(request,session)
         request.actor=session.user;request.api_token=session;request.payload={}
         if request.method=='POST':
             if request.content_type!='application/json' or len(request.body)>4096:raise ApiError('invalid_input')
