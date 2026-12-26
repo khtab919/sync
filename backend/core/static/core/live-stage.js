@@ -5,6 +5,21 @@ const {Room,RoomEvent,Track,ConnectionState}=LivekitClient;
 let room,closed=false,muted=false,speakerMuted=false,cameraOff=false,facing='user',commentsVisible=true,lastComments='',leaving=false,retrying=false,polling=false;
 let activeSpeakerIds=new Set(),audioSeatSignature='',reconnectSince=0,controlFailures=0,connecting=false;
 let stableViewportHeight=Math.max(window.innerHeight||0,document.documentElement.clientHeight||0);
+const transcript=$('messages');
+let transcriptFollowing=true,transcriptMeasuredHeight=transcript?.clientHeight||0,
+ transcriptResizeEpoch=0,transcriptResizePending=false;
+function settleTranscriptResize(){
+ if(config.mode!=='audio'||!transcript)return;
+ const epoch=++transcriptResizeEpoch;
+ transcriptResizePending=true;
+ // Layout can change twice: visualViewport resize and the IME seat/dock
+ // mode switch. Keep the last actual scroll intent through both frames.
+ const pin=()=>{if(epoch!==transcriptResizeEpoch)return;
+  transcriptMeasuredHeight=transcript.clientHeight;
+  if(transcriptFollowing&&transcript.clientHeight>0)transcript.scrollTop=transcript.scrollHeight;
+ };
+ requestAnimationFrame(()=>{pin();requestAnimationFrame(()=>{pin();if(epoch===transcriptResizeEpoch)transcriptResizePending=false})});
+}
 function updateRoomViewport(){
  // Android IME and browser chrome both resize visualViewport. Keyboard focus
  // alone is NOT proof that the keyboard is showing: do not obscure seats.
@@ -15,6 +30,13 @@ function updateRoomViewport(){
  const focus=document.activeElement?.id==='text';
  if(!focus)stableViewportHeight=Math.max(stableViewportHeight,height);
  const keyboardVisible=focus&&(stableViewportHeight-height>=145);
+ // Capture tail intent before changing the log's geometry. A later layout
+ // scroll event must not turn a reader following the newest comment into
+ // an older-history reader simply because the viewport grew or shrank.
+ if(config.mode==='audio'&&transcript&&transcript.clientHeight===transcriptMeasuredHeight&&!transcriptResizePending){
+  transcriptFollowing=transcript.scrollHeight-transcript.clientHeight-transcript.scrollTop<38;
+ }
+ settleTranscriptResize();
  document.body.classList.toggle('ime-open',keyboardVisible);
  document.body.classList.remove('chat-focused');
  document.documentElement.style.setProperty('--room-viewport-height',height+'px');
@@ -36,12 +58,17 @@ if(roomFooter&&footerSizeObserver)footerSizeObserver.observe(roomFooter);
 window.visualViewport?.addEventListener('resize',syncRoomFooterMetrics,{passive:true});
 window.addEventListener('resize',syncRoomFooterMetrics,{passive:true});
 requestAnimationFrame(syncRoomFooterMetrics);
-const transcript=$('messages');
-let transcriptFollowing=true;
 if(config.mode==='audio'&&transcript){
- transcript.addEventListener('scroll',()=>{transcriptFollowing=transcript.scrollHeight-transcript.clientHeight-transcript.scrollTop<38},{passive:true});
+ transcript.addEventListener('scroll',()=>{
+  if(transcriptResizePending||transcript.clientHeight!==transcriptMeasuredHeight)return;
+  transcriptFollowing=transcript.scrollHeight-transcript.clientHeight-transcript.scrollTop<38;
+ },{passive:true});
+ // User-initiated scrolling always wins over an in-flight layout adjustment.
+ for(const event of ['wheel','touchstart','pointerdown'])transcript.addEventListener(event,()=>{
+  ++transcriptResizeEpoch;transcriptResizePending=false;transcriptMeasuredHeight=transcript.clientHeight;
+ },{passive:true});
  if(typeof ResizeObserver!=='undefined'){
-  new ResizeObserver(()=>{if(transcriptFollowing)transcript.scrollTop=transcript.scrollHeight;}).observe(transcript);
+  new ResizeObserver(()=>{if(transcript.clientHeight!==transcriptMeasuredHeight)settleTranscriptResize()}).observe(transcript);
  }
 }
 let roomMusicMuted=false,roomMusicBackground=false;
