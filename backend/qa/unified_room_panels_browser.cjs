@@ -53,6 +53,9 @@ async function setup(browser,width,height,mode,role,theme,restricted=false){
 }
 async function geometry(page,width,height,kind,id,save=false){
  await page.locator('#sheet.room-sheet-open').waitFor({state:'visible'});
+ // Wait for the real resize/visualViewport listener to settle; require the
+ // identical geometry afterwards instead of sampling the preceding viewport.
+ await page.waitForFunction(({height})=>{const r=document.getElementById('sheet').getBoundingClientRect();return r.top>=height*(height<480?.26:.35)-2&&r.bottom<=height+2},{height},{timeout:3000});
  const g=await page.evaluate(()=>{
   const sheet=$('sheet'),body=$('sheetBody'),head=sheet.querySelector('.sheet-head'),close=$('closeSheet');
   const r=sheet.getBoundingClientRect(),b=body.getBoundingClientRect(),h=head.getBoundingClientRect(),c=close.getBoundingClientRect();
