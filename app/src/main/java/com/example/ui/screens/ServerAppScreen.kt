@@ -1414,7 +1414,7 @@ internal fun ServerAppScreenContent(baseUrl: String, testApi: LayaliApi? = null)
                                         }},
                                         onDeleted={homePhotos=homePhotos.filterNot { it.optInt("id")==id }},
                                         onPlayReel={ reelId->enterReels(reelId.toString()) },
-                                        onOpenService={ offer->showService(offer) }, homePresentation=true,
+                                        onOpenService={ offer->showService(offer) }, homePresentation=true, communityPhoto=true,
                                         onOwner={ photo.positiveServerId("owner_id")?.let { showCreator(it) } })
                                 }
                             }

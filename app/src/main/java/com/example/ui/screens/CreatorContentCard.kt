@@ -8,6 +8,7 @@ import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import android.content.Intent
 import android.net.Uri
 import androidx.compose.ui.layout.ContentScale
@@ -34,7 +35,7 @@ internal fun CreatorContentCard(
     api:LayaliApi,item:JSONObject,mine:Boolean,
     onChanged:(JSONObject)->Unit,onDeleted:()->Unit,
     onPlayReel:(Int)->Unit,onOpenService:(JSONObject)->Unit,
-    homePresentation:Boolean=false,onOwner:()->Unit={}
+    homePresentation:Boolean=false,communityPhoto:Boolean=false,onOwner:()->Unit={}
 ){
     val scope=rememberCoroutineScope()
     val context=LocalContext.current
@@ -50,6 +51,7 @@ internal fun CreatorContentCard(
     }
     val endpoint=when(type){"photo"->"/api/paid-posts/"+id;"reel"->"/api/reels/"+id;else->"/api/services/"+id}
     var photoAspect by remember(image){mutableFloatStateOf(16f/9f)}
+    val fixedCommunityPhoto=homePresentation && type=="photo" && communityPhoto
     var liked by remember(id,item.optBoolean("liked")) { mutableStateOf(item.optBoolean("liked")) }
     var likeCount by remember(id,item.optLong("like_count",-1)) { mutableLongStateOf(item.optLong("like_count",-1)) }
     var commentCount by remember(id,item.optLong("comment_count",-1)) { mutableLongStateOf(item.optLong("comment_count",-1)) }
@@ -111,9 +113,13 @@ internal fun CreatorContentCard(
             }
             if(!homePresentation || item.optString("caption").isNotBlank()) Text(if(homePresentation)item.optString("caption") else title,style=if(homePresentation)MaterialTheme.typography.bodyMedium else MaterialTheme.typography.titleMedium,fontWeight=FontWeight.Bold)
             if(image.startsWith("https://")){
-                Box(Modifier.fillMaxWidth().then(if(homePresentation)Modifier.aspectRatio(photoAspect.coerceIn(1f,3f)) else Modifier.height(210.dp))){
-                    if (!locked && type == "photo") OpenableFittedPhoto(image,Modifier.fillMaxSize(),fittedInline=homePresentation,onNaturalAspect={if(homePresentation&&it.isFinite()&&it>0)photoAspect=it})
-                    else ReferenceImage(image,Modifier.fillMaxSize(),if(homePresentation) ContentScale.Fit else ContentScale.Crop,onNaturalAspect={if(homePresentation&&it.isFinite()&&it>0)photoAspect=it})
+                Box(Modifier.fillMaxWidth().then(when {
+                    fixedCommunityPhoto -> Modifier.aspectRatio(2.2f).testTag("community-photo-$id")
+                    homePresentation -> Modifier.aspectRatio(photoAspect.coerceIn(1f,3f))
+                    else -> Modifier.height(210.dp)
+                })){
+                    if (!locked && type == "photo") OpenableFittedPhoto(image,Modifier.fillMaxSize(),fittedInline=homePresentation,onNaturalAspect={if(homePresentation&&!fixedCommunityPhoto&&it.isFinite()&&it>0)photoAspect=it})
+                    else ReferenceImage(image,Modifier.fillMaxSize(),if(homePresentation) ContentScale.Fit else ContentScale.Crop,onNaturalAspect={if(homePresentation&&!fixedCommunityPhoto&&it.isFinite()&&it>0)photoAspect=it})
                     if(locked)Surface(
                         color=Color(0xB20F2342),shape=RoundedCornerShape(16.dp),
                         modifier=Modifier.align(Alignment.Center)){
