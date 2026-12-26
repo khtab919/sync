@@ -289,7 +289,9 @@ internal fun CoinShopScreen(api:LayaliApi, back:()->Unit) {
                     val rail=checkoutProvider
                     val route=if(rail=="stripe")"/api/stripe/status/"else"/api/nowpayments/status/"
                     val state=api.request(route+q.getString("id"))
-                    if(state.optBoolean("credited")){
+                    if(gatewayReviewNeeded(state)){
+                        note="العملية قيد المراجعة المالية. لا تُعد الدفع قبل التحقق."
+                    }else if(gatewayCreditConfirmed(state)){
                         quoteText="";invoiceUrl="";reload()
                         note="تم تأكيد الدفع وإضافة الكوينز بنجاح."
                     }else{
@@ -373,10 +375,10 @@ internal fun CoinShopScreen(api:LayaliApi, back:()->Unit) {
                 OutlinedButton(onClick={perform{
                     val route=if(viaStripe)"/api/stripe/status/"else"/api/nowpayments/status/"
                     val result=api.request(route+quote.getString("id"))
-                    if(result.optBoolean("credited")){
+                    if(gatewayReviewNeeded(result)){
+                        note="العملية قيد المراجعة المالية. لا تُعد الدفع قبل التحقق."
+                    }else if(gatewayCreditConfirmed(result)){
                         quoteText="";invoiceUrl="";reload();note="تم تأكيد الدفع وإضافة الرصيد."
-                    }else if(result.optBoolean("review_required")){
-                        note="العملية قيد المراجعة المالية. لم نؤكد إضافة رصيد جديد."
                     }else note="الدفع بانتظار تأكيد البوابة. لا يمكن إضافة الكوينز قبل التحقق."
                 }},enabled=!busy&&invoiceUrl.isNotBlank(),modifier=Modifier.fillMaxWidth()){
                     Text("التحقق من الدفع وتحديث الرصيد")
@@ -401,7 +403,7 @@ internal fun CoinShopScreen(api:LayaliApi, back:()->Unit) {
             OutlinedButton(onClick={perform{reload()}},enabled=!busy){Text("تحديث الطلبات")}
             if(rows.isEmpty()&&!busy)Text("لا توجد طلبات شراء حتى الآن.",color=MaterialTheme.colorScheme.onSurfaceVariant)
             rows.forEach { r ->
-                PurchaseStatusCard(r.optString("id"),r.optLong("amount_cents"),r.optString("status"),r.optString("review_note"))
+                PurchaseStatusCard(r.optString("id"),r.optLong("amount_cents"),if(gatewayReviewNeeded(r)) "review_required" else r.optString("status"),r.optString("review_note"))
             }
         }
             } // scrolling content
@@ -478,6 +480,15 @@ internal fun CoinShopScreen(api:LayaliApi, back:()->Unit) {
     }
 }
 
+/** A previously credited operation can later need reconciliation. Never
+ * present an old credit as a currently confirmed payment in that state. */
+internal fun gatewayReviewNeeded(state:JSONObject):Boolean =
+    state.optBoolean("review_required") || state.optString("status") in
+        setOf("review_required","refunded","disputed","provider_review","dispatch_review")
+
+internal fun gatewayCreditConfirmed(state:JSONObject):Boolean =
+    state.opt("credited")==true && !gatewayReviewNeeded(state)
+
 internal fun validPaymentReference(method: String, value: String): Boolean =
     if(method=="usdt") Regex("[0-9a-fA-F]{64}").matches(value.trim().removePrefix("0x").removePrefix("0X"))
     else Regex("[A-Za-z0-9_-]{4,80}").matches(value.trim())
@@ -486,10 +497,10 @@ internal fun validPaymentReference(method: String, value: String): Boolean =
 internal fun PurchaseStatusCard(id: String, amount: Long, status: String, reason: String = "") {
     ReferenceCard {
         Column(Modifier.padding(20.dp),verticalArrangement=Arrangement.spacedBy(10.dp)) {
-            Text(when(status){"approved"->"تمت إضافة الرصيد";"rejected"->"الطلب مرفوض";else->"تم تقديم الطلب، انتظر قليلًا"},style=MaterialTheme.typography.titleLarge)
+            Text(when(status){"review_required"->"قيد المراجعة المالية";"approved"->"تمت إضافة الرصيد";"rejected"->"الطلب مرفوض";else->"تم تقديم الطلب، انتظر قليلًا"},style=MaterialTheme.typography.titleLarge)
             Text("$amount كوين",style=MaterialTheme.typography.titleMedium)
             Text("رقم الطلب: ${id.take(8)}",style=MaterialTheme.typography.bodySmall)
-            Text(when(status){"approved"->"تم تأكيد الدفع وإضافة الرصيد إلى محفظتك.";"rejected"->reason.ifBlank{"راجع بيانات التحويل أو تواصل مع الدعم."};else->"طلبك قيد المراجعة. يمكنك متابعة حالته هنا؛ لا تُعد إرسال التحويل نفسه."},style=MaterialTheme.typography.bodyMedium,color=MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(when(status){"review_required"->"تحتاج العملية إلى مراجعة. لا تُعد إرسال الدفع قبل التحقق."; "approved"->"تم تأكيد الدفع وإضافة الرصيد إلى محفظتك.";"rejected"->reason.ifBlank{"راجع بيانات التحويل أو تواصل مع الدعم."};else->"طلبك قيد المراجعة. يمكنك متابعة حالته هنا؛ لا تُعد إرسال التحويل نفسه."},style=MaterialTheme.typography.bodyMedium,color=MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }

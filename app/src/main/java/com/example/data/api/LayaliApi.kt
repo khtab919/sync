@@ -1,5 +1,7 @@
 package com.example.data.api
 
+import java.io.ByteArrayOutputStream
+import java.io.InputStream
 import java.net.HttpURLConnection
 import java.net.URL
 import kotlinx.coroutines.Dispatchers
@@ -16,6 +18,38 @@ internal fun httpApiErrorCode(path: String, status: Int, serverCode: String?): S
         status >= 500 -> "server_unavailable"
         else -> serverCode ?: "server_error_$status"
     }
+
+
+/** Bound JSON bodies before parsing, including untrusted proxy error pages. */
+internal const val MaxApiResponseBytes = 4 * 1024 * 1024
+internal fun readApiResponseJson(input: InputStream?, status: Int, limit: Int = MaxApiResponseBytes): JSONObject {
+    require(limit > 0)
+    val success = status in 200..299
+    val result = try {
+        input?.use { stream ->
+            val output = ByteArrayOutputStream(minOf(limit, 8192))
+            val buffer = ByteArray(8192)
+            var total = 0
+            while (true) {
+                val read = stream.read(buffer)
+                if (read < 0) break
+                if (read == 0) continue
+                if (read > limit - total) throw ApiException("server_unavailable")
+                output.write(buffer, 0, read)
+                total += read
+            }
+            JSONObject(output.toString(Charsets.UTF_8.name()))
+        }
+    } catch (e: kotlinx.coroutines.CancellationException) {
+        throw e
+    } catch (_: Exception) {
+        null
+    }
+    if (result != null) return result
+    if (success) throw ApiException("server_unavailable")
+    // Non-JSON error responses still follow ordinary HTTP status handling.
+    return JSONObject()
+}
 
 
 /** Passwords stay in memory; only revocable session tokens can be persisted. */
@@ -119,15 +153,16 @@ class LayaliApi internal constructor(private val baseUrl: String, private val se
                 connection.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
             }
             val status = connection.responseCode
+            // Invalidating the exact failed session must not depend on the
+            // proxy supplying a small, valid JSON error body.
+            if (status == 401) invalidateSession(requestToken)
             val stream = if (status in 200..299) connection.inputStream else connection.errorStream
-            val raw = stream?.bufferedReader()?.use { it.readText() }.orEmpty()
-            val json = runCatching { JSONObject(raw) }.getOrElse { JSONObject() }
+            val json = readApiResponseJson(stream, status)
             if (status !in 200..299) {
-                if (status == 401) invalidateSession(requestToken)
                 throw ApiException(httpApiErrorCode(path, status, json.optString("error", "server_error_$status")))
             }
             if (path == "/api/login" || path == "/api/register") setSession(json.getString("token"))
-            if (path == "/api/logout") setSession(null)
+            if (path == "/api/logout") invalidateSession(requestToken)
             json
         } finally { connection.disconnect() }
     }

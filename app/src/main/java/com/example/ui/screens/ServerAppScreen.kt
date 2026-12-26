@@ -370,17 +370,25 @@ internal fun ServerAppScreenContent(baseUrl: String, testApi: LayaliApi? = null)
             revision++
         }
     }
-    LaunchedEffect(query,page,tab,signedIn,followingOnly,revision){
+    LaunchedEffect(query,page,tab,signedIn,followingOnly,revision,profile.optInt("id")){
         val target=if(page.isBlank())destinations[tab]else page
         if(!signedIn||target !in listOf("تصفح","العرض","صنّاع المحتوى","محادثة جديدة"))return@LaunchedEffect
-        delay(300)
+        val term=query.trim().removePrefix("@")
+        val searchOwner=profile.optInt("id")
+        val searchSession=api.token
+        // Old recipients must not remain tappable during a fresh query or account switch.
+        if(target=="محادثة جديدة")accountMatches=emptyList()
         searchLoading=true
         try{
-            val term=query.trim().removePrefix("@")
+            delay(300)
             val escaped=java.net.URLEncoder.encode(term,"UTF-8")
             if(target=="محادثة جديدة"){
-                accountMatches=if(term.length>=2)api.request("/api/accounts/search?q=$escaped").rows() else emptyList()
-                contentError=""
+                val result=if(term.length>=2)api.request("/api/accounts/search?q=$escaped").rows() else emptyList()
+                if(api.token==searchSession && searchSession!=null && profile.optInt("id")==searchOwner &&
+                    signedIn && page==target && query.trim().removePrefix("@") == term) {
+                    accountMatches=result.filter { it.optInt("id") > 0 }.distinctBy { it.optInt("id") }
+                    contentError=""
+                }
                 return@LaunchedEffect
             }
             if(term.length>=2){
@@ -695,28 +703,18 @@ internal fun ServerAppScreenContent(baseUrl: String, testApi: LayaliApi? = null)
     val sponsorAccountId = profile.optInt("id")
     var reelSponsors by remember(signedIn, sponsorAccountId) { mutableStateOf(emptyList<ReelSponsor>()) }
     var sponsorInterval by remember(signedIn, sponsorAccountId) { mutableIntStateOf(6) }
-    LaunchedEffect(screen, signedIn, sponsorAccountId) {
-        if (screen != "ريلز" || !signedIn || sponsorAccountId <= 0) return@LaunchedEffect
+    LaunchedEffect(screen, signedIn, sponsorAccountId, sponsorEligibleReels, savedReels, directReel, foreground) {
+        reelSponsors=emptyList()
+        sponsorInterval=6
+        if(screen!="ريلز" || !signedIn || sponsorAccountId<=0 || !foreground ||
+            !sponsorEligibleReels || savedReels || directReel.isNotBlank())return@LaunchedEffect
         try {
-            val placements = api.request("/api/ads/placements").optJSONObject("reels")
-            val cards = placements?.optJSONArray("cards")
-            sponsorInterval = placements?.optInt("every", 6) ?: 6
-            reelSponsors = buildList {
-                if (cards != null) for (i in 0 until cards.length().coerceAtMost(20)) {
-                    val card = cards.optJSONObject(i) ?: continue
-                    val id = card.optString("id").trim().take(80)
-                    val title = card.optString("title").trim().take(100)
-                    if (id.isBlank() || title.isBlank()) continue
-                    add(ReelSponsor(id, title, card.optString("description").take(420),
-                        secureSponsorUrl(card.optString("image_url")),
-                        secureSponsorUrl(card.optString("landing_url"))))
-                }
-            }.distinctBy { it.id }
-        } catch (e: CancellationException) {
-            throw e
-        } catch (_: Exception) {
-            reelSponsors = emptyList()
-        }
+            val placement=approvedFirstPartyPlacement(
+                api.request("/api/ads/placements").optJSONObject("reels"),api.origin)
+            sponsorInterval=placement.interval
+            reelSponsors=placement.campaigns
+        }catch(e:CancellationException){throw e}
+        catch(_:Exception){reelSponsors=emptyList()}
     }
     val notificationLoadAccount = if(screen=="الإشعارات")profile.optInt("id") else 0
     LaunchedEffect(screen, signedIn, revision,notificationLoadAccount,if(screen=="دردشة")profile.optInt("id") else 0,if(screen=="دردشة")conversationInbox else "") {
@@ -1160,7 +1158,7 @@ internal fun ServerAppScreenContent(baseUrl: String, testApi: LayaliApi? = null)
             return@MyApplicationTheme
         }
         if (screen == "محادثة" && peerId.toIntOrNull() != null) {
-            chatState.SaveableStateProvider("conversation-$peerId") {
+            chatState.SaveableStateProvider("conversation-${profile.optInt("id")}-$peerId") {
                 ConversationScreen(api, peerId.toInt(), peerName, profile.optInt("id"), message, { message = it }, { buyCredits() }, { openInternalCall(it) }, isSeller=profile.optBoolean("publishing_allowed"),openPeerProfile={id,onError->showCreator(id,chatProfileError=onError)}) { back(); revision++ }
             }
             return@MyApplicationTheme
@@ -1397,7 +1395,7 @@ internal fun ServerAppScreenContent(baseUrl: String, testApi: LayaliApi? = null)
                                 )
                             }
                             item(key="suggested_reels"){
-                                ServerHomeReelCovers(homeReels, onOpenReel={enterReels(target=if(followingOnly)it.toString() else null,preview=it)},
+                                ServerHomeReelCovers(homeReels, onOpenReel={enterReels(target=it.toString(),preview=it)},
                                     onOpenAll={enterReels()}, following=followingOnly,
                                     onFollowing={followingOnly=it},
                                     onCreator={showCreator(it)},loading=homeReelsLoading,unavailable=homeReelsFailed)
@@ -1502,9 +1500,9 @@ internal fun ServerAppScreenContent(baseUrl: String, testApi: LayaliApi? = null)
                         }
                         "محادثة جديدة" -> {
                             item { SearchField(query, { query = it }, "ابحث عن اسم أو @يوزر أو ID") }
-                            if(query.trim().length>=2 && accountMatches.isEmpty() && !searchLoading)
+                            if(query.trim().length>=2 && accountMatches.isEmpty() && !searchLoading && contentError.isBlank())
                                 item { Text("لا توجد حسابات مطابقة، أو لا يُسمح بالتواصل معها.",Modifier.padding(horizontal=20.dp),color=MaterialTheme.colorScheme.onSurfaceVariant) }
-                            items(accountMatches,key={it.optInt("id")}){person->Box(Modifier.padding(horizontal=20.dp)){
+                            items(if(searchLoading) emptyList() else accountMatches,key={it.optInt("id")}){person->Box(Modifier.padding(horizontal=20.dp)){
                                 Surface(onClick={startChat(person.optInt("id"),person.publicAccountName())},shape=RoundedCornerShape(17.dp),color=MaterialTheme.colorScheme.surface){
                                     Row(Modifier.fillMaxWidth().padding(14.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)){
                                         ReferenceAvatar(person.publicAccountName(),person.optInt("selected_frame"),48,person.optString("avatar_url"))
@@ -2806,11 +2804,11 @@ private fun ReelItemView(
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 IconButton(
                     onClick = { setLike(!liked) },
-                    enabled = !likeBusy,
+                    enabled = !likeBusy && row.optInt("owner_id") != viewerId,
                     modifier = Modifier.size(48.dp).background(Color(0xDC101D37), CircleShape)
                 ) {
                     Icon(if (liked) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
-                        "إعجاب بالريل", tint = if (liked) Color(0xFFFF6B80) else Color.White)
+                        if(row.optInt("owner_id")==viewerId)"عدد الإعجابات بريلزك" else "إعجاب بالريل", tint = if (liked) Color(0xFFFF6B80) else Color.White)
                 }
                 Text(likeCount.toString(), color = Color.White, fontSize = 11.sp)
                 if (likeError.isNotBlank()) Text(likeError, color = Color(0xFFFFB3BA), fontSize = 9.sp)
@@ -2837,32 +2835,24 @@ private fun ReelItemView(
                 Text("محادثة", color = Color.White, fontSize = 10.sp)
             }
 
-            Column(
+            val share=reelShareReference(row,api.origin)
+            if(share!=null)Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 modifier = Modifier.clickable {
-                    val shareIntent = Intent(Intent.ACTION_SEND).apply {
-                        type = "text/plain"
-                        putExtra(Intent.EXTRA_TEXT, "Relaxia\n${row.optString("share_url",api.origin+"/s/reel/"+row.optInt("id"))}")
-                    }
-                    context.startActivity(Intent.createChooser(shareIntent, "مشاركة"))
+                    try {
+                        val shareIntent = Intent(Intent.ACTION_SEND).apply {
+                            type = "text/plain"
+                            putExtra(Intent.EXTRA_TEXT,share)
+                        }
+                        context.startActivity(Intent.createChooser(shareIntent,"مشاركة"))
+                    }catch(_:Exception){likeError="تعذّرت مشاركة الرابط."}
                 }
             ) {
-                Surface(
-                    color = Color(0xDC101D37),
-                    shape = CircleShape,
-                    modifier = Modifier.size(48.dp)
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(
-                            Icons.Rounded.Share,
-                            "مشاركة",
-                            tint = Color.White,
-                            modifier = Modifier.size(20.dp)
-                        )
-                    }
+                Surface(color=Color(0xDC101D37),shape=CircleShape,modifier=Modifier.size(48.dp)){
+                    Box(contentAlignment=Alignment.Center){Icon(Icons.Rounded.Share,"مشاركة",tint=Color.White,modifier=Modifier.size(20.dp))}
                 }
                 Spacer(Modifier.height(2.dp))
-                Text("مشاركة", color = Color.White, fontSize = 10.sp)
+                Text("مشاركة",color=Color.White,fontSize=10.sp)
             }
         }
     }

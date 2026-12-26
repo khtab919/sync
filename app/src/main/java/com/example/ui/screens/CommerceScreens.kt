@@ -250,10 +250,10 @@ private fun PublicationEditor(api:LayaliApi, mode:String, accountId:Int, returnT
     var price by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(drafts.getString("price","").orEmpty()) }
     var category by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(drafts.getString("category","خدمة").orEmpty()) }
     var offerJson by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(drafts.getString("offerJson","{}").orEmpty()) }
-    val offerMedia = remember(offerJson) { JSONObject(offerJson) }
+    val offerMedia = remember(offerJson) { publicationDraftMedia(offerJson) }
     var offerUri by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(drafts.getString("offerUri","").orEmpty()) }
     var reelJson by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(drafts.getString("reelJson","{}").orEmpty()) }
-    val reelMedia = remember(reelJson) { JSONObject(reelJson) }
+    val reelMedia = remember(reelJson) { publicationDraftMedia(reelJson) }
     var reelUri by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(drafts.getString("reelUri","").orEmpty()) }
 
     var busy by remember { mutableStateOf(false) }
@@ -278,7 +278,7 @@ private fun PublicationEditor(api:LayaliApi, mode:String, accountId:Int, returnT
             uploadProgress = 0f
             val uploaded = api.upload(context, uri, if(chosenReel) "reel" else if(photo)"paid_photo" else "offer",
                 if(chosenReel)clipStart.toIntOrNull()?:0 else 0,if(chosenReel)clipEnd.toIntOrNull()?:0 else 0) { uploadProgress = it }
-            require(uploaded.optString("id").isNotBlank())
+            if (!publicationMediaReady(uploaded)) throw com.example.data.api.ApiException("invalid_media")
             if(chosenReel) { reelJson = uploaded.toString(); reelUri = "" }
             else { offerJson = uploaded.toString(); offerUri = "" }
             note = if(chosenReel) "تم رفع الفيديو. راجع الوصف ثم انشر." else "تم رفع الصورة."
@@ -287,7 +287,7 @@ private fun PublicationEditor(api:LayaliApi, mode:String, accountId:Int, returnT
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if(uri != null) {
             runCatching { context.contentResolver.takePersistableUriPermission(uri, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION) }
-            if(reel) { videoSource=uri.toString(); reelUri=uri.toString();reelJson="{}";clipStart="";clipEnd="" }
+            if(reel) { videoSource=uri.toString(); reelUri=uri.toString();reelJson="{}";coverId="";clipStart="";clipEnd="" }
             else { offerUri=uri.toString(); offerJson="{}";uploadDraft(uri,false) }
         }
     }
@@ -296,7 +296,7 @@ private fun PublicationEditor(api:LayaliApi, mode:String, accountId:Int, returnT
     }
     fun captured(ok:Boolean){
         if(!ok||captureUri.isBlank())return
-        if(reel){videoSource=captureUri;reelUri=captureUri;reelJson="{}";clipStart="";clipEnd=""}
+        if(reel){videoSource=captureUri;reelUri=captureUri;reelJson="{}";coverId="";clipStart="";clipEnd=""}
         else{offerUri=captureUri;offerJson="{}";uploadDraft(android.net.Uri.parse(captureUri),false)}
     }
     val captureVideo=rememberLauncherForActivityResult(ActivityResultContracts.CaptureVideo()){captured(it)}
@@ -346,7 +346,7 @@ private fun PublicationEditor(api:LayaliApi, mode:String, accountId:Int, returnT
     }
     BackHandler(enabled = busy) { /* Keep in-flight upload/publication in this editor. */ }
     if(publishedJson.isNotEmpty()){
-        val result = remember(publishedJson) { JSONObject(publishedJson) }
+        val result = remember(publishedJson) { publicationDraftMedia(publishedJson) }
         if(showPhoto && photo) FullFittedPhotoDialog(result.optJSONObject("item")?.optString("media_url").orEmpty()) { showPhoto=false }
         PublicationSuccess(
             mode = mode, privatePost = privatePost, canView = if(photo)
@@ -364,11 +364,11 @@ private fun PublicationEditor(api:LayaliApi, mode:String, accountId:Int, returnT
     val validOffer = title.trim().length >= 3 && description.trim().length >= 10 &&
         duration.toIntOrNull() in 1..1440 && validMoney
     val validReelPrice = !reelPaid || reelPrice.toIntOrNull() in 1..1000000
-    val publishEnabled = !busy && selectedMedia.has("id") &&
+    val publishEnabled = !busy && publicationMediaReady(selectedMedia) &&
         (if(reel||photo) validReelPrice else validOffer)
     val readinessHint = when {
-        !selectedMedia.has("id") && pendingUri.isNotBlank() -> "جهّز الملف المختار أولًا."
-        !selectedMedia.has("id") -> if (reel) "اختر فيديو MP4 للبدء." else "أضف صورة للبدء."
+        !publicationMediaReady(selectedMedia) && pendingUri.isNotBlank() -> "جهّز الملف المختار أولًا."
+        !publicationMediaReady(selectedMedia) -> if (reel) "اختر فيديو MP4 للبدء." else "أضف صورة للبدء."
         (reel || photo) && !validReelPrice -> "أدخل سعر فتح صالحًا بالكوينز."
         !reel && !photo && title.trim().length < 3 -> "العنوان يحتاج إلى 3 أحرف على الأقل."
         !reel && !photo && description.trim().length < 10 -> "الوصف يحتاج إلى 10 أحرف على الأقل."
@@ -430,7 +430,7 @@ private fun PublicationEditor(api:LayaliApi, mode:String, accountId:Int, returnT
                         }
                     }
                     PublishMediaPanel(
-                        selected = selectedMedia.has("id"), pending = pendingUri.isNotBlank(),
+                        selected = publicationMediaReady(selectedMedia), pending = pendingUri.isNotBlank(),
                         isReel = reel, enabled = !busy,
                         imageUrl = if(reel) "" else offerMedia.optString("url"),
                         onPick = { picker.launch(arrayOf(if(reel) "video/mp4" else "image/*")) },
@@ -663,6 +663,15 @@ private fun PublishInput(
             focusedBorderColor = MaterialTheme.colorScheme.primary
         )
     )
+}
+
+// Damaged or legacy draft preferences must never crash the editor or enable publishing.
+internal fun publicationDraftMedia(raw: String): JSONObject =
+    runCatching { JSONObject(raw) }.getOrElse { JSONObject() }
+
+internal fun publicationMediaReady(media: JSONObject): Boolean {
+    val id = media.opt("id") as? String ?: return false
+    return runCatching { java.util.UUID.fromString(id).toString().equals(id, ignoreCase = true) }.getOrDefault(false)
 }
 
 internal fun publicationConfirmed(response: JSONObject): Boolean =

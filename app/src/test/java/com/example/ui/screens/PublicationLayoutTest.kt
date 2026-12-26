@@ -61,6 +61,25 @@ class PublicationLayoutTest {
         compose.onNodeWithTag("publicationSubmit").assertIsDisplayed().assertIsNotEnabled()
     }
 
+    @Test fun corruptedOrIncompleteSavedDraftNeverEnablesPublish() {
+        val account=180014
+        compose.activity.getSharedPreferences("publish_draft_${account}_reel",0).edit()
+            .putString("reelJson","{invalid") .commit()
+        compose.activity.getSharedPreferences("publish_draft_${account}_photo",0).edit()
+            .putString("offerJson", """{"id":null}""").commit()
+        compose.setContent {
+            MyApplicationTheme(darkTheme=true) {
+                SellerPublishScreen(LayaliApi("https://example.invalid"),initialReel=true,accountId=account,back={})
+            }
+        }
+        compose.onNodeWithTag("publicationSubmit").assertIsDisplayed().assertIsNotEnabled()
+        compose.onNodeWithText("صورة").performClick()
+        compose.onNodeWithTag("publicationSubmit").assertIsDisplayed().assertIsNotEnabled()
+        assertFalse(publicationMediaReady(JSONObject().put("id",JSONObject.NULL)))
+        assertFalse(publicationMediaReady(JSONObject().put("id","garbage")))
+        assertTrue(publicationMediaReady(JSONObject().put("id","acb30f43-ae36-49b9-bc1f-ad156ff5c939")))
+    }
+
     @Test fun successRoutingAndConfirmationGuard() {
         assertFalse(publicationConfirmed(JSONObject().put("status","pending").put("id",8)))
         assertFalse(publicationConfirmed(JSONObject().put("status","published")))

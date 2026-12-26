@@ -166,7 +166,13 @@ internal fun CreatorContentCard(
                         Spacer(Modifier.width(4.dp))
                         Text(if(likeCount>=0)"إعجاب $likeCount" else "إعجاب",style=MaterialTheme.typography.labelSmall,maxLines=1)
                     }
-                    if(!canLike && item.optInt("engagement_version")>=1 && likeCount>=0) Text("إعجاب $likeCount",Modifier.weight(1f),style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.onSurfaceVariant,maxLines=1)
+                    if(!canLike && item.optInt("engagement_version")>=1 && likeCount>=0) Row(Modifier.weight(1f).heightIn(min=48.dp),
+                        verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.Center){
+                        Icon(Icons.Rounded.FavoriteBorder,if(mine)"عدد الإعجابات بمنشورك" else "عدد الإعجابات",
+                            Modifier.size(18.dp),tint=MaterialTheme.colorScheme.onSurfaceVariant)
+                        Spacer(Modifier.width(4.dp))
+                        Text(likeCount.toString(),style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.onSurfaceVariant,maxLines=1)
+                    }
                     if(item.optBoolean("comments_allowed"))Box(Modifier.weight(1f),contentAlignment=Alignment.Center){
                         PublicationComments(api,"photo",id, count=commentCount.takeIf{it>=0},onCount={commentCount=it})
                     }
@@ -214,7 +220,7 @@ internal fun CreatorContentCard(
                 label={Text("السعر (كوين)")})
         }},
         confirmButton={TextButton(
-            enabled=!busy&&price.toIntOrNull() in (if(type=="reel")0..1000000 else 1..1000000),
+            enabled=!busy&&price.toIntOrNull() in (if(type=="reel"||type=="photo")0..1000000 else 1..1000000),
             onClick={editing=false;perform{
                 val payload=JSONObject().put(if(type=="service")"title"else"caption",draft.trim())
                     .put("price_cents",price.toInt())
@@ -242,4 +248,14 @@ internal fun photoShareReference(item:JSONObject,origin:String):String? {
         !base.query.isNullOrEmpty() || base.fragment!=null) return null
     val expected=origin.trimEnd('/')+"/s/photo/$id"
     return item.optString("share_url").takeIf{ it==expected }
+}
+
+/** Free public reel references only; no fallback, media grant, or foreign URL. */
+internal fun reelShareReference(item:JSONObject,origin:String):String? {
+    if(item.optBoolean("owner_only",true)||item.optBoolean("locked",true)||item.optInt("price_cents",-1)!=0)return null
+    val id=item.positiveServerId("id")?:return null
+    val base=Uri.parse(origin)
+    if(base.scheme!="https"||base.host.isNullOrBlank()||base.userInfo!=null||
+        !base.query.isNullOrEmpty()||base.fragment!=null)return null
+    return item.optString("share_url").takeIf{it==origin.trimEnd('/')+"/s/reel/$id"}
 }
