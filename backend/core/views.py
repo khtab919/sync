@@ -1,3 +1,4 @@
+from .public_name import public_name, public_label
 import hashlib
 import json
 import secrets
@@ -223,8 +224,8 @@ def profile_json(user, viewer):
     identity = public_presence(user)
     return {
         'account_restricted':__import__('core.admin_security',fromlist=['blocked']).blocked(user,'ban') if user==viewer else False,
-        'id': user.pk,'public_id':profile.public_id,'username': user.username,
-        'display_name': profile.display_name or user.username,
+        'id': user.pk,'public_id':profile.public_id,'username': user.username if user==viewer else '',
+        'display_name': identity['name'],
         'gender': profile.gender, 'publishing_allowed':profile.publishing_allowed, 'bio': profile.bio, 'email': user.email if user == viewer else '', 'creator': profile.creator,
         'identity_verified': profile.identity_verified,
         'selected_frame': identity['selected_frame'],
@@ -347,7 +348,7 @@ def services(request):
         queryset = Service.objects.filter(approved=True, active=True, owner__is_active=True).exclude(category='كورس').exclude(owner_id__in=visible_owners(request.actor)).select_related('owner')
         if request.GET.get('owner'):queryset=queryset.filter(owner_id=int(request.GET['owner']))
         q = request.GET.get('q', '').strip()[:100]
-        if q: queryset = queryset.filter(Q(title__icontains=q)|Q(description__icontains=q)|Q(owner__username__icontains=q)|Q(owner__profile__display_name__icontains=q))
+        if q: queryset = queryset.filter(Q(title__icontains=q)|Q(description__icontains=q)|Q(owner__profile__display_name__icontains=q, owner__profile__display_name__iregex=r'^(?!@)(?!.*member_[0-9a-f]{16}).+$')|Q(owner__profile__public_id=q))
         if request.GET.get('following') == '1': queryset = queryset.filter(owner_id__in=Follow.objects.filter(user=request.actor).values('creator_id'))
         rows, next_cursor = page_rows(queryset, request)
         ids = [row.pk for row in rows]
@@ -426,7 +427,7 @@ def creators(request):
     bans=AccountSanction.objects.filter(kind='ban',revoked_at__isnull=True).filter(Q(expires_at__isnull=True)|Q(expires_at__gt=timezone.now())).values('user_id')
     users=User.objects.filter(is_active=True,profile__isnull=False).exclude(pk__in=blocked_ids).exclude(pk__in=bans)
     q=request.GET.get('q','').strip().removeprefix('@')[:100]
-    if q:users=users.filter(Q(username__icontains=q)|Q(profile__display_name__icontains=q)|Q(profile__public_id=q))
+    if q:users=users.filter(Q(profile__display_name__icontains=q, profile__display_name__iregex=r'^(?!@)(?!.*member_[0-9a-f]{16}).+$')|Q(profile__public_id=q))
     users=users.order_by('id')[:100]
     return JsonResponse({'items': [profile_json(user, request.actor) for user in users]})
 
@@ -451,7 +452,7 @@ def record_follow(actor, creator):
     from .wallet_v2 import notice
     _, created = Follow.objects.get_or_create(user=actor, creator=creator)
     if created:
-        notice(creator, "متابع جديد", actor.profile.display_name or actor.username, "follow", actor.pk)
+        notice(creator, "متابع جديد", public_name(actor), "follow", actor.pk)
 
 @endpoint(['POST'])
 def follow(request, creator_id):
@@ -486,7 +487,7 @@ def conversations(request):
     for peer in peers:
         m=messages[peer.last_id]; profile=peer.profile
         preview='حُذفت هذه الرسالة' if m.deleted_at else ('مكالمة' if m.call_id else ('رسالة صوتية' if m.attachment_id and m.attachment.mime.startswith('audio') else 'مرفق' if m.attachment_id else m.body))
-        result.append({'id':peer.pk,'public_id':profile.public_id,'username':peer.username,'display_name':profile.display_name or peer.username,'level':identities[peer.pk]['level'],'vip_tier':identities[peer.pk]['vip_tier'],'selected_frame':identities[peer.pk]['selected_frame'],'avatar_url':profile.avatar_url,'last_message':preview,'unread_count':unread.get(peer.pk,0),'is_mine':m.sender_id==request.actor.pk,'delivered_at':m.delivered_at.isoformat() if m.delivered_at else None,'read_at':m.read_at.isoformat() if m.read_at else None,'created_at':m.created_at})
+        result.append({'id':peer.pk,'public_id':profile.public_id,'username':'','display_name':public_label(profile.display_name, profile.public_id),'level':identities[peer.pk]['level'],'vip_tier':identities[peer.pk]['vip_tier'],'selected_frame':identities[peer.pk]['selected_frame'],'avatar_url':profile.avatar_url,'last_message':preview,'unread_count':unread.get(peer.pk,0),'is_mine':m.sender_id==request.actor.pk,'delivered_at':m.delivered_at.isoformat() if m.delivered_at else None,'read_at':m.read_at.isoformat() if m.read_at else None,'created_at':m.created_at})
     return JsonResponse({'items':result,'next_cursor':str(peers[-1].last_id) if more else None})
 
 @endpoint(['GET', 'POST'])
@@ -500,7 +501,7 @@ def support(request):
 def bookings(request):
     if request.method == 'GET':
         rows=Booking.objects.filter(Q(buyer=request.actor)|Q(service__owner=request.actor)).select_related('service__owner__profile','buyer__profile','operation').order_by('-created_at')[:100]
-        return JsonResponse({'items':[{'id':r.pk,'service_id':r.service_id,'title':r.service.title,'owner_name':r.service.owner.profile.display_name or r.service.owner.username,'buyer_name':r.buyer.profile.display_name or r.buyer.username,'owner_id':r.service.owner_id, 'owner':r.service.owner_id==request.actor.pk,'status':r.status,'price_cents':r.price_cents,'duration_minutes':r.duration_minutes,'terms':r.terms_snapshot,'payment_status':r.operation.status if r.operation_id else 'unpaid','created_at':r.created_at} for r in rows]})
+        return JsonResponse({'items':[{'id':r.pk,'service_id':r.service_id,'title':r.service.title,'owner_name':public_name(r.service.owner),'buyer_name':public_name(r.buyer),'owner_id':r.service.owner_id, 'owner':r.service.owner_id==request.actor.pk,'status':r.status,'price_cents':r.price_cents,'duration_minutes':r.duration_minutes,'terms':r.terms_snapshot,'payment_status':r.operation.status if r.operation_id else 'unpaid','created_at':r.created_at} for r in rows]})
     from . import finance
     from .platform_features import blocked
     service=Service.objects.select_related('owner').filter(pk=amount(request.payload,'service_id'),approved=True,active=True,owner__is_active=True).exclude(category__in=['تعليم','كورس']).first()
@@ -530,7 +531,7 @@ def messages(request, peer_id):
     if request.method == 'GET':
         rows, next_cursor = page_rows(Message.objects.filter(Q(sender=request.actor, recipient=peer) | Q(sender=peer, recipient=request.actor)).select_related('attachment', 'call', 'sender__profile', 'recipient__profile','reply_to'), request)
         peer_profile = Profile.objects.filter(user=peer).first()
-        return JsonResponse({'peer': {'id':peer.pk,'public_id':peer_profile.public_id if peer_profile else '', 'username':peer.username,'display_name':(peer_profile.display_name if peer_profile else '') or peer.username,'avatar_url':peer_profile.avatar_url if peer_profile else '', 'creator':bool(peer_profile and peer_profile.creator), 'chat_price_cents':peer_profile.chat_price_cents if peer_profile else 0, 'online':bool(peer_profile and peer_profile.last_active_at and peer_profile.last_active_at > timezone.now()-timedelta(seconds=25)), 'last_active_at':peer_profile.last_active_at if peer_profile else None}, 'items': [message_json(request, row) for row in rows], 'next_cursor':next_cursor})
+        return JsonResponse({'peer': {'id':peer.pk,'public_id':peer_profile.public_id if peer_profile else '', 'username':'','display_name':public_name(peer),'avatar_url':peer_profile.avatar_url if peer_profile else '', 'creator':bool(peer_profile and peer_profile.creator), 'chat_price_cents':peer_profile.chat_price_cents if peer_profile else 0, 'online':bool(peer_profile and peer_profile.last_active_at and peer_profile.last_active_at > timezone.now()-timedelta(seconds=25)), 'last_active_at':peer_profile.last_active_at if peer_profile else None}, 'items': [message_json(request, row) for row in rows], 'next_cursor':next_cursor})
     from .platform_features import blocked
     if blocked(request.actor,peer):raise ApiError('recipient_unavailable',403)
     submitted_body=request.payload.get('body','')
@@ -631,7 +632,7 @@ def reels(request):
     if request.GET.get('saved')=='1':queryset=queryset.filter(pk__in=ReelPreference.objects.filter(user=request.actor,saved=True).values('reel_id'))
     if request.GET.get('reel_id'):queryset=(queryset | Reel.objects.filter(owner=request.actor,owner_only=True)).filter(pk=int(request.GET['reel_id']))
     q=request.GET.get('q','').strip().removeprefix('@')[:100]
-    if q:queryset=queryset.filter(Q(caption__icontains=q)|Q(owner__username__icontains=q)|Q(owner__profile__display_name__icontains=q)|Q(owner__profile__public_id=q))
+    if q:queryset=queryset.filter(Q(caption__icontains=q)|Q(owner__profile__display_name__icontains=q, owner__profile__display_name__iregex=r'^(?!@)(?!.*member_[0-9a-f]{16}).+$')|Q(owner__profile__public_id=q))
     if request.GET.get('following')=='1':queryset=queryset.filter(owner_id__in=Follow.objects.filter(user=request.actor).values('creator_id'))
     reels,next_cursor=page_rows(queryset,request)
     reel_ids = [reel.pk for reel in reels]
@@ -657,7 +658,7 @@ def reels(request):
             'saved':reel.pk in saved_ids, 'share_url':request.build_absolute_uri('/s/reel/'+str(reel.pk)), 'caption':reel.caption, 'id': reel.pk, 'owner_id': reel.owner_id,
             **__import__('core.paid_content',fromlist=['reel_json']).reel_json(reel,request),
             'owner_name': identity['name'],
-            'owner_username': reel.owner.username,
+            'owner_username': '',
             'owner_public_id': identity['public_id'],
             'identity_verified': identity['identity_verified'],
             'following': reel.owner_id in following_ids,
@@ -776,7 +777,7 @@ def search_accounts(request):
     if len(q)<2:return JsonResponse({'items':[]})
     users=User.objects.filter(is_active=True,profile__isnull=False)
     if len(q)==5 and q.isascii() and q.isdigit():users=users.filter(profile__public_id=q)
-    else:users=users.filter(Q(username__icontains=q)|Q(profile__display_name__icontains=q))
+    else:users=users.filter(profile__display_name__icontains=q).exclude(profile__display_name__iregex=r'(^@|member_[0-9a-f]{16})')
     blocked_ids=list(UserBlock.objects.filter(user=request.actor).values_list('blocked_id',flat=True))+list(UserBlock.objects.filter(blocked=request.actor).values_list('user_id',flat=True))
     bans=AccountSanction.objects.filter(kind='ban',revoked_at__isnull=True).filter(Q(expires_at__isnull=True)|Q(expires_at__gt=timezone.now())).values('user_id')
     users=users.exclude(pk__in=blocked_ids).exclude(pk__in=bans).select_related('profile').order_by('id')[:50]

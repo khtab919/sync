@@ -3,6 +3,7 @@
 Never allow a client-side "paid" checkbox to debit a wallet. The balance is
 settled only once, after a signed NOWPayments payout notification.
 """
+from .public_name import public_name, public_label
 import hashlib
 import hmac
 import json
@@ -160,7 +161,7 @@ def payouts(request):
         qs = Withdrawal.objects.select_related("user__profile").order_by("-created_at")[:100]
         return JsonResponse({"items": [
             {**serialize(row), "user_id": row.user_id,
-             "name": row.user.profile.display_name or row.user.username}
+             "name": public_name(row.user)}
             for row in qs
         ]})
     data = request.payload
@@ -344,9 +345,23 @@ def notifications(request):
         from .paging import page_rows
         page, cursor = page_rows(qs, request)
         fields = ("id", "kind", "title", "body", "reference", "created_at", "read_at")
+        # Historical follow notices used to snapshot internal usernames. Resolve
+        # only the known actor reference for these server-created notices; never
+        # rewrite user message bodies or arbitrary notification text.
+        from django.contrib.auth import get_user_model
+        follow_ids = {int(row.reference) for row in page if row.kind == "follow"
+                      and row.reference.isascii() and row.reference.isdigit() and len(row.reference) <= 10}
+        actors = {u.pk: u for u in get_user_model().objects.filter(pk__in=follow_ids, is_active=True).select_related("profile")}
+        items = []
+        for row in page:
+            item = {key: getattr(row, key) for key in fields}
+            if row.kind == "follow":
+                actor = actors.get(int(row.reference)) if row.reference.isascii() and row.reference.isdigit() and len(row.reference) <= 10 else None
+                item["body"] = public_name(actor) if actor else public_label("")
+            items.append(item)
         return JsonResponse({
             "unread": qs.filter(read_at__isnull=True).count(),
-            "items": [{key: getattr(row, key) for key in fields} for row in page],
+            "items": items,
             "next_cursor": cursor,
         })
     ids = request.payload.get("ids")

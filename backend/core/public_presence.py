@@ -3,6 +3,7 @@
 All fields come from the Django user/profile, XP awards and active grants.
 No locally generated level, frame or avatar is ever serialized as user data.
 """
+from .public_name import public_name, public_label
 from collections import defaultdict
 from django.db.models import Sum
 from django.utils import timezone
@@ -43,7 +44,7 @@ def public_presence_bulk(users):
         if selected not in owned_frames:selected=0
         result[uid]={
             'user_id':uid,
-            'name':(profile.display_name if profile else '') or user.username,
+            'name':public_label(profile.display_name if profile else '', profile.public_id if profile else ''),
             'public_id':profile.public_id if profile else '',
             'avatar_url':profile.avatar_url if profile else '',
             'selected_frame':selected,

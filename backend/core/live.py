@@ -1,4 +1,5 @@
 """Ephemeral SFU broadcasting. No egress/recording/storage APIs are used."""
+from .public_name import public_name, public_label
 import hashlib,json,os,secrets,uuid,time,urllib.request,urllib.error,logging
 from datetime import timedelta
 from urllib.parse import urlsplit,parse_qs
@@ -86,7 +87,7 @@ def authorized(row,user):
 
 def describe(row,user):
     admission=LiveAdmission.objects.select_related('operation').filter(broadcast=row,user=user).first()
-    return {'id':row.pk,'owner_id':row.owner_id,'owner_name':row.owner.profile.display_name or row.owner.username,'avatar_url':row.owner.profile.avatar_url,'title':row.title,'mode':row.mode,'speaker_count':1+__import__('core.models',fromlist=['LiveSeat']).LiveSeat.objects.filter(admission__broadcast=row,status='approved',admission__banned=False).count(),'max_speakers':row.max_speakers,'private':row.private,'password_protected':bool(row.password_hash),'invite_only':row.invite_only,'price_cents':row.price_cents,'max_viewers':row.max_viewers,'viewers':row.viewers,'minimum_seconds':row.minimum_seconds,'status':row.status,'gifts_enabled':row.gifts_enabled,'likes':LiveLike.objects.filter(broadcast=row).count(),'liked':LiveLike.objects.filter(broadcast=row,user=user).exists(),'following':__import__('core.models',fromlist=['Follow']).Follow.objects.filter(user=user,creator=row.owner).exists(),'owner':row.owner_id==user.pk,'admitted':bool(admission and not admission.banned),'payment_status':admission.operation.status if admission and admission.operation_id else 'free','refund_policy':f'يُحجز السعر عند التأكيد. تستحق الخدمة بعد {row.minimum_seconds} ثانية من إتاحة الوسائط أثناء اتصالك. يُعاد الحجز إذا انتهى البث قبل ذلك. لا يتكرر الدفع لإعادة الدخول في البث نفسه.'}
+    return {'id':row.pk,'owner_id':row.owner_id,'owner_name':public_name(row.owner),'avatar_url':row.owner.profile.avatar_url,'title':row.title,'mode':row.mode,'speaker_count':1+__import__('core.models',fromlist=['LiveSeat']).LiveSeat.objects.filter(admission__broadcast=row,status='approved',admission__banned=False).count(),'max_speakers':row.max_speakers,'private':row.private,'password_protected':bool(row.password_hash),'invite_only':row.invite_only,'price_cents':row.price_cents,'max_viewers':row.max_viewers,'viewers':row.viewers,'minimum_seconds':row.minimum_seconds,'status':row.status,'gifts_enabled':row.gifts_enabled,'likes':LiveLike.objects.filter(broadcast=row).count(),'liked':LiveLike.objects.filter(broadcast=row,user=user).exists(),'following':__import__('core.models',fromlist=['Follow']).Follow.objects.filter(user=user,creator=row.owner).exists(),'owner':row.owner_id==user.pk,'admitted':bool(admission and not admission.banned),'payment_status':admission.operation.status if admission and admission.operation_id else 'free','refund_policy':f'يُحجز السعر عند التأكيد. تستحق الخدمة بعد {row.minimum_seconds} ثانية من إتاحة الوسائط أثناء اتصالك. يُعاد الحجز إذا انتهى البث قبل ذلك. لا يتكرر الدفع لإعادة الدخول في البث نفسه.'}
 
 def financial_locks(row):
     ids=list(LiveAdmission.objects.filter(broadcast=row).values_list('user_id',flat=True))+[row.owner_id]
@@ -245,7 +246,7 @@ def broadcasts(request):
         if row.invite_only and row.owner_id!=request.actor.pk and not row.invited.filter(pk=request.actor.pk).exists():continue
         try:authorized(row,request.actor)
         except ApiError:continue
-        if request.GET.get('q','').strip().lower() not in (row.title+' '+row.owner.profile.display_name+' '+row.owner.username).lower():continue
+        if request.GET.get('q','').strip().lower() not in (row.title+' '+public_name(row.owner)+' '+row.owner.profile.public_id).lower():continue
         items.append(describe(row,request.actor))
     return JsonResponse({'items':items,'stage_version':3,'available':healthy,'can_broadcast':profile.broadcast_allowed,'recording':False,'max_viewers':min(100,int(os.environ.get('LAYALI_MAX_LIVE_VIEWERS','25')))})
 
@@ -322,7 +323,7 @@ def room(request,broadcast_id):
         nonce=secrets.token_urlsafe(24)
         control=signing.dumps({'session':ticket.session_id,'admission':a.pk},salt='live-control')
         is_web=ticket.session.digest.startswith('web:')
-        config={'web':is_web,'id':str(broadcast_id),'token':join,'control':control,'url':os.environ.get('LIVEKIT_PUBLIC_URL',request.build_absolute_uri('/livekit').replace('https://','wss://')),'owner':a.user_id==a.broadcast.owner_id,'ownerId':a.broadcast.owner_id,'ownerPublicId':a.broadcast.owner.profile.public_id or '', 'ownerAvatar':a.broadcast.owner.profile.avatar_url,'ownerName':a.broadcast.owner.profile.display_name or a.broadcast.owner.username,'title':a.broadcast.title,'gifts':a.broadcast.gifts_enabled and not is_web,'mode':a.broadcast.mode,'maxSpeakers':a.broadcast.max_speakers,'userId':a.user_id,'userName':a.user.profile.display_name or a.user.username,'userAvatar':a.user.profile.avatar_url,'private':a.broadcast.private,'inviteOnly':a.broadcast.invite_only,'roomAudioEnabled':room_audio_grant(a.broadcast,a)}
+        config={'web':is_web,'id':str(broadcast_id),'token':join,'control':control,'url':os.environ.get('LIVEKIT_PUBLIC_URL',request.build_absolute_uri('/livekit').replace('https://','wss://')),'owner':a.user_id==a.broadcast.owner_id,'ownerId':a.broadcast.owner_id,'ownerPublicId':a.broadcast.owner.profile.public_id or '', 'ownerAvatar':a.broadcast.owner.profile.avatar_url,'ownerName':public_name(a.broadcast.owner),'title':a.broadcast.title,'gifts':a.broadcast.gifts_enabled and not is_web,'mode':a.broadcast.mode,'maxSpeakers':a.broadcast.max_speakers,'userId':a.user_id,'userName':public_name(a.user),'userAvatar':a.user.profile.avatar_url,'private':a.broadcast.private,'inviteOnly':a.broadcast.invite_only,'roomAudioEnabled':room_audio_grant(a.broadcast,a)}
         if is_web:
             from django.middleware.csrf import get_token
             config['csrf']=get_token(request)
@@ -403,8 +404,8 @@ def room_events(request,broadcast_id):
             after=request.payload.get('after',0)
             if type(after) is not int or after<0:raise ApiError('invalid_input')
             people=list(Follow.objects.filter(creator=row.owner,user__is_active=True,pk__gt=after)
-                .order_by('pk').values('pk','user__profile__display_name','user__username')[:31])
-            return JsonResponse({'names':[p['user__profile__display_name'] or p['user__username'] for p in people[:30]],
+                .order_by('pk').values('pk','user__profile__display_name','user__profile__public_id')[:31])
+            return JsonResponse({'names':[public_label(p['user__profile__display_name'],p['user__profile__public_id']) for p in people[:30]],
                                  'next':people[29]['pk'] if len(people)>30 else None})
         elif action=='follow_member':
             from .models import Follow
@@ -460,11 +461,11 @@ def room_events(request,broadcast_id):
     row.refresh_from_db()
     comments=LiveComment.objects.filter(broadcast=row).select_related('user__profile').order_by('-id')[:50]
     result=describe(row,request.actor);result['comments']=[{'id':c.pk,'user_id':c.user_id,
-        'name':c.user.profile.display_name or c.user.username,'text':c.text} for c in reversed(comments)]
+        'name':public_name(c.user),'text':c.text} for c in reversed(comments)]
     from .live_stage import snapshot,room_moderator
     result.update(snapshot(row,request.actor));result['server_time']=timezone.now()
     if room_moderator(row,request.actor):result['participants']=[{'user_id':x.user_id,
-        'name':x.user.profile.display_name or x.user.username} for x in LiveAdmission.objects.filter(
+        'name':public_name(x.user)} for x in LiveAdmission.objects.filter(
             broadcast=row,connected=True).exclude(user=row.owner).select_related('user__profile')]
     result.update(audience_page(row,request.actor,0))
     from .models import Follow
@@ -553,7 +554,7 @@ def administration(request):
         apply_room_identity(info)
         item=describe(row,request.actor);item.update({k:info[k] for k in ('speakers','pk','gift_total_cents','gift_goal_cents')});item['reports']=[{'id':r.pk,'reason':r.reason} for r in LiveReport.objects.filter(broadcast=row,resolved=False)];items.append(item)
     pending=LiveReport.objects.filter(resolved=False).exclude(broadcast__status__in=LIVE).select_related('broadcast__owner__profile','user__profile').order_by('-id')[:100]
-    reports=[{'id':r.pk,'broadcast_id':str(r.broadcast_id),'title':r.broadcast.title,'owner_name':r.broadcast.owner.profile.display_name or r.broadcast.owner.username,'reporter_name':r.user.profile.display_name or r.user.username,'reason':r.reason,'created_at':r.created_at.isoformat()} for r in pending]
+    reports=[{'id':r.pk,'broadcast_id':str(r.broadcast_id),'title':r.broadcast.title,'owner_name':public_name(r.broadcast.owner),'reporter_name':public_name(r.user),'reason':r.reason,'created_at':r.created_at.isoformat()} for r in pending]
     return JsonResponse({'items':items,'pending_reports':reports,'recording':False})
 
 

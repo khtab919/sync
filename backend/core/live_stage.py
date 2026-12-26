@@ -1,4 +1,5 @@
 """Server-owned stage permissions, settled gift events and non-wagering PK scores."""
+from .public_name import public_name, public_label
 import uuid
 from datetime import timedelta
 from django.db import transaction
@@ -73,13 +74,13 @@ def snapshot(row,user):
     a=LiveAdmission.objects.select_related('broadcast','user').filter(broadcast=row,user=user).first()
     try:can_publish,sources=publishing(a) if a else (False,[])
     except ApiError:can_publish,sources=False,[]
-    speakers=[dict(user_id=row.owner_id,name=row.owner.profile.display_name or row.owner.username,identity='host-'+str(row.owner_id),mode=row.mode,owner=True)]
+    speakers=[dict(user_id=row.owner_id,name=public_name(row.owner),identity='host-'+str(row.owner_id),mode=row.mode,owner=True)]
     for s in seats:
         if s.status=='approved' and not s.admission.banned:
-            speakers.append(dict(user_id=s.admission.user_id,name=s.admission.user.profile.display_name or s.admission.user.username,identity=str(s.admission_id),mode=s.mode,owner=False,
+            speakers.append(dict(user_id=s.admission.user_id,name=public_name(s.admission.user),identity=str(s.admission_id),mode=s.mode,owner=False,
                                  seat_number=s.seat_number,forced_mic_mute=s.admission.forced_mic_mute))
     events=LiveGiftEvent.objects.filter(broadcast=row).select_related('operation__buyer__profile','operation__creator__profile').order_by('-pk')[:20]
-    top=LiveGiftEvent.objects.filter(broadcast=row,operation__status='settled').values('operation__buyer_id','operation__buyer__profile__display_name','operation__buyer__username').annotate(total=Sum('operation__amount_cents')).order_by('-total')[:5]
+    top=LiveGiftEvent.objects.filter(broadcast=row,operation__status='settled').values('operation__buyer_id','operation__buyer__profile__display_name','operation__buyer__profile__public_id').annotate(total=Sum('operation__amount_cents')).order_by('-total')[:5]
     received=LiveGiftEvent.objects.filter(broadcast=row,operation__status='settled').aggregate(total=Sum('operation__amount_cents'),earnings=Sum('operation__creator_cents'))
     wallet=Wallet.objects.filter(user=user).values('balance_cents','reserved_cents').first()
     available_coins=max(0,wallet['balance_cents']-wallet['reserved_cents']) if wallet else 0
@@ -90,15 +91,15 @@ def snapshot(row,user):
                 'block_external_links':row.block_external_links,'seat_join_mode':row.seat_join_mode,
                 'locked_seat_numbers':row.locked_seat_numbers,'password_protected':bool(row.password_hash)},
             'seat_status':own.status if own else '', 'manage_room':manager,
-            'seat_requests':[dict(user_id=s.admission.user_id,name=s.admission.user.profile.display_name or s.admission.user.username,mode=s.mode) for s in seats if s.status=='pending'] if manager else [],
+            'seat_requests':[dict(user_id=s.admission.user_id,name=public_name(s.admission.user),mode=s.mode) for s in seats if s.status=='pending'] if manager else [],
             'moderator_ids':list(LiveRoomModerator.objects.filter(broadcast=row).values_list('user_id',flat=True)) if row.owner_id==user.pk else [],
             'gift_catalog':public_gift_catalog(),
-            'gift_events':[{'id':g.pk,'code':g.gift_code,'sender':g.operation.buyer.profile.display_name or g.operation.buyer.username,'recipient':g.operation.creator.profile.display_name or g.operation.creator.username,'name':g.gift_name,'symbol':g.symbol,'effect':g.effect,'combo_count':g.combo_count,'total_price_cents':g.operation.amount_cents} for g in reversed(events)],
-            'top_supporters':[{'name':t['operation__buyer__profile__display_name'] or t['operation__buyer__username'],'total':t['total']} for t in top],
+            'gift_events':[{'id':g.pk,'code':g.gift_code,'sender':public_name(g.operation.buyer),'recipient':public_name(g.operation.creator),'name':g.gift_name,'symbol':g.symbol,'effect':g.effect,'combo_count':g.combo_count,'total_price_cents':g.operation.amount_cents} for g in reversed(events)],
+            'top_supporters':[{'name':public_label(t['operation__buyer__profile__display_name'],t['operation__buyer__profile__public_id']),'total':t['total']} for t in top],
             'gift_total_cents':received['total'] or 0,'gift_goal_cents':row.gift_goal_cents,
             'available_coins':available_coins,
             'earned_cents':received['earnings'] or 0 if row.owner_id==user.pk else None,'pk':pk_json(row),
-            'pinned_comment':{'id':row.pinned_comment_id,'name':row.pinned_comment.user.profile.display_name or row.pinned_comment.user.username,'text':row.pinned_comment.text} if row.pinned_comment_id else None}
+            'pinned_comment':{'id':row.pinned_comment_id,'name':public_name(row.pinned_comment.user),'text':row.pinned_comment.text} if row.pinned_comment_id else None}
 
 
 def action(request,row,a):

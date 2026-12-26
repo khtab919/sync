@@ -921,7 +921,8 @@ class ReliableChatTests(TestCase):
         self.assertEqual(self.post(path,dict(payload,body=5),self.sender).status_code,400)
         row=Message.objects.get();self.assertIsNone(row.delivered_at)
         received=self.client.get(f'/api/messages/{self.sender.pk}',HTTP_AUTHORIZATION='Bearer '+self.tokens[self.receiver.pk]).json()
-        self.assertEqual(received['peer']['username'],'actual_sender')
+        self.assertEqual(received['peer']['username'],'')
+        self.assertEqual(received['peer']['display_name'],'ID: '+self.sender.profile.public_id)
         row.refresh_from_db();self.assertIsNone(row.delivered_at)
         ack=f'/api/messages/{self.sender.pk}/delivered'
         self.assertEqual(self.post(ack,{'ids':[row.pk]},self.stranger).status_code,200)

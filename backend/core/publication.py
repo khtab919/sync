@@ -1,3 +1,4 @@
+from .public_name import public_name, public_label
 from django.http import JsonResponse
 from django.db import transaction
 from .views import ApiError, endpoint, text
@@ -33,4 +34,4 @@ def comments(request,kind,item_id):
         if blocked(request.actor,"messages"):raise ApiError("feature_restricted",403)
         PublicationComment.objects.create(kind=kind,item_id=item_id,user=request.actor,body=text(request.payload,"body",1,500))
     qs=PublicationComment.objects.filter(kind=kind,item_id=item_id,user__is_active=True).exclude(user_id__in=visible_owners(request.actor)).select_related("user__profile").order_by("-id")[:100]
-    return JsonResponse({"items":[{"name":x.user.profile.display_name or x.user.username,"body":x.body} for x in qs]})
+    return JsonResponse({"items":[{"name":public_name(x.user),"body":x.body} for x in qs]})
