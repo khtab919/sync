@@ -48,6 +48,28 @@ class RoomAudioLibraryUiTest{
         compose.onNodeWithText("اختيار المقطع").assertIsEnabled().performClick()
         compose.runOnIdle{assertEquals(song,chosen)}
     }
+    @Test fun negotiatedDirectLibrarySelectsTrackWithoutDuplicateRightsPromptOrPlayback(){
+        val song=AudioLibraryTrack(Uri.parse("content://media/external_primary/audio/media/2"),
+            "Synthetic direct tone",null,null,5000L,4096L)
+        var chosen:AudioLibraryTrack?=null
+        compose.setContent{
+            val density=LocalDensity.current
+            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl,LocalDensity provides Density(density.density,1.6f)){
+                RoomAudioLibraryTheme{Box(Modifier.size(320.dp,720.dp)){
+                    RoomAudioLibraryContent(AudioLibraryState.Results(AudioLibraryPage(listOf(song),false)),"",
+                        onSearch={},onAllow={},onSaf={},onRetry={},onSelect={chosen=it},onDismiss={},confirmRightsOnSelection=false)
+                }}
+            }
+        }
+        compose.runOnIdle{assertNull(chosen)}
+        compose.onNodeWithText("Synthetic direct tone").performClick()
+        compose.runOnIdle{assertNull(chosen)}
+        compose.onNodeWithText("أؤكد أن لدي حق بث هذا المقطع").assertDoesNotExist()
+        compose.onNodeWithText("بعد اختيار المقطع، أكّد حق بثه ثم اضغط تشغيل في الغرفة.").assertIsDisplayed()
+        compose.onNodeWithText("اختيار المقطع").assertIsEnabled().performClick()
+        compose.runOnIdle{assertEquals(song,chosen)}
+        compose.onNodeWithText("تشغيل",substring=false).assertDoesNotExist()
+    }
     @Test fun deniedPermissionOffersFallbackWithoutAutomaticRequest(){
         var allow=0;var saf=0
         compose.setContent{

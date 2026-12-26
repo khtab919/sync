@@ -465,6 +465,14 @@ internal fun LiveRoomEndDialog(pending:Boolean,error:String,onCancel:()->Unit,on
 }
 
 internal const val ROOM_AUDIO_MAX_BYTES=24L*1024*1024
+internal fun roomAudioDirectLibraryAllowed(enabled:Boolean,sdk:Int):Boolean =
+    enabled&&RoomAudioLibrary.permissionFor(sdk)!=null
+internal enum class RoomAudioChooserContract { DENIED, LEGACY, DIRECT }
+internal fun roomAudioChooserContract(raw:String?,supportsDirect:Boolean):RoomAudioChooserContract=when(raw){
+    "\"legacy-v1\""->RoomAudioChooserContract.LEGACY
+    "\"direct-v1\""->if(supportsDirect)RoomAudioChooserContract.DIRECT else RoomAudioChooserContract.DENIED
+    else->RoomAudioChooserContract.DENIED
+}
 internal fun roomAudioChooserAllowed(enabled:Boolean,trustedRoom:Boolean,types:Array<out String>,single:Boolean,capture:Boolean):Boolean{
     val accepted=types.flatMap{it.split(",")}.map{it.trim()}.filter{it.isNotEmpty()}
     return enabled&&trustedRoom&&single&&!capture&&accepted.isNotEmpty()&&accepted.all{it.startsWith("audio/")}
@@ -530,6 +538,7 @@ internal fun roomAudioDocumentAllowed(scheme:String?,authority:String?,mime:Stri
     val roomAudioEnabled=owner&&audioOnly&&bootstrap.optBoolean("room_audio_enabled")
     var roomAudioCallback by remember(roomTicket){mutableStateOf<ValueCallback<Array<Uri>>?>(null)}
     var audioLibraryOpen by remember(roomTicket){mutableStateOf(false)}
+    var audioLibraryDirect by remember(roomTicket){mutableStateOf(false)}
     var libraryForeground by remember(roomTicket){mutableStateOf(lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED))}
     var shareCandidate by remember(roomTicket){mutableStateOf<RoomAudioShareItem?>(null)}
     var preparedSharedAudio by remember(roomTicket){mutableStateOf<RoomAudioShareItem?>(null)}
@@ -601,6 +610,7 @@ internal fun roomAudioDocumentAllowed(scheme:String?,authority:String?,mime:Stri
     }
     if(audioLibraryOpen)RoomAudioLibraryDialog(
         foreground=libraryForeground,canUse={currentRoomWebView()!=null&&roomAudioCallback!=null},
+        confirmRightsOnSelection=!audioLibraryDirect,
         authorize={action->
             val w=currentRoomWebView();val callback=roomAudioCallback
             if(w==null||callback==null)cancelLibrary()
@@ -835,6 +845,9 @@ internal fun roomAudioDocumentAllowed(scheme:String?,authority:String?,mime:Stri
             val allowedPath=Uri.parse(bootstrap.getString("url")).path
             addJavascriptInterface(object{@JavascriptInterface fun canOpenProfile():Boolean=profile!=null
             @JavascriptInterface fun canPickRoomAudio():Boolean=roomAudioEnabled
+            // Versioned UI capability only. Server still grants publication and
+            // this device still requires explicit read permission for MediaStore.
+            @JavascriptInterface fun canBrowseRoomAudio():Boolean=roomAudioDirectLibraryAllowed(roomAudioEnabled,android.os.Build.VERSION.SDK_INT)
             @JavascriptInterface fun minimizeRoom(title:String){post {
                 if(audioOnly && trustedCallOrigin(url.orEmpty(),baseUrl) && Uri.parse(url).path==allowedPath) onMinimize(title.take(120))
             }}
@@ -931,10 +944,13 @@ internal fun roomAudioDocumentAllowed(scheme:String?,authority:String?,mime:Stri
                         }
                     }else if(currentRoomWebView()!=null){
                         // Native library UI replaces the generic chooser; SAF remains explicit fallback.
-                        w?.evaluateJavascript("(function(){return typeof roomMusic!=='undefined'&&roomMusic?.allowed()===true})()"){ok->
+                        w?.evaluateJavascript("(function(){if(typeof roomMusic==='undefined'||roomMusic?.allowed()!==true)return 'denied';return window.relaxiaRoomAudioDirectLibraryV1===true?'direct-v1':'legacy-v1'})()"){ok->
                             if(roomAudioCallback===callback){
-                                if(ok=="true"&&currentRoomWebView()!=null)audioLibraryOpen=true
-                                else cancelLibrary()
+                                val contract=roomAudioChooserContract(ok,roomAudioDirectLibraryAllowed(roomAudioEnabled,android.os.Build.VERSION.SDK_INT))
+                                if(contract!=RoomAudioChooserContract.DENIED&&currentRoomWebView()!=null){
+                                    audioLibraryDirect=contract==RoomAudioChooserContract.DIRECT
+                                    audioLibraryOpen=true
+                                }else cancelLibrary()
                             }
                         }
                     }else cancelLibrary()

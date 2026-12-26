@@ -60,7 +60,7 @@ internal fun audioDuration(ms:Long?):String =
 @Composable internal fun RoomAudioLibraryContent(
     state:AudioLibraryState,search:String,onSearch:(String)->Unit,
     selecting:Boolean=false,selectionError:String="",onAllow:()->Unit,onSaf:()->Unit,onRetry:()->Unit,
-    onSelect:(AudioLibraryTrack)->Unit,onDismiss:()->Unit
+    onSelect:(AudioLibraryTrack)->Unit,onDismiss:()->Unit,confirmRightsOnSelection:Boolean=true
 ){
     var selected by remember(search){mutableStateOf<AudioLibraryTrack?>(null)}
     val available=(state as? AudioLibraryState.Results)?.page?.tracks.orEmpty()
@@ -156,19 +156,23 @@ internal fun audioDuration(ms:Long?):String =
         }
         if(current!=null){
             Text(current.title,fontWeight=FontWeight.SemiBold,color=LibraryText,maxLines=1,overflow=TextOverflow.Ellipsis)
-            Row(Modifier.fillMaxWidth().toggleable(value=rights,role=Role.Checkbox,
-                enabled=!selecting,onValueChange={rights=it}),verticalAlignment=Alignment.CenterVertically){
-                Checkbox(checked=rights,onCheckedChange=null,enabled=!selecting)
-                Text("أؤكد أن لدي حق بث هذا المقطع",color=LibraryText,modifier=Modifier.weight(1f))
+            if(confirmRightsOnSelection){
+                Row(Modifier.fillMaxWidth().toggleable(value=rights,role=Role.Checkbox,
+                    enabled=!selecting,onValueChange={rights=it}),verticalAlignment=Alignment.CenterVertically){
+                    Checkbox(checked=rights,onCheckedChange=null,enabled=!selecting)
+                    Text("أؤكد أن لدي حق بث هذا المقطع",color=LibraryText,modifier=Modifier.weight(1f))
+                }
+            }else{
+                Text("بعد اختيار المقطع، أكّد حق بثه ثم اضغط تشغيل في الغرفة.",style=MaterialTheme.typography.bodySmall,color=LibrarySecondary)
             }
-            Button(enabled=rights&&!selecting,onClick={onSelect(current)},modifier=Modifier.fillMaxWidth(),shape=RoundedCornerShape(RelaxiaLayout.fieldRadius)){
+            Button(enabled=(!confirmRightsOnSelection||rights)&&!selecting,onClick={onSelect(current)},modifier=Modifier.fillMaxWidth(),shape=RoundedCornerShape(RelaxiaLayout.fieldRadius)){
                 Text(if(selecting)"جارٍ تجهيز المقطع…" else "اختيار المقطع")
             }
         }
         if(selectionError.isNotBlank())Text(selectionError,color=colors.error,style=MaterialTheme.typography.bodySmall)
         Text("لن يُرفع أي ملف أو معلومات عن مكتبتك. البث يبدأ فقط بعد الضغط على تشغيل.",style=MaterialTheme.typography.bodySmall,color=LibrarySecondary)
         OutlinedButton(onClick=onSaf,enabled=!selecting,modifier=Modifier.fillMaxWidth(),shape=RoundedCornerShape(RelaxiaLayout.fieldRadius)){
-            Text("اختيار ملف آخر من الهاتف")
+            Text(if(confirmRightsOnSelection)"اختيار ملف آخر من الهاتف"else"اختيار ملف غير موجود في المكتبة (بديل)")
         }
         if(current==null)Text("يمكن أيضًا مشاركة ملف صوتي من تطبيق آخر إلى Relaxia.",style=MaterialTheme.typography.bodySmall,color=LibrarySecondary)
     }
@@ -177,7 +181,7 @@ internal fun audioDuration(ms:Long?):String =
 /** Permission is only requested by the user's Allow button, never on mount. */
 @Composable internal fun RoomAudioLibraryDialog(
     foreground:Boolean,canUse:()->Boolean,authorize:((()->Unit)->Unit),onChosen:(AudioLibraryTrack)->Unit,
-    onSaf:()->Unit,onDismiss:()->Unit
+    onSaf:()->Unit,onDismiss:()->Unit,confirmRightsOnSelection:Boolean=true
 ){
     val context=LocalContext.current
     val scope=rememberCoroutineScope()
@@ -224,7 +228,7 @@ internal fun audioDuration(ms:Long?):String =
                             }
                         }
                     },
-                    onSaf=onSaf,onRetry={retry++},onDismiss=onDismiss,
+                    onSaf=onSaf,onRetry={retry++},onDismiss=onDismiss,confirmRightsOnSelection=confirmRightsOnSelection,
                     onSelect={track->
                         if(!foreground||!currentAllowed()||selecting)return@RoomAudioLibraryContent
                         selecting=true;selectionError=""
