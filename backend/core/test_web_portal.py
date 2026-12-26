@@ -10,7 +10,7 @@ from .models import Profile, Wallet, SessionToken, Service, Reel, UploadedMedia,
 from .web_portal import KEY
 
 HOST='relaxia-mobile-production.up.railway.app'
-ENV={'RELAXIA_WEB_ENABLED':'1','RELAXIA_WEB_VERIFIED':'1'}
+ENV={'RELAXIA_WEB_ENABLED':'1','RELAXIA_WEB_VERIFIED':'1','RELAXIA_WEB_PILOT_ONLY':'1'}
 PASS='Synthetic-Only!832'
 @override_settings(ALLOWED_HOSTS=[HOST,'testserver'], SECURE_SSL_REDIRECT=False)
 class WebPortalTests(TestCase):
@@ -23,6 +23,7 @@ class WebPortalTests(TestCase):
         self.v=U.objects.create_user('other_fixture','other@example.invalid',PASS)
         for u,n,c in [(self.u,'Test Member',1234),(self.v,'Test Other',56789)]:
             Profile.objects.create(user=u,display_name=n);Wallet.objects.create(user=u,balance_cents=c)
+        os.environ['RELAXIA_WEB_PILOT_PUBLIC_ID']=self.u.profile.public_id
         self.c=Client(enforce_csrf_checks=True,HTTP_HOST=HOST)
     def get(self,path='/web/'):return self.c.get(path,secure=True)
     def csrf(self,view='login'):
@@ -51,15 +52,15 @@ class WebPortalTests(TestCase):
         self.assertFalse(SessionToken.objects.filter(pk=marker).exists());self.assertNotContains(self.get(),'Test Member')
         self.signin();SessionToken.objects.filter(user=self.u).delete();self.assertNotContains(self.get(),'Test Member')
         self.signin();SessionToken.objects.filter(pk=self.c.session[KEY]['marker']).update(expires_at=timezone.now()-timedelta(seconds=1));self.assertNotContains(self.get(),'Test Member')
-    def test_04_signup_shared_validation_no_duplicate_or_privilege(self):
+    def test_04_signup_is_blocked_even_if_rollout_flags_are_set(self):
         p={'action':'signup','display_name':'New Member','gender':'female','email':'new@example.invalid','password':PASS,'confirm_password':PASS,'adult_confirmed':'on','accept_non_explicit_policy':'on'}
         self.assertEqual(self.post(p,'signup').status_code,400)
         with patch.dict(os.environ,{'RELAXIA_WEB_SIGNUP_ENABLED':'1','RELAXIA_WEB_SIGNUP_POLICY_VERIFIED':'1'}):
-            self.assertEqual(self.post({**p,'adult_confirmed':''},'signup').status_code,400)
+            self.assertEqual(self.post(p,'signup').status_code,400)
             self.assertEqual(self.post({**p,'email':' WEB@example.invalid '},'signup').status_code,400)
-            self.assertEqual(self.post(p,'signup').status_code,302)
-            u=get_user_model().objects.get(email='new@example.invalid');self.assertFalse(u.is_staff);self.assertFalse(u.is_superuser);self.assertFalse(u.profile.identity_verified);self.assertEqual(u.wallet.balance_cents,0)
-            self.assertEqual(get_user_model().objects.count(),3)
+            self.assertNotContains(self.get('/web/?view=signup'),'name="confirm_password"')
+            self.assertEqual(get_user_model().objects.count(),2)
+            self.assertNotIn(KEY,self.c.session)
     def test_05_feed_and_blocked_owner(self):
         Service.objects.create(owner=self.v,title='Public fixture',description='public',price_cents=10,approved=True)
         Service.objects.create(owner=self.v,title='Owner only fixture',description='private',price_cents=10,approved=True,owner_only=True)
@@ -185,3 +186,45 @@ class WebPortalTests(TestCase):
             private=LiveBroadcast.objects.create(owner=self.v,title='Private',private=True,price_cents=10,status='active')
             form.update(action='live_join',id=str(private.pk))
             self.assertEqual(self.c.post('/web/session-room/',form,secure=True,HTTP_REFERER='https://'+HOST+'/web/?view=live').status_code,404)
+            with patch.dict(os.environ,{'RELAXIA_WEB_PILOT_PUBLIC_ID':self.v.profile.public_id}):
+                rotated=self.c.get(endpoint,secure=True,HTTP_X_LIVE_CONTROL=config['control'])
+                self.assertIn(rotated.status_code,(401,403))
+                self.assertNotIn(KEY,self.c.session)
+
+
+
+    def test_15_other_existing_account_denied_browser_but_native_login_unchanged(self):
+        import json
+        self.assertEqual(self.post({'action':'login','email':'other@example.invalid','password':PASS}).status_code,400)
+        self.assertNotIn(KEY,self.c.session)
+        response=self.c.post('/api/login',json.dumps({'email':'other@example.invalid','password':PASS}),content_type='application/json',secure=True)
+        self.assertEqual(response.status_code,200,response.content)
+        raw=response.json()['token']
+        native=self.c.get('/api/me',secure=True,HTTP_AUTHORIZATION='Bearer '+raw)
+        self.assertEqual(native.status_code,200)
+        self.assertEqual(native.json()['id'],self.v.pk)
+
+    def test_16_pilot_config_rotation_revokes_existing_browser_session_media_and_bridge(self):
+        original=self.asset('reel','video/mp4')
+        reel=Reel.objects.create(owner=self.v,media=original,video_url='https://example.invalid/preview',price_cents=0,approved=True)
+        self.assertEqual(self.signin().status_code,302)
+        marker=self.c.session[KEY]['marker']
+        endpoint=f'/web/asset/reel/{reel.pk}/original/'
+        self.assertEqual(self.get(endpoint).status_code,200)
+        with patch.dict(os.environ,{'RELAXIA_WEB_PILOT_PUBLIC_ID':self.v.profile.public_id,'RELAXIA_WEB_FULL_ENABLED':'1'}):
+            self.assertEqual(self.get(endpoint).status_code,404)
+            self.assertEqual(self.json_action('store',method='GET').status_code,401)
+            self.assertNotContains(self.get('/web/?view=profile'),'Test Member')
+            self.assertFalse(SessionToken.objects.filter(pk=marker).exists())
+        self.assertNotContains(self.get('/web/?view=profile'),'Test Member')
+
+    def test_17_missing_or_invalid_public_id_and_pilot_mode_close_all_web_routes(self):
+        self.signin()
+        for env in ({'RELAXIA_WEB_PILOT_PUBLIC_ID':''},{'RELAXIA_WEB_PILOT_PUBLIC_ID':'0'},
+                    {'RELAXIA_WEB_PILOT_PUBLIC_ID':'１２３４５'},{'RELAXIA_WEB_PILOT_PUBLIC_ID':'12345,67890'},
+                    {'RELAXIA_WEB_PILOT_ONLY':'0'}):
+            with patch.dict(os.environ,{**env,'RELAXIA_WEB_FULL_ENABLED':'1'}):
+                self.assertEqual(self.get().status_code,404)
+                self.assertEqual(self.json_action('store',method='GET').status_code,404)
+                self.assertEqual(self.get('/web/asset/reel/1/original/').status_code,404)
+                self.assertEqual(self.c.post('/web/session-room/',{'action':'live_start','csrfmiddlewaretoken':self.c.cookies['csrftoken'].value},secure=True,HTTP_REFERER='https://'+HOST+'/web/').status_code,404)

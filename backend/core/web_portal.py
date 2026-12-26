@@ -36,16 +36,24 @@ HOSTS = {'relaxia.space', 'relaxia-mobile-production.up.railway.app'}
 MAX_ROWS = 24
 
 
+def pilot_public_id():
+    """Mandatory single-account pilot; fail closed on missing/malformed config."""
+    if os.environ.get('RELAXIA_WEB_PILOT_ONLY') != '1':
+        return ''
+    raw = os.environ.get('RELAXIA_WEB_PILOT_PUBLIC_ID', '')
+    return raw if re.fullmatch(r'[1-9][0-9]{4}', raw, flags=re.ASCII) else ''
+
+
 def enabled(request):
     return (os.environ.get('RELAXIA_WEB_ENABLED') == '1' and
-            os.environ.get('RELAXIA_WEB_VERIFIED') == '1' and request.is_secure() and
-            request.get_host() in HOSTS)
+            os.environ.get('RELAXIA_WEB_VERIFIED') == '1' and bool(pilot_public_id()) and
+            request.is_secure() and request.get_host() in HOSTS)
 
 
 def signup_enabled():
-    # This is existing mobile registration policy, not an email-verified identity claim.
-    return (os.environ.get('RELAXIA_WEB_SIGNUP_ENABLED') == '1' and
-            os.environ.get('RELAXIA_WEB_SIGNUP_POLICY_VERIFIED') == '1')
+    # Public account creation requires a separately reviewed rollout. Pilot
+    # permits only one existing authenticated user, even if signup flags are set.
+    return False
 
 
 def download_url():
@@ -78,7 +86,9 @@ def limit(key, cap):
 def permitted(user):
     enforce(user)
     # Browser customer portal does not create admin sessions or elevated media grants.
-    if user.is_staff or user.is_superuser or blocked(user, 'ban') or not Profile.objects.filter(user=user).exists():
+    allowed_id = pilot_public_id()
+    if (not allowed_id or user.is_staff or user.is_superuser or blocked(user, 'ban') or
+            not Profile.objects.filter(user=user,public_id=allowed_id).exists()):
         raise views.ApiError('account_restricted',403)
     live.eligible(user)  # same adult policy and live viewer eligibility
 
