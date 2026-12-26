@@ -92,6 +92,16 @@ jobs:
           assert total>0 and fail==0 and skipped==0
           print('Native regression tests:',total,'failures:',fail,'skipped:',skipped)
           PY
+      - name: Diagnose failed synthetic studio fixture only
+        if: failure()
+        run: |
+          python3 - <<'PY'
+          import pathlib,xml.etree.ElementTree as ET
+          for p in pathlib.Path('app/build/test-results/testDebugUnitTest').glob('TEST-*PublishingStudioFlowTest.xml'):
+              root=ET.parse(p).getroot()
+              for fail in root.findall('.//failure'):
+                  print((fail.attrib.get('message') or '')[:10000])
+          PY
       - name: Build unsigned candidate with API and website gates false
         run: |
           gradle :app:assembleRelease -PLAYALI_API_URL=https://relaxia-mobile-production.up.railway.app -PRELAXIA_API_DOMAIN_VERIFIED=false -PRELAXIA_WEBSITE_VERIFIED=false -PRELAXIA_UNSIGNED_BUILD=true -PRELAXIA_NATIVE_LIVE_POC=false --no-daemon --stacktrace

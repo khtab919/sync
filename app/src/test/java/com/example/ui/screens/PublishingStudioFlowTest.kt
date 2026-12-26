@@ -100,8 +100,9 @@ class PublishingStudioFlowTest {
         assertTrue(calls.isEmpty())
         capture("02-image-details")
         compose.onNodeWithText("نشر الآن").performClick()
-        compose.waitUntil(15_000){bodies.size==1}
+        compose.waitUntil(15_000){compose.onAllNodesWithText("تم النشر بنجاح").fetchSemanticsNodes().isNotEmpty()}
         compose.onNodeWithText("تم النشر بنجاح").assertIsDisplayed()
+        assertEquals(1,bodies.size)
         assertEquals(mediaId,bodies.single().getString("media_id"))
         assertEquals("صورة تجريبية",bodies.single().getString("caption"))
         assertEquals(listOf("/health/","/api/uploads","/api/uploads/fixture-upload/chunk","/api/uploads/fixture-upload/finish","/api/paid-posts"),calls.toList())
@@ -129,9 +130,10 @@ class PublishingStudioFlowTest {
         ctx.getSharedPreferences("publish_draft_"+account+"_reel",0).edit()
             .putString("videoSource",uri.toString()).putString("reelUri",uri.toString())
             .putString("start","2").putString("end","10").putFloat("coverSecond",3f).commit()
-        val starts=CopyOnWriteArrayList<JSONObject>();val posts=CopyOnWriteArrayList<JSONObject>()
+        val starts=CopyOnWriteArrayList<JSONObject>();val posts=CopyOnWriteArrayList<JSONObject>();val calls=CopyOnWriteArrayList<String>()
         val cover="36eaa88a-181a-4aa7-8894-61d729a87ad1"
         val api=LayaliApi("https://fixture.invalid",fixtureRequest={path,method,body->
+            calls.add(path)
             when{
                 path=="/health/"->JSONObject().put("upload_version",3)
                 path=="/api/uploads"->{starts.add(JSONObject(body!!.toString()));JSONObject().put("id",body.getString("purpose")).put("offset",0)}
@@ -152,8 +154,17 @@ class PublishingStudioFlowTest {
         assertTrue(starts.isEmpty())
         capture("05-reel-details")
         compose.onNodeWithText("نشر الآن").performClick()
-        compose.waitUntil(15_000){posts.size==1}
+        try {
+            compose.waitUntil(15_000){
+                // Query semantics to drive the Android main/Compose UI scheduler
+                // while upload acknowledges chunks on Dispatchers.Main.
+                compose.onAllNodesWithText("تم النشر بنجاح").fetchSemanticsNodes().isNotEmpty()
+            }
+        }catch(e:Exception){
+            throw AssertionError("Synthetic video stages: "+calls.toList()+"; starts="+starts.size+"; posts="+posts.size+"; "+compose.onRoot().printToString(),e)
+        }
         compose.onNodeWithText("تم النشر بنجاح").assertIsDisplayed()
+        assertEquals(1,posts.size)
         assertEquals(2,starts.size);assertEquals(2,starts[0].getInt("clip_start"));assertEquals(10,starts[0].getInt("clip_end"))
         assertEquals("reel",starts[0].getString("purpose"));assertEquals("offer",starts[1].getString("purpose"))
         assertEquals(mediaId,posts[0].getString("media_id"));assertEquals(cover,posts[0].getString("cover_id"))
@@ -194,7 +205,7 @@ class PublishingStudioFlowTest {
         compose.setContent{MyApplicationTheme(darkTheme=true){SellerPublishScreen(api,initialPhoto=true,accountId=account,back={})}}
         waitForReady();compose.onNodeWithText("متابعة").performClick()
         compose.onNodeWithText("نشر الآن").performClick()
-        compose.waitUntil(10_000){sent.contains("/api/uploads")}
+        compose.waitUntil(10_000){compose.onAllNodesWithText("إلغاء · حفظ المسودة").fetchSemanticsNodes().isNotEmpty()&&sent.contains("/api/uploads")}
         compose.onNodeWithText("إلغاء · حفظ المسودة").assertIsEnabled().performClick()
         compose.waitUntil(10_000){compose.onAllNodesWithText("نشر الآن").fetchSemanticsNodes().isNotEmpty()}
         compose.onNodeWithText("نشر الآن").assertIsEnabled()
