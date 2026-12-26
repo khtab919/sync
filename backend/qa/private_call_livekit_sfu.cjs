@@ -26,16 +26,33 @@ async function roomExists(id){
   await page.waitForURL('**/room');await page.waitForFunction(()=>typeof callRoom!=='undefined');
   assert.equal(await page.evaluate(()=>config.transport),'livekit');return page;
  }
+ async function diagnostic(page){return page.evaluate(()=>({stopped,joining,mediaReady,connected:callRoom?.state||null,participants:callRoom?.remoteParticipants.size||0,failures,reconnecting:!!reconnectSince,captureCalls:qaCaptureCalls,status:$('state').textContent}))}
  async function actualRtp(page,video){
-  await page.waitForFunction(async video=>{
-   if(!callRoom||callRoom.state!=='connected'||!mediaReady)return false;
-   const p=callRoom.remoteParticipants.get(expectedPeer);if(!p)return false;
-   for(const source of [Track.Source.Microphone,...(video?[Track.Source.Camera]:[])]){
-    const t=p.getTrackPublication(source)?.track;if(!t||t.mediaStreamTrack.readyState!=='live')return false;
-    const stats=await t.getRTCStatsReport();if(!stats||![...stats.values()].some(x=>x.type==='inbound-rtp'&&x.bytesReceived>0&&x.packetsReceived>0))return false;
-   }
-   return true;
-  },video,{timeout:40000})
+  const until=Date.now()+40000;let consecutive=0,lastSignature='';
+  while(Date.now()<until){
+   const sample=await page.evaluate(async video=>{
+    const room=callRoom;if(!room||room.state!=='connected'||!mediaReady||stopped)return null;
+    const p=room.remoteParticipants.get(expectedPeer);if(!p||room.remoteParticipants.size!==1)return null;
+    const sids=[];
+    for(const source of [Track.Source.Microphone,...(video?[Track.Source.Camera]:[])]){
+     const pub=p.getTrackPublication(source),t=pub?.track;if(!t||t.mediaStreamTrack.readyState!=='live')return null;
+     let stats;try{stats=await t.getRTCStatsReport()}catch(_){return null}
+     // The SDK may unsubscribe while getRTCStatsReport is pending. A stale
+     // inbound sample is not evidence for the current connected publication.
+     if(callRoom!==room||room.state!=='connected'||p.getTrackPublication(source)?.track!==t||t.mediaStreamTrack.readyState!=='live')return null;
+     if(!stats||![...stats.values()].some(x=>x.type==='inbound-rtp'&&x.bytesReceived>0&&x.packetsReceived>0))return null;
+     sids.push(pub.trackSid);
+    }
+    if(callRoom!==room||room.state!=='connected'||!mediaReady||!started)return null;
+    return {signature:sids.join(':'),cameraCount:room.localParticipant.videoTrackPublications.size,peers:room.remoteParticipants.size};
+   },video);
+   if(sample&&sample.cameraCount===(video?1:0)&&sample.peers===1){
+    consecutive=sample.signature===lastSignature?consecutive+1:1;lastSignature=sample.signature;
+    if(consecutive>=3)return sample;
+   }else{consecutive=0;lastSignature=''}
+   await new Promise(r=>setTimeout(r,250))
+  }
+  throw Error('Current private call RTP not stable: '+JSON.stringify(await diagnostic(page)));
  }
  try{
   for(const mode of ['audio','video']){
@@ -48,13 +65,10 @@ async function roomExists(id){
    assert.equal((await api(2,'/api/calls/'+call.id+'/ticket',{})).status,404,'third account cannot obtain ticket');
    assert.equal((await api(1,'/api/calls/'+call.id,{action:'accept'})).status,200);
    const callee=await open(1,call.id);
-   for(const page of [caller,callee])await actualRtp(page,mode==='video');
+   await Promise.all([caller,callee].map(page=>actualRtp(page,mode==='video')));
    assert.equal(await roomExists(call.id),true);
-   for(const page of [caller,callee]){
-    assert.equal(await page.evaluate(()=>callRoom.remoteParticipants.size),1);
-    assert.equal(await page.evaluate(()=>callRoom.localParticipant.videoTrackPublications.size),mode==='video'?1:0);
-    assert.ok(await page.evaluate(()=>!!started));
-   }
+   await Promise.all([caller,callee].map(page=>actualRtp(page,mode==='video')));
+   console.log('PASS current accepted pair '+mode+' bidirectional RTP and camera policy on stable live publications');
    // Gateway also rejects the same previously-issued access token after end.
    const access=await caller.evaluate(()=>api('POST',{kind:'media_token',data:{}}));
    const gateway=()=>contexts[0].request.get(base+'/api/live/authorize',{headers:{'X-Forwarded-Uri':'/rtc?access_token='+access.token}});
