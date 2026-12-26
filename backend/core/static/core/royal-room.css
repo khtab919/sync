@@ -299,3 +299,27 @@ html[data-theme] body.audio-mode #stage.royal-room .room-portrait.has-ornament .
   left:var(--portrait-art-left)!important;top:var(--portrait-art-top)!important;
   transform:none!important; border-radius:0!important; aspect-ratio:1;
 }
+
+/* The legacy compact footer specified a 45px flex basis for .bottom. Its
+   two rows then overflowed upward into the actual transcript on 320px.
+   The footer must measure its own children, including the sixth music
+   control when available, rather than compress or position them. */
+html[data-theme] body.audio-mode #stage.royal-room footer .bottom {
+  position:relative!important; inset:auto!important; transform:none!important;
+  flex:0 0 auto!important; min-height:0!important; max-height:none!important;
+  height:auto!important; width:100%!important; box-sizing:border-box;
+  justify-content:flex-start!important; align-items:stretch!important;
+  overflow:visible!important;
+}
+html[data-theme] body.audio-mode #stage.royal-room footer .bottom #composer {
+  position:relative!important; inset:auto!important; transform:none!important;
+  flex:0 0 auto!important; margin:0!important; min-height:48px!important;
+}
+html[data-theme] body.audio-mode #stage.royal-room footer .bottom .quick-actions {
+  position:relative!important; inset:auto!important; transform:none!important;
+  flex:0 0 auto!important; min-height:0!important; height:auto!important;
+  max-height:none!important; margin:0!important;
+}
+html[data-theme] body.audio-mode.ime-open #stage.royal-room footer .bottom .quick-actions {
+  display:none!important;
+}
