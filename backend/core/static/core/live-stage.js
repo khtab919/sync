@@ -73,6 +73,11 @@ if(config.mode==='audio'&&transcript){
 }
 let roomMusicMuted=false,roomMusicBackground=false;
 let state={},speaking=false,activating=false,latestGift=0,haveGiftBaseline=false,giftQueue=[],effectBusy=false,giftKey=null,giftPending=null,quality=720,serverOffset=0;
+const qualityPilot=config.videoQualityPilot===true&&config.mode==='video'&&window.RelaxiaVideoQuality;
+const pilotPlan=qualityPilot?qualityPilot.plan(navigator):null;
+if(pilotPlan)quality=pilotPlan.maxHeight;
+function pilotCapture(){return qualityPilot.capture(Math.min(quality,pilotPlan.maxHeight),facing)}
+function pilotPublish(track){return qualityPilot.publish(LivekitClient,pilotPlan,track?.mediaStreamTrack?.getSettings?.())}
 // Keep the current gift recipient list in sync with server-approved speakers.
 let activeGiftRecipientSync=null;
 const roomMusic=window.RelaxiaRoomAudio?.create({
@@ -169,13 +174,13 @@ async function configurePublishing(){
 async function prepareTracks(){
  releasePrepared();mediaFault=false;mediaReady=false;$('connection').classList.remove('media-fault');$('retryMedia').hidden=true;$('status').textContent='جارٍ تجهيز الكاميرا والميكروفون…';
  const sources=state.publish_sources||(config.mode==='audio'?['microphone']:['microphone','camera']);
- preparedTracks=await RelaxiaMedia.prepare({sdk:LivekitClient,video:sources.includes('camera')&&!cameraOff,facing,isClosed:()=>closed||leaving,render:track=>renderTrack(track,{identity:'local-preview'},true),report:(stage,outcome)=>diagnostic(stage,outcome)});
+ preparedTracks=await RelaxiaMedia.prepare({sdk:LivekitClient,video:sources.includes('camera')&&!cameraOff,facing,...(pilotPlan?{resolution:pilotCapture().resolution}:{}),isClosed:()=>closed||leaving,render:track=>renderTrack(track,{identity:'local-preview'},true),report:(stage,outcome)=>diagnostic(stage,outcome)});
 }
 async function enableTracks(){
  try{
   let roomVideo=null;
   for(const track of preparedTracks){
-   const publication=await room.localParticipant.publishTrack(track,{source:track.kind===Track.Kind.Video?Track.Source.Camera:Track.Source.Microphone});
+   const publication=await room.localParticipant.publishTrack(track,{source:track.kind===Track.Kind.Video?Track.Source.Camera:Track.Source.Microphone,...(pilotPlan&&track.kind===Track.Kind.Video?pilotPublish(track):{})});
    if(!publication||!publication.track)throw Error('publication_missing');
    if(track.kind===Track.Kind.Video){
     track.detach().forEach(el=>el.closest('.tile')?.remove());
@@ -205,7 +210,7 @@ async function connect(token){
  if(config.owner||speaking){await prepareTracks();if(!token){const fresh=await api({action:'token'});state.can_publish=fresh.can_publish;state.publish_sources=fresh.publish_sources;if(!fresh.can_publish){releasePrepared();throw Error('stage_unavailable')}token=fresh.token;}else if(state.can_publish===false){releasePrepared();throw Error('stage_unavailable')}}
  token=token||config.token;
  if(closed||leaving){releasePrepared();return}
- room=new Room({adaptiveStream:true,dynacast:true,audioCaptureDefaults:{echoCancellation:true,noiseSuppression:true,autoGainControl:true},videoCaptureDefaults:{resolution:{width:1280,height:720,frameRate:30},facingMode:facing},publishDefaults:{simulcast:false,videoEncoding:{maxBitrate:1500000,maxFramerate:30}}});
+ room=new Room({adaptiveStream:true,dynacast:true,audioCaptureDefaults:{echoCancellation:true,noiseSuppression:true,autoGainControl:true},videoCaptureDefaults:pilotPlan?pilotCapture():{resolution:{width:1280,height:720,frameRate:30},facingMode:facing},publishDefaults:pilotPlan?pilotPublish():{simulcast:false,videoEncoding:{maxBitrate:1500000,maxFramerate:30}}});
  let identityRefresh;
  const sessionRoom=room;
  room.on(RoomEvent.DataReceived,(_bytes,participant,_kind,topic)=>{
@@ -624,7 +629,7 @@ function moreSheet(){
   async()=>{await api({action:'end'});stop('انتهى البث')}
  ),'danger');
 }
-function qualitySheet(){const box=sheet('جودة الفيديو','choices');note(box,'تتكيّف جودة النقل تلقائيًا. 1080p تعتمد على الكاميرا والجهاز والشبكة.');for(const q of [360,720,1080])button(box,q+'p',async()=>{const track=room.localParticipant.getTrackPublication(Track.Source.Camera)?.track;if(!track)throw Error('camera_unavailable');await track.restartTrack({resolution:{width:Math.round(q*16/9),height:q,frameRate:q===360?20:30},facingMode:facing});quality=q;$('sheet').close()})}
+function qualitySheet(){const box=sheet('جودة الفيديو','choices');note(box,pilotPlan?'الحد الأقصى وفق الجهاز والشبكة؛ يختار النقل الطبقة الملائمة تلقائيًا.':'تتكيّف جودة النقل تلقائيًا. 1080p تعتمد على الكاميرا والجهاز والشبكة.');for(const q of (pilotPlan?[360,720].filter(q=>q<=pilotPlan.maxHeight):[360,720,1080]))button(box,q+'p',async()=>{const track=room.localParticipant.getTrackPublication(Track.Source.Camera)?.track;if(!track)throw Error('camera_unavailable');if(pilotPlan&&(closed||leaving||roomMusicBackground||cameraOff||state.can_publish===false))throw Error('camera_unavailable');await track.restartTrack(pilotPlan?qualityPilot.capture(q,facing):{resolution:{width:Math.round(q*16/9),height:q,frameRate:q===360?20:30},facingMode:facing});quality=q;$('sheet').close()})}
 function playEffects(){
  if(effectBusy||!giftQueue.length||closed||leaving)return;
  effectBusy=true;
@@ -866,7 +871,7 @@ $('mute').onclick=async()=>{
  }
 };
 $('camera').onclick=async()=>{try{await room.localParticipant.setCameraEnabled(cameraOff);cameraOff=!cameraOff;$('camera').textContent=cameraOff?'تشغيل الفيديو':'إيقاف الفيديو';if(!cameraOff){const track=room.localParticipant.getTrackPublication(Track.Source.Camera)?.track;if(track)renderTrack(track,room.localParticipant,true)}else document.querySelectorAll('.tile').forEach(t=>{if(t.dataset.identity===room.localParticipant.identity)t.remove()});layout()}catch(e){message(e)}};
-$('switch').onclick=async()=>{try{const next=facing==='user'?'environment':'user';await room.localParticipant.getTrackPublication(Track.Source.Camera)?.track?.restartTrack({facingMode:next});facing=next;document.querySelectorAll('.tile').forEach(t=>{if(t.dataset.identity===room.localParticipant.identity)t.querySelector('video').style.transform=facing==='user'?'scaleX(-1)':''})}catch(e){$('status').textContent='الكاميرا الأخرى غير متاحة'}};
+$('switch').onclick=async()=>{try{if(pilotPlan&&(closed||leaving||roomMusicBackground||cameraOff||!speaking||state.can_publish===false))return;const next=facing==='user'?'environment':'user';await room.localParticipant.getTrackPublication(Track.Source.Camera)?.track?.restartTrack(pilotPlan?qualityPilot.capture(quality,next):{facingMode:next});facing=next;document.querySelectorAll('.tile').forEach(t=>{if(t.dataset.identity===room.localParticipant.identity)t.querySelector('video').style.transform=facing==='user'?'scaleX(-1)':''})}catch(e){$('status').textContent='الكاميرا الأخرى غير متاحة'}};
 $('exit').onclick=()=>{if(config.owner){confirmActionSheet('إنهاء البث','مغادرتك تنهي البث لجميع المشاهدين. هل تريد الإنهاء؟',async()=>{await api({action:'end'});leave()})}else leave()};
 $('speaker').onclick=async()=>{
  speakerMuted=!speakerMuted;updateSpeakerControl();

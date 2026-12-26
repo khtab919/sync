@@ -67,6 +67,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
+      - run: node --test backend/qa/live_video_quality_policy_test.cjs
       - run: node --test backend/qa/live_media_test.cjs
       - run: node --test backend/qa/gift_cinema_test.cjs
       - name: Test actual WebRTC audio and video through TURN
@@ -133,14 +134,14 @@ jobs:
           CADDY
           docker run -d --name relaxia-live-sfu --read-only --tmpfs /tmp:size=32m --network host -v "$RUNNER_TEMP/livekit-smoke.yaml:/etc/livekit.yaml:ro" livekit/livekit-server:v1.13.11 --config /etc/livekit.yaml
           docker run -d --name relaxia-live-gateway --network host -v "$RUNNER_TEMP/live-caddy:/etc/caddy/Caddyfile:ro" caddy:2
-          python backend/qa/live_smoke_server.py &
+          LAYALI_LIVE_VIDEO_QUALITY_ENABLED=1 python backend/qa/live_smoke_server.py &
           live_server_pid=$!
           trap 'kill "$live_server_pid" 2>/dev/null || true; docker logs relaxia-live-sfu | tail -30; docker logs relaxia-live-gateway | tail -20; docker rm -f relaxia-live-sfu relaxia-live-gateway >/dev/null 2>&1 || true' EXIT
           for attempt in $(seq 1 60); do
             if curl --fail --silent http://127.0.0.1:8880/health/ >/dev/null; then break; fi
             sleep 1
           done
-          NODE_PATH="$RUNNER_TEMP/rtc-node/node_modules" node backend/qa/live_smoke.cjs
+          LAYALI_LIVE_VIDEO_QUALITY_ENABLED=1 LAYALI_LIVE_BANDWIDTH_TEST=1 NODE_PATH="$RUNNER_TEMP/rtc-node/node_modules" node backend/qa/live_smoke.cjs
           NODE_PATH="$RUNNER_TEMP/rtc-node/node_modules" node backend/qa/room_audio_public_sfu.cjs
           NODE_PATH="$RUNNER_TEMP/rtc-node/node_modules" node backend/qa/private_call_livekit_sfu.cjs
           test "$(docker inspect -f '{{.HostConfig.ReadonlyRootfs}}' relaxia-live-sfu)" = true
