@@ -97,13 +97,14 @@ async function checkTranscript(browser,w,h,theme){
   return {log:rect(log),last:rect(last),footer:rect(footer),composer:rect($('composer')),
     scroll:log.scrollTop,max:log.scrollHeight-log.clientHeight,portrait:portraits,
     overflow:log.scrollWidth-log.clientWidth,
-    row:rect(log.querySelector('.comment-bubble:nth-child(2)')),
+    row:rect(log.querySelector('[data-comment-id="112"]')),longRow:rect(log.querySelector('[data-comment-id="105"]')),
     bg:getComputedStyle(footer).backgroundColor,seat:getComputedStyle($('audioStage')).display};
  });
  const check=(g,height)=>{
   assert.ok(g.log.bottom<=g.footer.y+1 && g.last.bottom<=g.log.bottom+1 && g.log.bottom<=g.composer.y+1,JSON.stringify(g));
   assert.ok(g.composer.bottom<=height+1 && g.composer.h>=47 && g.overflow<=1,JSON.stringify(g));
   assert.ok(g.row.h<=43,'normal one-line row should be compact '+JSON.stringify(g.row));
+  assert.ok(g.longRow.h>=g.row.h && g.longRow.x>=g.log.x-1 && g.longRow.right<=g.log.right+1,'long comment wraps within transcript '+JSON.stringify(g.longRow));
   assert.ok(g.portrait.length>=3,'must test actual header/seat/comments frame');
   for(const {outer,face,art} of g.portrait){
    assert.ok(Math.abs(face.x+face.w/2-outer.x-outer.w/2)<1.6&&Math.abs(face.y+face.h/2-outer.y-outer.h/2)<1.6,JSON.stringify({outer,face}));
