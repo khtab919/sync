@@ -23,6 +23,16 @@ def enqueue(user_id,key,category,target,title,seconds=86400):
     for device in PushDevice.objects.filter(user_id=user_id,enabled=True,user__is_active=True):
         PushDelivery.objects.get_or_create(device=device,event_key=key,defaults={'recipient_id':user_id,'category':category,'target':str(target),'title':title,'expires_at':now+timedelta(seconds=seconds)})
 
+def _ringing_call(row):
+    from .models import InternalCall
+    from .platform_features import blocked
+    from uuid import UUID
+    try:call_id=UUID(str(row.target))
+    except (TypeError,ValueError):return None
+    call=InternalCall.objects.filter(pk=call_id,callee_id=row.recipient_id,status='ringing',
+        caller__is_active=True,callee__is_active=True).select_related('caller','callee').first()
+    return call if call and call.mode in ('audio','video') and not blocked(call.callee,call.caller) else None
+
 def send_one():
     # No credentials: leave the outbox intact and report unconfigured status.
     project=os.environ.get('FCM_PROJECT_ID','')
@@ -40,17 +50,25 @@ def send_one():
             peer=get_user_model().objects.filter(pk=row.target).first()
             if not peer or blocked(row.recipient,peer):
                 row.failed=True;row.save(update_fields=['failed']);return True
-        if row.category=='calls':
-            from .models import InternalCall
-            if not InternalCall.objects.filter(pk=row.target,callee_id=row.recipient_id,status='ringing').exists():
-                row.failed=True;row.save(update_fields=['failed']);return True
+        if row.category=='calls' and not _ringing_call(row):
+            row.failed=True;row.save(update_fields=['failed']);return True
         row.attempts+=1;row.available_at=now+timedelta(minutes=2);row.save(update_fields=['attempts','available_at'])
     try:
         import google.auth
         from google.auth.transport.requests import Request as AuthRequest
         credentials,_=google.auth.default(scopes=['https://www.googleapis.com/auth/firebase.messaging'])
         credentials.refresh(AuthRequest())
-        message={'token':device.token,'data':{'category':row.category,'target':row.target,'account_id':str(row.recipient_id),'title':row.title,'event_id':str(row.pk)},'android':{'priority':'HIGH','ttl':str(max(1,int((row.expires_at-timezone.now()).total_seconds())))+'s'}}
+        data={'category':row.category,'target':row.target,'account_id':str(row.recipient_id),'title':row.title,'event_id':str(row.pk)}
+        if row.category=='calls':
+            # The client receives only an account-bound call reference, verified
+            # mode and absolute short expiry, never peer PII or room credentials.
+            call=_ringing_call(row)
+            if (not call or row.expires_at<=timezone.now() or not PushDevice.objects.filter(
+                pk=device.pk,user_id=row.recipient_id,token=device.token,enabled=True).exists()):
+                PushDelivery.objects.filter(pk=row.pk,sent_at__isnull=True).update(failed=True)
+                return True
+            data.update(call_mode=call.mode,expires_at_ms=str(int(row.expires_at.timestamp()*1000)))
+        message={'token':device.token,'data':data,'android':{'priority':'HIGH','ttl':str(max(1,int((row.expires_at-timezone.now()).total_seconds())))+'s'}}
         # Data-only: Android checks the current account before showing an alert.
         req=Request('https://fcm.googleapis.com/v1/projects/'+project+'/messages:send',data=json.dumps({'message':message}).encode(),headers={'Authorization':'Bearer '+credentials.token,'Content-Type':'application/json'},method='POST')
         with urlopen(req,timeout=15) as response:response.read(65536)

@@ -56,7 +56,7 @@ def get_call(user, call_id, locked=False):
 
 
 def call_json(row):
-    return {'id': row.pk, 'caller_id': row.caller_id, 'callee_id': row.callee_id, 'caller_name':getattr(getattr(row.caller,'profile',None),'display_name','') or row.caller.username, 'callee_name':getattr(getattr(row.callee,'profile',None),'display_name','') or row.callee.username, 'mode': row.mode, 'status': row.status, 'ringing_at':row.ringing_at, 'caller_avatar':getattr(getattr(row.caller,'profile',None),'avatar_url',''), 'callee_avatar':getattr(getattr(row.callee,'profile',None),'avatar_url','')}
+    return {'id': row.pk, 'caller_id': row.caller_id, 'callee_id': row.callee_id, 'caller_name':getattr(getattr(row.caller,'profile',None),'display_name','') or row.caller.username, 'callee_name':getattr(getattr(row.callee,'profile',None),'display_name','') or row.callee.username, 'mode': row.mode, 'status': row.status, 'notification_actions_version':1, 'ringing_at':row.ringing_at, 'caller_avatar':getattr(getattr(row.caller,'profile',None),'avatar_url',''), 'callee_avatar':getattr(getattr(row.callee,'profile',None),'avatar_url','')}
 
 
 @endpoint(['GET', 'POST'])
@@ -111,6 +111,13 @@ def call_detail(request, call_id):
                 raise ApiError('invalid_action')
             if action in ('accept', 'reject') and request.actor.pk != row.callee_id:
                 raise ApiError('call_action_forbidden', 403)
+            # A notification acts on one ringing invitation, never a call
+            # another device has already accepted. Older clients remain valid.
+            expected=request.payload.get('expected_status')
+            if expected is not None:
+                if expected!='ringing' or action not in ('accept','reject'):
+                    raise ApiError('invalid_action')
+                if row.status!='ringing':raise ApiError('call_finished',409)
             if action == 'accept':
                 if row.status not in LIVE:
                     raise ApiError('call_finished', 409)
