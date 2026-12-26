@@ -48,3 +48,28 @@ internal fun freshReelPlaybackUrl(
         else null
     } catch (_: Exception) { null }
 }
+
+/** Only the server's explicit eligible service may be offered from a reel. */
+internal fun reelBookingOffer(row: JSONObject, viewerId: Int): JSONObject? {
+    val ownerId = row.positiveServerId("owner_id") ?: return null
+    if (viewerId <= 0 || ownerId == viewerId || row.opt("locked") != false ||
+        row.optBoolean("owner_only") || row.optInt("price_cents", -1) != 0) return null
+    val offer = row.optJSONObject("booking_service") ?: return null
+    return offer.takeIf {
+        it.positiveServerId("id") != null && it.optString("title").isNotBlank() &&
+            it.optString("category") in setOf("خدمة", "جلسة")
+    }
+}
+
+internal fun exactReelBookingDetail(response: JSONObject, reelId: Int, serviceId: Int, ownerId: Int, viewerId: Int): JSONObject? {
+    val items = response.optJSONArray("items") ?: return null
+    if (items.length() != 1) return null
+    val row = items.optJSONObject(0) ?: return null
+    if (row.positiveServerId("id") != reelId || row.positiveServerId("owner_id") != ownerId) return null
+    val detail = reelBookingOffer(row, viewerId) ?: return null
+    return detail.takeIf {
+        it.positiveServerId("id") == serviceId && it.positiveServerId("source_reel_id") == reelId &&
+            it.positiveServerId("owner_id") == ownerId && it.optLong("price_cents", -1L) > 0 &&
+            it.optInt("duration_minutes", 0) in 1..1440
+    }
+}

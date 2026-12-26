@@ -27,12 +27,14 @@ import java.util.concurrent.CopyOnWriteArrayList
 class ReelProfileNavigationTest {
     @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
     private val requests = CopyOnWriteArrayList<String>()
+    private val actionPayloads = CopyOnWriteArrayList<JSONObject>()
     private fun list(vararg items: JSONObject) = JSONObject().put("items", JSONArray(items.toList()))
     private fun person(id: Int, name: String) = JSONObject().put("id",id).put("public_id","12345")
         .put("display_name",name).put("level",1).put("following",false)
-    private fun openFixture(owner: Any?, refresh: (() -> JSONObject)? = null, result: () -> JSONObject = { person(82,"صاحب المقطع التجريبي") }) {
+    private fun openFixture(owner: Any?, refresh: (() -> JSONObject)? = null, bookingOffer: JSONObject? = null, preferenceResult: ((JSONObject)->JSONObject)? = null, result: () -> JSONObject = { person(82,"صاحب المقطع التجريبي") }) {
         val reel = JSONObject().put("id",31).put("owner_name","صاحب المقطع التجريبي")
-            .put("video_url","").put("locked",false).put("following",false).put("caption","مقطع تجريبي")
+            .put("video_url","").put("locked",false).put("price_cents",0).put("following",false).put("caption","مقطع تجريبي")
+        if (bookingOffer != null) reel.put("booking_service",bookingOffer)
         if (owner != null) reel.put("owner_id",owner)
         val session = object: SessionStore {
             override fun read() = "synthetic-session-not-real-credentials"
@@ -40,12 +42,17 @@ class ReelProfileNavigationTest {
             override fun clear() = Unit
         }
         val origin="https://fixture.invalid"
-        val api=LayaliApi(origin,session,fixtureRequest={ path, _, _ ->
+        val api=LayaliApi(origin,session,fixtureRequest={ path, method, payload ->
             requests.add(path)
             when {
                 path == "/api/me" -> person(71,"حساب الاختبار")
                 path == "/api/creators/82" -> result()
                 path == "/api/reels?reel_id=31" && refresh != null -> refresh()
+                path == "/api/reels/31/action" && method=="POST" && preferenceResult!=null -> {
+                    val actual=payload ?: error("Missing synthetic action payload")
+                    actionPayloads.add(JSONObject(actual.toString()))
+                    preferenceResult(actual)
+                }
                 path.startsWith("/api/reels") -> list(reel)
                 path == "/api/wallet" -> JSONObject().put("available_cents",0)
                 path == "/health/" -> JSONObject()
@@ -64,6 +71,95 @@ class ReelProfileNavigationTest {
         compose.onAllNodesWithContentDescription("فتح ملف صاحب الريل").fetchSemanticsNodes().isNotEmpty()
     }
     private fun tapAvatar() = compose.onNodeWithContentDescription("فتح ملف صاحب الريل").performClick()
+
+    private fun bookingSummary() = JSONObject().put("id",91).put("title","درس لغة تجريبي").put("category","خدمة")
+    private fun bookingResponse(serviceId:Int=91) = list(JSONObject().put("id",31).put("owner_id",82)
+        .put("locked",false).put("price_cents",0).put("booking_service", bookingSummary()
+            .put("id",serviceId).put("owner_id",82).put("source_reel_id",31)
+            .put("price_cents",100).put("duration_minutes",30).put("description","وصف درس تجريبي")))
+
+    @Test fun ordinaryReelShowsActualCaptionAndNeverOffersBooking() {
+        openFixture(82)
+        compose.onNodeWithText("مقطع تجريبي").assertIsDisplayed()
+        compose.onNodeWithText("فيديو").assertIsDisplayed()
+        compose.onNodeWithText("احجز الآن").assertDoesNotExist()
+    }
+
+    @Test fun serviceReelReadsExactCurrentDetailBeforeAnyBooking() {
+        openFixture(82, refresh={ bookingResponse() }, bookingOffer=bookingSummary())
+        compose.onNodeWithText("درس لغة تجريبي").assertIsDisplayed()
+        compose.onNodeWithText("احجز الآن").performClick()
+        waitText("حجز الخدمة")
+        compose.onNodeWithText("وصف درس تجريبي").assertIsDisplayed()
+        assertEquals(1, requests.count { it == "/api/reels?reel_id=31" })
+        assertFalse(requests.any { it == "/api/bookings" })
+    }
+
+    @Test fun mismatchedServiceFailsClosedBeforeBooking() {
+        openFixture(82, refresh={ bookingResponse(92) }, bookingOffer=bookingSummary())
+        compose.onNodeWithText("احجز الآن").performClick()
+        waitText("الخدمة غير متاحة حاليًا.")
+        compose.onNodeWithText("حجز الخدمة").assertDoesNotExist()
+        assertFalse(requests.any { it == "/api/bookings" })
+    }
+
+
+    private fun openReelOptions() {
+        compose.onNodeWithContentDescription("خيارات الريل").performClick()
+        waitText("خيارات الريل")
+    }
+
+    @Test fun optionsSaveReflectsOnlyConfirmedServerBoolean() {
+        openFixture(82, preferenceResult={ payload ->
+            JSONObject().put("saved",payload.optBoolean("enabled")).put("hidden",false)
+        })
+        openReelOptions()
+        compose.onNodeWithText("حفظ الريل").performClick()
+        compose.waitUntil(10_000){compose.onAllNodesWithText("حفظ الريل").fetchSemanticsNodes().isEmpty()}
+        openReelOptions()
+        compose.onNodeWithText("إزالة من المحفوظات").assertIsDisplayed().performClick()
+        compose.waitUntil(10_000){actionPayloads.size==2}
+        assertEquals(listOf(true,false),actionPayloads.map{it.optBoolean("enabled")})
+        assertTrue(actionPayloads.all{it.optString("action")=="saved"})
+    }
+
+    @Test fun unacknowledgedHideNeverRemovesReelOrClosesOptions() {
+        openFixture(82, preferenceResult={ JSONObject().put("saved",false).put("hidden",false) })
+        openReelOptions()
+        compose.onNodeWithText("غير مهتم بهذا الريل").performClick()
+        waitText("لم يؤكد الخادم اختيارك. أعد المحاولة.")
+        compose.onNodeWithText("غير مهتم بهذا الريل").assertIsDisplayed()
+        assertEquals(1,actionPayloads.size)
+        assertEquals("hidden",actionPayloads[0].optString("action"))
+        compose.onNodeWithText("إغلاق").performClick()
+        waitAvatar()
+    }
+
+    @Test fun confirmedHideRemovesExactlyTheShownReel() {
+        openFixture(82, preferenceResult={ JSONObject().put("saved",false).put("hidden",true) })
+        openReelOptions()
+        compose.onNodeWithText("غير مهتم بهذا الريل").performClick()
+        compose.waitUntil(10_000){compose.onAllNodesWithContentDescription("فتح ملف صاحب الريل").fetchSemanticsNodes().isEmpty()}
+        assertEquals(1,actionPayloads.size)
+        assertEquals("hidden",actionPayloads[0].optString("action"))
+    }
+
+    @Test fun reportOptionOpensPrefilledFormWithoutSubmitting() {
+        openFixture(82)
+        openReelOptions()
+        compose.onNodeWithText("الإبلاغ عن الريل").performClick()
+        waitText("سبب البلاغ")
+        compose.onNodeWithText("رقم العنصر").assertExists()
+        compose.onNodeWithText("31").assertExists()
+        assertFalse(requests.contains("/api/reports"))
+    }
+
+    @Test fun ownReelNeverOffersSelfReport() {
+        openFixture(71)
+        openReelOptions()
+        compose.onNodeWithText("الإبلاغ عن الريل").assertDoesNotExist()
+    }
+
     @Test fun actualAvatarOpensCreatorAndReturnsToCachedReel() {
         openFixture(82)
         val before=requests.count { it.startsWith("/api/reels") }

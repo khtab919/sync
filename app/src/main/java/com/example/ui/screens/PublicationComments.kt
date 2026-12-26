@@ -12,6 +12,7 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Send
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -28,10 +29,12 @@ import kotlinx.coroutines.launch
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun PublicationComments(
-    api:LayaliApi,kind:String,id:Int,count:Long?=null,onCount:(Long)->Unit={},stacked:Boolean=false
+    api:LayaliApi,kind:String,id:Int,count:Long?=null,onCount:(Long)->Unit={},stacked:Boolean=false,darkOverlay:Boolean=false
 ){
     var open by remember(kind,id){mutableStateOf(false)}
-    TextButton({open=true},modifier=Modifier.heightIn(min=48.dp),contentPadding=PaddingValues(horizontal=2.dp)){
+    TextButton({open=true},modifier=Modifier.heightIn(min=48.dp),
+        colors=if(darkOverlay)ButtonDefaults.textButtonColors(contentColor=Color.White) else ButtonDefaults.textButtonColors(),
+        contentPadding=PaddingValues(horizontal=2.dp)){
         if(stacked)Column(horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(2.dp)){
             Icon(Icons.Rounded.ChatBubbleOutline,"التعليقات",Modifier.size(20.dp))
             Text(count?.let{"تعليق $it"}?:"التعليقات",style=MaterialTheme.typography.labelSmall,maxLines=1)

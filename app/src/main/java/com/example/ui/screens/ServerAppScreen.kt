@@ -1423,6 +1423,14 @@ internal fun ServerAppScreenContent(baseUrl: String, testApi: LayaliApi? = null)
                                     ))
                                 },
                                 api = api,
+                                onBookingDone = { open("الحجوزات"); notice = "حُجز المبلغ بانتظار قبول مقدم الخدمة." },
+                                onReport = {
+                                    val owner=row.positiveServerId("owner_id")
+                                    val viewer=profile.positiveServerId("id")
+                                    if (owner!=null && viewer!=null && owner!=viewer && api.token!=null) {
+                                        reportKind="reel"; reportId=reelId.toString(); reason=""; open("إرسال بلاغ")
+                                    }
+                                },
                                 onHidden = {rows=rows.filterNot{it.optInt("id")==row.optInt("id")}},
                                 viewerId = profile.optInt("id"),
                                 onUnlocked = { changed ->
@@ -2515,6 +2523,8 @@ private fun ReelItemView(
     api: LayaliApi,
     viewerId: Int,
     onHidden: () -> Unit = {},
+    onBookingDone: () -> Unit = {},
+    onReport: () -> Unit = {},
     onUnlocked: (JSONObject) -> Unit = {}
 ) {
     val locked = row.optBoolean("locked")
@@ -2545,7 +2555,33 @@ private fun ReelItemView(
     var likeCount by remember(row.optInt("id")) { mutableIntStateOf(row.optInt("like_count")) }
     var likeBusy by remember(row.optInt("id")) { mutableStateOf(false) }
     var likeError by remember(row.optInt("id")) { mutableStateOf("") }
+
     val scope = rememberCoroutineScope()
+    var bookingDetail by remember(reelId, viewerId) { mutableStateOf<JSONObject?>(null) }
+    var bookingBusy by remember(reelId, viewerId) { mutableStateOf(false) }
+    var bookingError by remember(reelId, viewerId) { mutableStateOf("") }
+    var bookingUnavailable by remember(reelId, viewerId) { mutableStateOf(false) }
+    var resumeAfterBooking by remember(reelId, viewerId) { mutableStateOf(false) }
+    val currentActive by rememberUpdatedState(active)
+    val bookingOffer = reelBookingOffer(row, viewerId).takeUnless { bookingUnavailable }
+    LaunchedEffect(active) { if (!active) bookingDetail = null }
+    bookingDetail?.let { detail ->
+        ModalBottomSheet(onDismissRequest = {
+            bookingDetail = null
+            if (currentActive) isPlaying = resumeAfterBooking
+        }) {
+            Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState())
+                .navigationBarsPadding().padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text(detail.optString("category"), style = MaterialTheme.typography.labelLarge)
+                Text(detail.optString("title"), style = MaterialTheme.typography.titleLarge)
+                Text(detail.optString("description"))
+                ServiceBookingButton(api, detail) {
+                    bookingDetail = null
+                    onBookingDone()
+                }
+            }
+        }
+    }
     var heartPulse by remember { mutableIntStateOf(0) }
     var showHeart by remember { mutableStateOf(false) }
     fun setLike(enabled: Boolean) {
@@ -2592,18 +2628,74 @@ private fun ReelItemView(
         }){Text("تأكيد الدفع")}},
         dismissButton={TextButton(onClick={unlockDialog=false}){Text("إلغاء")}}
     )
-    var actions by remember { mutableStateOf(false) }
-    var saved by remember(row.optInt("id")) { mutableStateOf(row.optBoolean("saved")) }
-    var actionBusy by remember { mutableStateOf(false) }
-    fun preference(action:String,enabled:Boolean){
-        if(actionBusy)return
-        actionBusy=true
-        scope.launch{try{api.request("/api/reels/${row.optInt("id")}/action","POST",JSONObject().put("action",action).put("enabled",enabled));if(action=="hidden")onHidden()else saved=enabled;actions=false}catch(e:Exception){likeError="تعذّر حفظ اختيارك."}finally{actionBusy=false}}
+    var actions by remember(reelId) { mutableStateOf(false) }
+    var saved by remember(reelId) { mutableStateOf(row.optBoolean("saved")) }
+    var actionBusy by remember(reelId) { mutableStateOf(false) }
+    var actionError by remember(reelId) { mutableStateOf("") }
+    LaunchedEffect(reelId,row.optBoolean("saved")) {
+        if (!actionBusy && row.has("saved")) saved=row.optBoolean("saved")
     }
-    if(actions)AlertDialog(onDismissRequest={actions=false},title={Text("خيارات الريل")},text={Column{
-        TextButton(enabled=!actionBusy,onClick={preference("saved",!saved)}){Text(if(saved)"إزالة من المحفوظات"else"حفظ الريل")}
-        TextButton(enabled=!actionBusy,onClick={preference("hidden",true)}){Text("غير مهتم بهذا الريل")}
-    }},confirmButton={TextButton(onClick={actions=false}){Text("إغلاق")}})
+    val shareReference=reelShareReference(row,api.origin)
+    fun shareReel() {
+        val safe=shareReference ?: return
+        try {
+            val shareIntent=Intent(Intent.ACTION_SEND).apply {
+                type="text/plain"
+                putExtra(Intent.EXTRA_TEXT,safe)
+            }
+            context.startActivity(Intent.createChooser(shareIntent,"مشاركة"))
+        } catch (_:Exception) { likeError="تعذّرت مشاركة الرابط." }
+    }
+    fun preference(action:String,enabled:Boolean){
+        val id=reelId ?: return
+        if(actionBusy || action !in setOf("saved","hidden"))return
+        actionBusy=true;actionError=""
+        scope.launch {
+            try {
+                val response=api.request("/api/reels/$id/action","POST",
+                    JSONObject().put("action",action).put("enabled",enabled))
+                // Both save and hide must be confirmed by the authoritative
+                // server boolean, not inferred from a successful HTTP status.
+                if(response.opt(action) != enabled) {
+                    actionError="لم يؤكد الخادم اختيارك. أعد المحاولة."
+                } else if(action=="hidden" && enabled) {
+                    actions=false;onHidden()
+                } else {
+                    saved=enabled;actions=false
+                }
+            } catch(e:CancellationException) { throw e }
+            catch(_:Exception) { actionError="تعذّر حفظ اختيارك. أعد المحاولة." }
+            finally { actionBusy=false }
+        }
+    }
+    if(actions) {
+        val sheetState=rememberModalBottomSheetState(skipPartiallyExpanded=true,
+            confirmValueChange={target -> target!=SheetValue.Hidden || !actionBusy})
+        ModalBottomSheet(onDismissRequest={if(!actionBusy)actions=false},sheetState=sheetState) {
+            Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState())
+                .navigationBarsPadding().padding(horizontal=20.dp,vertical=8.dp),
+                verticalArrangement=Arrangement.spacedBy(6.dp)) {
+                Text("خيارات الريل",style=MaterialTheme.typography.titleLarge,fontWeight=FontWeight.Bold)
+                ReelOptionsAction(if(saved)Icons.Rounded.Bookmark else Icons.Rounded.BookmarkBorder,
+                    if(saved)"إزالة من المحفوظات" else "حفظ الريل",
+                    if(saved)"أزل الفيديو من قائمتك الخاصة" else "شاهد الفيديو لاحقًا من المحفوظات",
+                    !actionBusy && reelId!=null){preference("saved",!saved)}
+                ReelOptionsAction(Icons.Rounded.VisibilityOff,"غير مهتم بهذا الريل",
+                    "أخفِ هذا الفيديو من مقترحاتك",!actionBusy && reelId!=null){preference("hidden",true)}
+                if(shareReference!=null)ReelOptionsAction(Icons.Rounded.Share,"مشاركة الريل",
+                    "مشاركة الرابط العام الآمن",!actionBusy){actions=false;shareReel()}
+                if(viewerId>0 && reelId!=null && row.positiveServerId("owner_id")?.let{it!=viewerId}==true)
+                    ReelOptionsAction(Icons.Rounded.Flag,"الإبلاغ عن الريل",
+                        "افتح نموذج البلاغ قبل الإرسال",!actionBusy){actions=false;onReport()}
+                if(actionBusy) LinearProgressIndicator(Modifier.fillMaxWidth())
+                if(actionError.isNotBlank())Text(actionError,color=MaterialTheme.colorScheme.error)
+                OutlinedButton({actions=false},enabled=!actionBusy,modifier=Modifier.fillMaxWidth().heightIn(min=48.dp)){
+                    Text("إغلاق")
+                }
+                Spacer(Modifier.height(8.dp))
+            }
+        }
+    }
 
 
     LaunchedEffect(active) { isPlaying = active }
@@ -2881,6 +2973,48 @@ private fun ReelItemView(
                     Icon(Icons.Rounded.Verified, "حساب موثق", tint = Color(0xFFDCE8FD), modifier = Modifier.size(17.dp))
                 }
             }
+            val caption = (row.opt("caption") as? String)?.trim().orEmpty()
+            val title = bookingOffer?.optString("title") ?: caption
+            Text(bookingOffer?.optString("category") ?: "فيديو",
+                color = Color(0xFFD7E5FA), fontSize = 12.sp, fontWeight = FontWeight.Medium)
+            if (title.isNotBlank()) Text(title, color = Color.White, fontSize = 16.sp,
+                fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            if (bookingOffer != null && active && reelId != null) {
+                Button(enabled = !bookingBusy,
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                    shape = RoundedCornerShape(18.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF244DB3), contentColor = Color.White),
+                    onClick = {
+                    val serviceId = bookingOffer.positiveServerId("id")
+                    val ownerId = row.positiveServerId("owner_id")
+                    val session = api.token
+                    if (!bookingBusy && serviceId != null && ownerId != null && session != null) {
+                        bookingBusy = true; bookingError = ""
+                        scope.launch {
+                            try {
+                                val response = api.request("/api/reels?reel_id=$reelId")
+                                if (!currentActive || api.token != session || actions) return@launch
+                                val detail = exactReelBookingDetail(response, reelId, serviceId, ownerId, viewerId)
+                                if (detail == null) {
+                                    bookingUnavailable = true
+                                    bookingError = "الخدمة غير متاحة حاليًا."
+                                } else {
+                                    resumeAfterBooking = isPlaying
+                                    isPlaying = false
+                                    bookingDetail = detail
+                                }
+                            } catch (e: CancellationException) { throw e }
+                            catch (_: Exception) { bookingError = "تعذّر التحقق من الخدمة. أعد المحاولة." }
+                            finally { bookingBusy = false }
+                        }
+                    }
+                }) {
+                    Icon(Icons.Rounded.EventAvailable, null, Modifier.size(18.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text(if (bookingBusy) "جارٍ التحقق" else "احجز الآن", fontWeight = FontWeight.SemiBold)
+                }
+            }
+            if (bookingError.isNotBlank()) Text(bookingError, color = Color(0xFFFFC5C5), fontSize = 12.sp)
             // Keep the avatar profile action without showing names over the video.
             if (viewerId > 0 && row.has("following") && row.optInt("owner_id") != viewerId && row.optInt("owner_id") > 0) {
                 OutlinedButton(
@@ -2909,7 +3043,7 @@ private fun ReelItemView(
             if (followError.isNotBlank()) Text(followError, color = Color(0xFFFFC5C5), fontSize = 11.sp)
         }
 
-        IconButton(onClick={actions=true},modifier=Modifier.align(Alignment.TopEnd).padding(top=12.dp,end=12.dp).background(Color(0xDC101D37), CircleShape)){Icon(Icons.Rounded.MoreVert,"خيارات الريل",tint=Color.White)}
+        IconButton(onClick={if(active && bookingDetail==null){actions=true;actionError=""}},modifier=Modifier.align(Alignment.TopEnd).padding(top=12.dp,end=12.dp).size(48.dp).background(Color(0xDC101D37), CircleShape)){Icon(Icons.Rounded.MoreVert,"خيارات الريل",tint=Color.White)}
         // Floating Action Buttons (Bottom End)
         Column(
             modifier = Modifier
@@ -2918,7 +3052,11 @@ private fun ReelItemView(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(9.dp)
         ) {
-            if(row.optBoolean("comments_allowed",true))PublicationComments(api,"reel",row.optInt("id"))
+            var commentCount by remember(row.optInt("id")) {
+                mutableStateOf(row.optLong("comment_count",-1).takeIf { it >= 0 })
+            }
+            if(row.optBoolean("comments_allowed",true))PublicationComments(api,"reel",row.optInt("id"),
+                count=commentCount,onCount={commentCount=it},stacked=true,darkOverlay=true)
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 IconButton(
                     onClick = { setLike(!liked) },
@@ -2928,7 +3066,8 @@ private fun ReelItemView(
                     Icon(if (liked) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
                         if(row.optInt("owner_id")==viewerId)"عدد الإعجابات بريلزك" else "إعجاب بالريل", tint = if (liked) Color(0xFFFF6B80) else Color.White)
                 }
-                Text(likeCount.toString(), color = Color.White, fontSize = 11.sp)
+                Text(likeCount.toString(), color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                Text(if (row.optInt("owner_id") == viewerId) "الإعجابات" else "إعجاب", color = Color(0xFFE2EAFE), fontSize = 10.sp)
                 if (likeError.isNotBlank()) Text(likeError, color = Color(0xFFFFB3BA), fontSize = 9.sp)
             }
             Column(
@@ -2953,24 +3092,33 @@ private fun ReelItemView(
                 Text("محادثة", color = Color.White, fontSize = 10.sp)
             }
 
-            val share=reelShareReference(row,api.origin)
-            if(share!=null)Column(
+            if(shareReference!=null)Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
-                modifier = Modifier.clickable {
-                    try {
-                        val shareIntent = Intent(Intent.ACTION_SEND).apply {
-                            type = "text/plain"
-                            putExtra(Intent.EXTRA_TEXT,share)
-                        }
-                        context.startActivity(Intent.createChooser(shareIntent,"مشاركة"))
-                    }catch(_:Exception){likeError="تعذّرت مشاركة الرابط."}
-                }
+                modifier = Modifier.clickable(onClick = { shareReel() })
             ) {
                 Surface(color=Color(0xDC101D37),shape=CircleShape,modifier=Modifier.size(48.dp)){
                     Box(contentAlignment=Alignment.Center){Icon(Icons.Rounded.Share,"مشاركة",tint=Color.White,modifier=Modifier.size(20.dp))}
                 }
                 Spacer(Modifier.height(2.dp))
                 Text("مشاركة",color=Color.White,fontSize=10.sp)
+            }
+        }
+    }
+}
+
+@Composable
+private fun ReelOptionsAction(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    title:String, description:String, enabled:Boolean, onClick:()->Unit
+) {
+    Surface(onClick=onClick,enabled=enabled,shape=RoundedCornerShape(16.dp),
+        color=MaterialTheme.colorScheme.surfaceVariant,modifier=Modifier.fillMaxWidth().heightIn(min=56.dp)) {
+        Row(Modifier.padding(horizontal=14.dp,vertical=10.dp),verticalAlignment=Alignment.CenterVertically,
+            horizontalArrangement=Arrangement.spacedBy(12.dp)) {
+            Icon(icon,null,tint=MaterialTheme.colorScheme.primary,modifier=Modifier.size(23.dp))
+            Column(Modifier.weight(1f)) {
+                Text(title,fontWeight=FontWeight.SemiBold,style=MaterialTheme.typography.bodyMedium)
+                Text(description,style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
     }

@@ -77,6 +77,7 @@ internal fun commerceError(e: Exception): String = when(e.message) {
     "already_seller" -> "حسابك مفعّل كبائع بالفعل."
     "live_not_configured", "live_server_unavailable" -> "خادم البث غير جاهز. تحقق من نشر التحديث."
     "invalid_booking_action" -> "تغيّرت حالة الطلب؛ حدّث الصفحة."
+    "reel_booking_service_unavailable" -> "تغيّرت أهلية الخدمة. حدّث قائمة الخدمات أو اختر فيديو عاديًا."
     "financial_review_required" -> "تحتاج هذه العملية مراجعة الإدارة."
     "paid_booking_required" -> "يلزم حجز جلسة وقبولها قبل بدء الاتصال المدفوع."
     "paid_price_changed" -> "تغيّر السعر؛ حدّث المحادثة وأكّد السعر الجديد."
@@ -245,6 +246,41 @@ private fun PublicationEditor(api:LayaliApi, mode:String, accountId:Int, returnT
     var caption by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(drafts.getString("caption","").orEmpty()) }
     var reelPaid by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(drafts.getBoolean("reelPaid",false)) }
     var reelPrice by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(drafts.getString("reelPrice","").orEmpty()) }
+    // Ordinary remains the default. A booking reel needs a fresh, explicitly
+    // reviewed service belonging to this account, never just a typed link.
+    var bookingMode by androidx.compose.runtime.saveable.rememberSaveable(accountId) { mutableStateOf(false) }
+    var bookingServiceId by androidx.compose.runtime.saveable.rememberSaveable(accountId) { mutableIntStateOf(0) }
+    var bookingChoices by remember(accountId) { mutableStateOf<List<JSONObject>>(emptyList()) }
+    var bookingChoicesReady by remember(accountId) { mutableStateOf(false) }
+    var bookingChoicesLoading by remember(accountId) { mutableStateOf(false) }
+    var bookingChoicesError by remember(accountId) { mutableStateOf("") }
+    var bookingChoiceRevision by remember(accountId) { mutableIntStateOf(0) }
+    LaunchedEffect(reel,accountId,bookingMode,bookingChoiceRevision) {
+        if (!reel || !bookingMode) return@LaunchedEffect
+        bookingChoicesReady=false; bookingChoicesLoading=true; bookingChoicesError=""; bookingChoices=emptyList()
+        try {
+            val result=api.request("/api/reels?booking_choices=1")
+            if (result.optInt("booking_choices_version") != 1 || result.opt("enabled") != true) {
+                bookingChoicesError="الحجز من الريلز غير متاح حاليًا."
+                bookingServiceId=0
+                return@LaunchedEffect
+            }
+            val items=result.optJSONArray("items")
+            bookingChoices=(0 until (items?.length() ?: 0)).mapNotNull { items?.optJSONObject(it) }
+                .filter { item -> item.positiveServerId("id") != null &&
+                    item.positiveServerId("owner_id")==accountId &&
+                    item.optString("title").isNotBlank() && item.optString("category") in setOf("خدمة","جلسة") &&
+                    item.optLong("price_cents",-1)>0 && item.optInt("duration_minutes",0) in 1..1440 }
+                .distinctBy { it.positiveServerId("id") }
+            if (bookingChoices.none { it.positiveServerId("id")==bookingServiceId }) bookingServiceId=0
+            bookingChoicesReady=true
+        } catch (e: CancellationException) { throw e }
+        catch (_: Exception) { bookingChoicesError="تعذّر تحميل خدماتك. أعد المحاولة."; bookingServiceId=0 }
+        finally { bookingChoicesLoading=false }
+    }
+    val bookingSelectionValid = !reel || !bookingMode || (bookingChoicesReady && !bookingChoicesLoading &&
+        bookingServiceId>0 && bookingChoices.any { it.positiveServerId("id")==bookingServiceId } && !reelPaid && !privatePost)
+
     var duration by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(drafts.getString("duration","30").orEmpty()) }
     var terms by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(drafts.getString("terms","").orEmpty()) }
     var price by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(drafts.getString("price","").orEmpty()) }
@@ -373,11 +409,13 @@ private fun PublicationEditor(api:LayaliApi, mode:String, accountId:Int, returnT
     val validOffer = title.trim().length >= 3 && description.trim().length >= 10 &&
         duration.toIntOrNull() in 1..1440 && validMoney
     val validReelPrice = !reelPaid || reelPrice.toIntOrNull() in 1..1000000
-    val publishEnabled = !busy && publicationMediaReady(selectedMedia) &&
+    val publishEnabled = !busy && bookingSelectionValid && publicationMediaReady(selectedMedia) &&
         (if(reel||photo) validReelPrice else validOffer)
     val readinessHint = when {
         !publicationMediaReady(selectedMedia) && pendingUri.isNotBlank() -> "جهّز الملف المختار أولًا."
         !publicationMediaReady(selectedMedia) -> if (reel) "اختر فيديو MP4 للبدء." else "أضف صورة للبدء."
+        reel && bookingMode && !bookingSelectionValid -> if (reelPaid || privatePost)
+            "ريلز الحجز يجب أن يكون مجانيًا ومتاحًا للجميع." else "اختر خدمة مراجَعة ومتاحة للحجز."
         (reel || photo) && !validReelPrice -> "أدخل سعر فتح صالحًا بالكوينز."
         !reel && !photo && title.trim().length < 3 -> "العنوان يحتاج إلى 3 أحرف على الأقل."
         !reel && !photo && description.trim().length < 10 -> "الوصف يحتاج إلى 10 أحرف على الأقل."
@@ -454,6 +492,37 @@ private fun PublicationEditor(api:LayaliApi, mode:String, accountId:Int, returnT
                         OutlinedButton({ uploadDraft(android.net.Uri.parse(pendingUri),false) },modifier=Modifier.fillMaxWidth()) { Text(if(mediaFailure)"إعادة محاولة الرفع" else "رفع الملف المختار") }
                     }
                     if(reel||photo) {
+                        if(reel) Surface(shape=RoundedCornerShape(16.dp),color=MaterialTheme.colorScheme.surface,
+                            border=BorderStroke(1.dp,MaterialTheme.colorScheme.outlineVariant)) {
+                            Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement=Arrangement.spacedBy(8.dp)) {
+                                Text("نوع الريلز",fontWeight=FontWeight.Bold,style=MaterialTheme.typography.titleSmall)
+                                Row(Modifier.fillMaxWidth().selectableGroup(),horizontalArrangement=Arrangement.spacedBy(6.dp)) {
+                                    PublishSegment("فيديو عادي",!bookingMode,!busy,Modifier.weight(1f)){
+                                        bookingMode=false;bookingServiceId=0
+                                    }
+                                    PublishSegment("احجز الآن",bookingMode,!busy,Modifier.weight(1f)){bookingMode=true}
+                                }
+                                if(bookingMode) {
+                                    Text("اختر من خدماتك المعتمدة. الزر يفتح تفاصيل الخدمة، ولا يُحجز مبلغ عند مشاهدة الفيديو.",
+                                        style=MaterialTheme.typography.bodySmall)
+                                    if(bookingChoicesLoading) LinearProgressIndicator(Modifier.fillMaxWidth())
+                                    if(bookingChoicesError.isNotBlank()) Text(bookingChoicesError,color=MaterialTheme.colorScheme.error)
+                                    if(bookingChoicesReady && bookingChoices.isEmpty()) {
+                                        Text("لا توجد خدمة مؤهلة حاليًا. اكتب نوع الخدمة وعنوانها في تبويب خدمة أو منتج، ثم انتظر مراجعة الإدارة.",
+                                            style=MaterialTheme.typography.bodySmall)
+                                        OutlinedButton({changeMode("service")},enabled=!busy){Text("إنشاء خدمة للمراجعة")}
+                                    }
+                                    bookingChoices.forEach { service ->
+                                        val id=service.positiveServerId("id") ?: return@forEach
+                                        PublishSegment(service.optString("title"),bookingServiceId==id,!busy,
+                                            Modifier.fillMaxWidth()){bookingServiceId=id}
+                                    }
+                                    TextButton({bookingChoiceRevision++},enabled=!busy&&!bookingChoicesLoading){Text("تحديث خدماتي")}
+                                    if(reelPaid || privatePost) Text("اجعل الريل مجانيًا واختر الجميع لتفعيل الحجز.",
+                                        color=MaterialTheme.colorScheme.error,style=MaterialTheme.typography.bodySmall)
+                                }
+                            }
+                        }
                         if(reel && videoSource.isNotBlank()){
                             Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
                                 PublishInput(clipStart,{clipStart=it.filter(Char::isDigit).take(3);reelJson="{}";reelUri=videoSource},"البداية بالثواني",numeric=true,modifier=Modifier.weight(1f),enabled=!busy)
@@ -572,6 +641,7 @@ private fun PublicationEditor(api:LayaliApi, mode:String, accountId:Int, returnT
                                         JSONObject().put("media_id", selectedMedia.getString("id")).put("owner_only",privatePost).put("comments_allowed",allowComments).put("cover_id",coverId)
                                             .put("caption", caption.trim())
                                             .put("price_cents", if(reelPaid)reelPrice.toInt()else 0)
+                                            .apply { if(reel && bookingMode) put("booking_service_id",bookingServiceId) }
                                     )
                                 } else {
                                     api.request(
@@ -588,7 +658,7 @@ private fun PublicationEditor(api:LayaliApi, mode:String, accountId:Int, returnT
                                 if(publicationConfirmed(response)) {
                                     publishedJson=response.toString();showPhoto=false;publishKey=java.util.UUID.randomUUID().toString();coverId="";clipStart="";clipEnd=""
                                     if(photo){caption="";reelPaid=false;reelPrice=""}
-                                    if(reel) { videoSource="";reelJson = "{}"; caption = "";reelPaid=false;reelPrice="" }
+                                    if(reel) { videoSource="";reelJson = "{}"; caption = "";reelPaid=false;reelPrice="";bookingMode=false;bookingServiceId=0 }
                                     else {
                                         offerJson = "{}"; title = ""; description = ""
                                         price = ""; duration = "30"; terms = ""
