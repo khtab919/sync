@@ -6,7 +6,7 @@ permissions:
   contents: read
 jobs:
   private-candidate:
-    if: github.ref == 'refs/heads/review/relaxia-1140-native-private-unsigned-20261226'
+    if: github.ref == 'refs/heads/review/relaxia-1140-native-private-unsigned-20261226' && !contains(github.event.head_commit.message, '[preview-only]')
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -234,7 +234,11 @@ jobs:
           PY
       - name: Capture real Android UI in synthetic fixture only
         run: |
-          gradle :app:testDebugUnitTest --tests com.example.ui.screens.Reel1140SyntheticPreviewTest -PLAYALI_API_URL=https://qa.invalid -PRELAXIA_UNSIGNED_BUILD=true -PRELAXIA_NATIVE_LIVE_POC=false --no-daemon --stacktrace
+          gradle :app:testDebugUnitTest --tests 'com.example.ui.screens.Reel1140SyntheticPreviewTest.ordinaryReelAndOptionsPreview' --tests 'com.example.ui.screens.Reel1140SyntheticPreviewTest.serviceReelPreview' --tests 'com.example.ui.screens.Reel1140SyntheticPreviewTest.creatorTypeSelectorPreview' -PLAYALI_API_URL=https://qa.invalid -PRELAXIA_UNSIGNED_BUILD=true -PRELAXIA_NATIVE_LIVE_POC=false --no-daemon --stacktrace
+      - name: Capture actual options dialog independently
+        if: always()
+        run: |
+          gradle :app:testDebugUnitTest --tests 'com.example.ui.screens.Reel1140SyntheticPreviewTest.actualOptionsDialogPreview' -PLAYALI_API_URL=https://qa.invalid -PRELAXIA_UNSIGNED_BUILD=true -PRELAXIA_NATIVE_LIVE_POC=false --no-daemon --stacktrace
       - name: Encrypt any actual rendered synthetic UI PNGs
         if: always()
         run: |
@@ -278,7 +282,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: Relaxia-11.7.40-encrypted-synthetic-previews
+          name: Relaxia-11.7.40-encrypted-synthetic-cover-previews
           path: ${{ runner.temp }}/relaxia-preview.cms
           if-no-files-found: ignore
           retention-days: 1
