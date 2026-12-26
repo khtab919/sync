@@ -109,6 +109,39 @@ class StageTests(TestCase):
         LivePK.objects.filter(broadcast=row).update(ends_at=timezone.now()-timedelta(seconds=1))
         data['request_key']=str(uuid.uuid4());self.assertEqual(self.event(row,data,self.viewer).status_code,200)
         self.assertEqual(self.request(f'/api/live/{row.pk}/events').json()['pk']['scores'],[0,100])
+    def test_actual_host_and_guest_gift_earnings_allow_withdrawal_without_publishing(self):
+        row=self.stage()
+        Profile.objects.filter(user_id__in=[self.owner.pk,self.other.pk,self.viewer.pk]).update(publishing_allowed=False)
+        self.event(row,{'action':'seat_request','mode':'audio'},self.other)
+        self.event(row,{'action':'seat_decision','user_id':self.other.pk,'approve':True})
+        LiveAdmission.objects.filter(broadcast=row,user=self.other).update(connected=True)
+        self.parts.append({'identity':str(LiveAdmission.objects.get(broadcast=row,user=self.other).pk),'tracks':[{'type':'AUDIO','muted':False}]})
+        for target in (self.owner,self.other):
+            data={'action':'gift','gift_code':'rose','price_cents':100,'confirmed':True,'request_key':str(uuid.uuid4()),'recipient_id':target.pk}
+            for _ in range(2):self.assertEqual(self.event(row,data,self.viewer).status_code,200)
+            wallet=self.request('/api/wallet',user=target).json()
+            self.assertIs(wallet['withdrawal_eligible'],True);self.assertEqual(wallet['withdrawable_coins'],80)
+            req={'network':'usdttrc20','destination':'T'+'A'*33,'amount_cents':81,'request_key':str(uuid.uuid4())}
+            self.assertEqual(self.request('/api/withdrawals',req,target).status_code,409)
+            req.update(amount_cents=60,request_key=str(uuid.uuid4()))
+            self.assertEqual(self.request('/api/withdrawals',req,target).status_code,201)
+            self.assertEqual(self.request('/api/withdrawals',req,target).status_code,200)
+            saved=Wallet.objects.get(user=target)
+            self.assertEqual((saved.balance_cents,saved.earned_coins,saved.reserved_cents),(80,80,60))
+            self.assertEqual(Withdrawal.objects.filter(user=target,status='pending').count(),1)
+            self.assertFalse(Profile.objects.get(user=target).publishing_allowed)
+        self.assertEqual(LiveGiftEvent.objects.count(),2)
+        self.assertFalse(self.request('/api/wallet',user=self.viewer).json()['withdrawal_eligible'])
+        self.assertEqual(self.request('/api/withdrawals',dict(req,request_key=str(uuid.uuid4())),self.viewer).status_code,403)
+        self.assertEqual(self.event(row,dict(data,recipient_id=self.viewer.pk,request_key=str(uuid.uuid4())),self.viewer).status_code,400)
+        self.assertEqual(LiveGiftEvent.objects.count(),2)
+        AccountSanction.objects.create(user=self.owner,actor=self.other,kind='withdrawals',reason='synthetic review')
+        self.assertFalse(self.request('/api/wallet',user=self.owner).json()['withdrawal_eligible'])
+        self.assertEqual(self.request('/api/withdrawals',dict(req,amount_cents=10,request_key=str(uuid.uuid4())),self.owner).status_code,403)
+        AdminFeature.objects.update_or_create(key='withdrawals',defaults={'enabled':False})
+        self.assertFalse(self.request('/api/wallet',user=self.other).json()['withdrawal_eligible'])
+        self.assertEqual(self.request('/api/withdrawals',dict(req,amount_cents=10,request_key=str(uuid.uuid4())),self.other).status_code,503)
+
     def test_gift_price_tampering_self_gifting_and_disabled_gifts_are_rejected(self):
         row=self.stage();data={'action':'gift','gift_code':'star','price_cents':1,'confirmed':True,'request_key':str(uuid.uuid4())}
         self.assertEqual(self.event(row,data,self.viewer).status_code,409)
@@ -294,3 +327,18 @@ class StageConcurrencyTests(TransactionTestCase):
         from django.test import Client
         def send(_):return Client().post(f'/api/live/{row.pk}/events',json.dumps(data),content_type='application/json',HTTP_AUTHORIZATION='Bearer '+self.tokens[self.viewer.pk]).status_code
         self.assertEqual(self.race(send),[200,200]);self.assertEqual(LiveGiftEvent.objects.count(),1);self.assertEqual(Wallet.objects.get(user=self.viewer).balance_cents,900);self.assertEqual(Wallet.objects.get(user=self.owner).balance_cents,80)
+
+    def test_concurrent_host_withdrawals_cannot_overreserve_earned_gift(self):
+        LiveGiftDefinition.objects.get_or_create(code='rose',defaults={'name':'وردة','symbol':'🌹','price_cents':100,'effect':'simple'})
+        row=self.stage()
+        Profile.objects.filter(user=self.owner).update(publishing_allowed=False)
+        gift={'action':'gift','gift_code':'rose','price_cents':100,'confirmed':True,'request_key':str(uuid.uuid4())}
+        self.assertEqual(self.event(row,gift,self.viewer).status_code,200)
+        from django.test import Client
+        def submit(_):
+            body={'network':'usdttrc20','destination':'T'+'A'*33,'amount_cents':60,'request_key':str(uuid.uuid4())}
+            return Client().post('/api/withdrawals',json.dumps(body),content_type='application/json',HTTP_AUTHORIZATION='Bearer '+self.tokens[self.owner.pk]).status_code
+        self.assertEqual(sorted(self.race(submit)),[201,409])
+        wallet=Wallet.objects.get(user=self.owner)
+        self.assertEqual((wallet.balance_cents,wallet.earned_coins,wallet.reserved_cents),(80,80,60))
+        self.assertEqual(Withdrawal.objects.filter(user=self.owner,status='pending').count(),1)

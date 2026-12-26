@@ -59,6 +59,24 @@ class WalletV2Tests(TestCase):
             json.dumps(body), content_type='application/json',
             HTTP_X_NOWPAYMENTS_SIG=signature)
 
+    def test_existing_seller_booking_earnings_and_adult_gate(self):
+        from django.db import transaction
+        from django.utils import timezone
+        from datetime import date
+        from . import finance
+        Wallet.objects.filter(user=self.user).update(balance_cents=0,earned_coins=0)
+        Wallet.objects.filter(user=self.other).update(balance_cents=100)
+        with transaction.atomic():
+            op=finance.hold(self.other,self.user,'booking',uuid.uuid4(),'synthetic-booking',100)
+            finance.settle(op)
+        result=self.get('/api/wallet').json()
+        self.assertTrue(result['withdrawal_eligible']);self.assertEqual(result['withdrawable_coins'],80)
+        self.assertEqual(self.create(amount=81).status_code,409)
+        self.assertEqual(self.create(amount=50).status_code,201)
+        Profile.objects.filter(user=self.user).update(date_of_birth=date(timezone.now().year-16,1,1))
+        self.assertFalse(self.get('/api/wallet').json()['withdrawal_eligible'])
+        self.assertEqual(self.create(amount=10).status_code,403)
+
     def test_network_validation_reservation_and_idempotence(self):
         self.assertEqual(self.create(network='BTC').status_code, 400)
         self.assertEqual(self.create(network='usdtbsc').status_code, 400)

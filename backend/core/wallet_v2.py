@@ -60,13 +60,36 @@ def serialize(row):
     }
 
 
+def withdrawal_request_eligible(user):
+    """Existing publishing eligibility or actual historical settled live support.
+
+    A profile, permitted withdrawals and adult policy remain required. Receipt
+    of a gift does not grant publishing/hosting permission or create earnings.
+    The locked wallet still independently limits every requested amount.
+    """
+    from .admin_security import blocked
+    from .models import AdminFeature, LiveGiftEvent
+    profile = Profile.objects.filter(user=user).first()
+    if (not user.is_active or not profile or not profile.policy_accepted_at
+            or blocked(user, 'withdrawals')
+            or AdminFeature.objects.filter(key='withdrawals', enabled=False).exists()):
+        return False
+    if profile.date_of_birth:
+        today=timezone.now().date()
+        age=today.year-profile.date_of_birth.year-((today.month,today.day)<(profile.date_of_birth.month,profile.date_of_birth.day))
+        if age<18:return False
+    if profile.publishing_allowed:return True
+    return LiveGiftEvent.objects.filter(operation__creator=user,
+        operation__kind='live_gift',operation__status='settled',operation__creator_cents__gt=0).exclude(operation__buyer=user).exists()
+
+
 @endpoint(["GET", "POST"])
 def withdrawals(request):
     if request.method == "GET":
         return JsonResponse({"items": [serialize(w) for w in
             Withdrawal.objects.filter(user=request.actor).order_by("-created_at")[:100]]})
-    if not Profile.objects.filter(user=request.actor, publishing_allowed=True).exists():
-        raise ApiError("creator_account_required", 403)
+    if not withdrawal_request_eligible(request.actor):
+        raise ApiError("withdrawal_earnings_eligibility_required", 403)
     payload = request.payload
     key = uuid.UUID(text(payload, "request_key", 36, 36))
     cents = amount(payload, "amount_cents")

@@ -777,7 +777,8 @@ def reel_like(request, reel_id):
 def wallet(request):
     row = Wallet.objects.get(user=request.actor)
     from .promotions import balance
-    return JsonResponse({'promotional_points':balance(request.actor),'promotional_withdrawable':False,'withdrawable_coins':row.withdrawable(), 'currency': 'USD', 'balance_cents': row.balance_cents, 'reserved_cents': row.reserved_cents, 'available_cents': row.balance_cents - row.reserved_cents})
+    from .wallet_v2 import withdrawal_request_eligible
+    return JsonResponse({'withdrawal_eligible':withdrawal_request_eligible(request.actor),'promotional_points':balance(request.actor),'promotional_withdrawable':False,'withdrawable_coins':row.withdrawable(), 'currency': 'USD', 'balance_cents': row.balance_cents, 'reserved_cents': row.reserved_cents, 'available_cents': row.balance_cents - row.reserved_cents})
 
 @endpoint(['GET', 'POST'])
 def withdrawals(request):

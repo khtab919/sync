@@ -45,6 +45,7 @@ jobs:
           fi
           ffmpeg -version
           ffmpeg -hide_banner -encoders | grep -E 'libx264|mjpeg'
+      - run: python backend/qa/reel_video_quality_test.py
       - run: python backend/manage.py test core --verbosity 2
       - name: Rehearse encrypted synthetic PostgreSQL restore and forward migration
         env:
@@ -149,7 +150,7 @@ jobs:
           fi
 
       - name: Upload synthetic live UI previews
-        if: always()
+        if: always() && github.ref != 'refs/heads/review/relaxia-earned-withdrawal-backend-20261226' && github.ref != 'refs/heads/review/relaxia-earned-quality-backend-20261226'
         uses: actions/upload-artifact@v4
         with:
           name: Relaxia-live-stage-previews
