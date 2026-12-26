@@ -96,7 +96,7 @@ internal fun RelaxiaSuperAdminDiscipline(api:LayaliApi) {
         entries.take(100).forEach{row->
             ElevatedCard(Modifier.fillMaxWidth()){
                 Column(Modifier.padding(14.dp),verticalArrangement=Arrangement.spacedBy(7.dp)){
-                    Text(row.optString("username")+" · #"+row.optString("public_id"),
+                    Text("ID: "+row.optString("public_id"),
                         fontWeight=FontWeight.Bold)
                     val st=row.optString("status")
                     Text(if(st=="banned_permanent")"حظر دائم" else if(st=="suspended")"تعليق مؤقت" else "نشط")

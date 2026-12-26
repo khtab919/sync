@@ -405,7 +405,7 @@ class ReferenceDesignTest {
         compose.setContent { MyApplicationTheme(darkTheme=dark) {
             Surface(Modifier.fillMaxSize(),color=conversationColors().background) {
                 Column {
-                    ChatHeader("نور", {}, {audio++}, {}, true, handle="nour", video={video++}, verified=true)
+                    ChatHeader("نور", {}, {audio++}, {}, true, publicId="12345", video={video++}, verified=true)
                     Column(Modifier.weight(1f).padding(horizontal=16.dp),verticalArrangement=Arrangement.spacedBy(12.dp)) {
                         ChatDayLabel("اليوم")
                         ChatBubble(JSONObject().put("body","مرحبًا 👋").put("created_at","2026-11-06T11:20:00Z"),false,{}, {}, peerName="نور")
@@ -438,14 +438,16 @@ class ReferenceDesignTest {
                 Surface(Modifier.fillMaxSize(),color=MaterialTheme.colorScheme.background){
                     Box(Modifier.fillMaxSize(),contentAlignment=androidx.compose.ui.Alignment.TopEnd){
                     Column(Modifier.width(320.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
-                        ChatHeader("اسم حساب اختباري طويل", {back++}, {audio++}, {}, true,
-                            handle="synthetic",video={video++},block={options++},frame=110)
+                        ChatHeader("member_0123456789abcdef", {back++}, {audio++}, {}, true,
+                            publicId="12345",video={video++},block={options++},frame=110)
                         ChatBubble(JSONObject().put("body","رسالة اختبار مرئية"),false,{}, {},peerName="حساب اختباري",peerFrame=110)
                     }
                     }
                 }
             }
         }}
+        compose.onNodeWithText("ID: 12345").assertIsDisplayed()
+        compose.onNodeWithText("member_0123456789abcdef",substring=true).assertDoesNotExist()
         compose.onNodeWithContentDescription("رجوع").assertIsDisplayed().performClick()
         compose.onNodeWithContentDescription("خيارات الخصوصية").assertIsDisplayed().performClick()
         compose.onNodeWithContentDescription("اتصال فيديو").assertIsDisplayed().performClick()

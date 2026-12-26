@@ -258,7 +258,7 @@ private fun liveError(e:Exception)=when(e.message){
             text={
                 val person=member
                 if(person!=null) Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(8.dp)){
-                    val name=person.optString("display_name")
+                    val name=person.publicAccountName()
                     ReferenceAvatar(name,person.optInt("selected_frame"),72,person.optString("avatar_url"))
                     Text(name,style=MaterialTheme.typography.titleMedium)
                     Text("ID: "+person.optString("public_id"))
@@ -374,7 +374,7 @@ private fun liveError(e:Exception)=when(e.message){
             text={
                 Column(verticalArrangement=Arrangement.spacedBy(10.dp)){
                     if (error.isNotBlank()) Text(error, color = MaterialTheme.colorScheme.error)
-                    Text(row.optString("owner_name"))
+                    Text(row.publicAccountName("owner_name"))
                     Text(
                         if(row.optBoolean("private"))"سعر الدخول: ${row.optLong("price_cents")} من الرصيد"
                         else if(row.optBoolean("invite_only"))"بث بالدعوة · مجاني"
@@ -1047,7 +1047,7 @@ internal fun roomAudioDocumentAllowed(scheme:String?,authority:String?,mime:Stri
 internal fun LiveBroadcastCard(row: JSONObject, open: () -> Unit) {
     val audio = row.optString("mode") == "audio"
     val mode = if (audio) "غرفة صوتية" else "بث فيديو"
-    val host = row.optString("owner_name").ifBlank { "صاحب البث" }
+    val host = row.publicAccountName("owner_name").ifBlank { "صاحب البث" }
     val access = when {
         row.optBoolean("private") -> "${row.optLong("price_cents")} كوينز"
         row.optBoolean("invite_only") -> "بالدعوة"
