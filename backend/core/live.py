@@ -219,8 +219,17 @@ def broadcasts(request):
             if LiveBroadcast.objects.filter(owner=request.actor,status__in=LIVE).exists():raise ApiError('already_broadcasting',409)
             if LiveBroadcast.objects.filter(status__in=LIVE).count()>=int(os.environ.get('LAYALI_MAX_LIVE_ROOMS','5')):raise ApiError('live_capacity',409)
             row=LiveBroadcast.objects.create(owner=request.actor,title=text(p,'title',2,120),private=private,invite_only=invite_only,price_cents=price,max_viewers=maximum,minimum_seconds=minimum,gifts_enabled=p.get('gifts_enabled') is True,mode=mode,max_speakers=speakers,gift_goal_cents=goal)
-            invited=list(User.objects.filter(username__in=names,is_active=True))
-            if invite_only and len(invited)!=len(set(names)):raise ApiError('unknown_invited_user')
+            # A namespaced public ID is never interpreted as a legacy username.
+            # Retain legacy invitation clients; verify exact active account and
+            # reject missing/duplicate-alias entries atomically for private rooms.
+            marker_ids = {name[7:] for name in names if name.startswith('public:')}
+            legacy = {name for name in names if not name.startswith('public:')}
+            if any(len(i)!=5 or not i.isascii() or not i.isdigit() or i[0]=='0' for i in marker_ids):
+                raise ApiError('unknown_invited_user')
+            invited=list(User.objects.filter(Q(username__in=legacy)|Q(profile__public_id__in=marker_ids),is_active=True).distinct())
+            actual_ids={u.profile.public_id for u in invited if getattr(u,'profile',None) is not None}
+            if not marker_ids.issubset(actual_ids) or (invite_only and len(invited)!=len(set(names))):
+                raise ApiError('unknown_invited_user')
             row.invited.set(invited)
         try:provider('CreateRoom',{'name':room_name(row),'empty_timeout':60,'departure_timeout':10,'max_participants':max(maximum+2,speakers+1)})
         except ApiError:
