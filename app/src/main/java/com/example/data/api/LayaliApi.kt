@@ -5,6 +5,8 @@ import java.io.InputStream
 import java.net.HttpURLConnection
 import java.net.URL
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 
@@ -74,8 +76,10 @@ class LayaliApi internal constructor(private val baseUrl: String, private val se
             val digest=java.security.MessageDigest.getInstance("SHA-256")
             context.contentResolver.openInputStream(uri)?.use { input -> temporary.outputStream().use { output ->
                 val buffer=ByteArray(65536);var size=0
-                while(true){val n=input.read(buffer);if(n<0)break;size+=n;if(size>maximum)throw ApiException("file_too_large");output.write(buffer,0,n);digest.update(buffer,0,n)}
+                while(true){currentCoroutineContext().ensureActive();val n=input.read(buffer);if(n<0)break;if(n==0)continue;size+=n;if(size>maximum)throw ApiException("file_too_large");output.write(buffer,0,n);digest.update(buffer,0,n)}
             }} ?: throw ApiException("invalid_file")
+            if(temporary.length()<16L)throw ApiException("invalid_file")
+            currentCoroutineContext().ensureActive()
             // During a staged deployment older servers still accept the original upload API.
             val version=request("/health/").optInt("upload_version")
             if((temporary.length()>20L*1024*1024 || clipStart>0 || clipEnd>0) && version<3) throw ApiException("server_update_required")
@@ -90,9 +94,12 @@ class LayaliApi internal constructor(private val baseUrl: String, private val se
             val requestKey=preferences.getString(pendingKey,null) ?: java.util.UUID.randomUUID().toString().also{preferences.edit().putString(pendingKey,it).commit()}
             val session=request("/api/uploads","POST",JSONObject().put("purpose",purpose).put("size",temporary.length()).put("sha256",checksum).put("clip_start",clipStart).put("clip_end",clipEnd).put("request_key",requestKey))
             val id=session.getString("id");var offset=session.getLong("offset")
+            if(offset !in 0L..temporary.length())throw ApiException("invalid_upload_offset")
+            withContext(Dispatchers.Main){progress(offset.toFloat()/temporary.length())}
             java.io.RandomAccessFile(temporary,"r").use { input ->
                 val buffer=ByteArray(262144)
                 while(offset<temporary.length()){
+                    currentCoroutineContext().ensureActive()
                     input.seek(offset);val n=input.read(buffer);if(n<=0)throw ApiException("invalid_file")
                     val payload=JSONObject().put("offset",offset).put("data",android.util.Base64.encodeToString(buffer,0,n,android.util.Base64.NO_WRAP))
                     var result:JSONObject?=null
@@ -101,9 +108,12 @@ class LayaliApi internal constructor(private val baseUrl: String, private val se
                         catch(e:kotlinx.coroutines.CancellationException){throw e}
                         catch(e:Exception){if(attempt==2)throw e;kotlinx.coroutines.delay((attempt+1)*1000L)}
                     }
-                    offset=result!!.getLong("offset");withContext(Dispatchers.Main){progress(offset.toFloat()/temporary.length())}
+                    val acknowledged=result!!.getLong("offset")
+                    if(acknowledged<offset+n||acknowledged>temporary.length())throw ApiException("invalid_upload_offset")
+                    offset=acknowledged;withContext(Dispatchers.Main){progress(offset.toFloat()/temporary.length())}
                 }
             }
+            currentCoroutineContext().ensureActive()
             var result=request("/api/uploads/$id/finish","POST",JSONObject())
             var waits=0
             while(result.optBoolean("processing") && waits++ < 300) {

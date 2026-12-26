@@ -35,19 +35,22 @@ class PublicationLayoutTest {
             }
         }
         compose.onNodeWithTag("publicationSubmit").assertIsDisplayed().assertIsNotEnabled()
+        compose.onNodeWithText("إضافات المحتوى").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("مجاني").assertIsSelected()
+        compose.onNodeWithText("مدفوع").performScrollTo().performClick().assertIsSelected()
+        compose.onNodeWithText("سعر فتح المحتوى بالكوينز").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("حجز").assertExists()
         compose.onNodeWithText("الكاميرا").performScrollTo().assertIsDisplayed()
-        compose.onNodeWithText("وصف المحتوى").performScrollTo().performTextInput("اختبار")
-        compose.onNodeWithText("6 / 500").assertExists()
-        compose.onNodeWithText("اختيار صورة الغلاف").performScrollTo().assertIsDisplayed()
-        compose.onNodeWithText("أنا فقط").performScrollTo().performClick().assertIsSelected()
-        compose.onNodeWithText("السماح بالتعليقات").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("وصف المحتوى").assertDoesNotExist()
         compose.onNodeWithText("صورة").performClick()
         compose.onNodeWithText("أضف صورة لمحتواك").performScrollTo().assertIsDisplayed()
-        compose.onNodeWithText("اختيار صورة الغلاف").assertDoesNotExist()
+        compose.onNodeWithText("حجز").assertDoesNotExist()
         compose.onNodeWithTag("publicationSubmit").assertIsNotEnabled()
     }
 
     @Test fun serviceFieldsAndMediaAccessibleDayWithoutSubmitting() {
+        compose.activity.getSharedPreferences("publish_draft_180013_service",0).edit()
+            .putString("offerJson","""{"id":"acb30f43-ae36-49b9-bc1f-ad156ff5c939"}""").commit()
         compose.setContent {
             val density=LocalDensity.current
             CompositionLocalProvider(LocalDensity provides Density(density.density,1.3f)) {
@@ -57,6 +60,7 @@ class PublicationLayoutTest {
             }
         }
         compose.onNodeWithText("أضف صورة لمحتواك").performScrollTo().assertExists()
+        compose.onNodeWithTag("publicationSubmit").assertIsEnabled().performClick()
         compose.onNodeWithText("عنوان العرض").performScrollTo().performTextInput("عرض تجريبي")
         compose.onNodeWithText("شروط الخدمة والإلغاء").performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("السماح بالتعليقات").performScrollTo().assertExists()
@@ -108,7 +112,8 @@ class PublicationLayoutTest {
     @Test fun ordinaryReelPublishOmitsBookingServiceByDefault() {
         val posts=CopyOnWriteArrayList<JSONObject>()
         prepareReel(180021,choices(),posts)
-        compose.onNodeWithText("فيديو عادي").performScrollTo().assertIsSelected()
+        compose.onNodeWithText("مجاني").performScrollTo().assertIsSelected()
+        compose.onNodeWithTag("publicationSubmit").assertIsEnabled().performClick()
         compose.onNodeWithTag("publicationSubmit").assertIsEnabled().performClick()
         compose.waitUntil(10_000){posts.size==1}
         assertFalse(posts[0].has("booking_service_id"))
@@ -118,7 +123,8 @@ class PublicationLayoutTest {
         val account=180022
         val posts=CopyOnWriteArrayList<JSONObject>()
         prepareReel(account,choices(choice(91,account,"درس تجريبي"),choice(92,123,"خدمة حساب آخر")),posts)
-        compose.onNodeWithText("احجز الآن").performScrollTo().performClick().assertIsSelected()
+        compose.onNodeWithText("حجز").performScrollTo().performClick().assertIsSelected()
+        compose.onNodeWithTag("publicationSubmit").assertIsEnabled().performClick()
         compose.waitUntil(10_000){compose.onAllNodesWithText("درس تجريبي").fetchSemanticsNodes().isNotEmpty()}
         compose.onNodeWithText("خدمة حساب آخر").assertDoesNotExist()
         compose.onNodeWithTag("publicationSubmit").assertIsNotEnabled()
@@ -133,12 +139,41 @@ class PublicationLayoutTest {
     @Test fun noReviewedServiceCannotPublishBookingReel() {
         val posts=CopyOnWriteArrayList<JSONObject>()
         prepareReel(180023,choices(),posts)
-        compose.onNodeWithText("احجز الآن").performScrollTo().performClick()
+        compose.onNodeWithText("حجز").performScrollTo().performClick()
+        compose.onNodeWithTag("publicationSubmit").assertIsEnabled().performClick()
         compose.waitUntil(10_000){compose.onAllNodesWithText("إنشاء خدمة للمراجعة").fetchSemanticsNodes().isNotEmpty()}
         compose.onNodeWithTag("publicationSubmit").assertIsNotEnabled()
         assertTrue(posts.isEmpty())
-        compose.onNodeWithText("فيديو عادي").performScrollTo().performClick()
+        compose.onNodeWithText("مجاني").performScrollTo().performClick()
         compose.onNodeWithTag("publicationSubmit").assertIsEnabled()
+    }
+
+    @Test fun paidReelRequiresValidCoinPriceAndOmitsBookingId() {
+        val posts=CopyOnWriteArrayList<JSONObject>()
+        prepareReel(180024,choices(),posts)
+        compose.onNodeWithText("مدفوع").performScrollTo().performClick().assertIsSelected()
+        compose.onNodeWithTag("publicationSubmit").assertIsEnabled().performClick()
+        compose.onNodeWithTag("publicationSubmit").assertIsNotEnabled()
+        compose.onNodeWithText("سعر فتح المحتوى بالكوينز").performScrollTo().performTextInput("65")
+        compose.onNodeWithText("معاينة كما يراها المشاهد").performScrollTo().performClick()
+        compose.onNodeWithText("محتوى مدفوع").assertIsDisplayed()
+        compose.onNodeWithText("فتح المحتوى · 65 كوينز").assertIsDisplayed()
+        compose.onNodeWithText("إغلاق المعاينة").performClick()
+        compose.onNodeWithTag("publicationSubmit").assertIsEnabled().performClick()
+        compose.waitUntil(10_000){posts.size==1}
+        assertEquals(65,posts.single().getInt("price_cents"))
+        assertFalse(posts.single().has("booking_service_id"))
+    }
+
+    @Test fun clipBoundsMatchExistingServerContract() {
+        assertTrue(publicationClipValid("",""))
+        assertTrue(publicationClipValid("5","30"))
+        assertTrue(publicationClipValid("600",""))
+        assertFalse(publicationClipValid("601",""))
+        assertFalse(publicationClipValid("12","10"))
+        assertFalse(publicationClipValid("5","601"))
+        assertFalse(publicationClipValid("bad",""))
+        assertEquals("01:05",publicationTime(65))
     }
 
     @Test fun workStatusNeverCallsMediaPreparationPublishing() {
