@@ -77,7 +77,7 @@ private fun ChatPeerLabel(name:String,publicId:String,verified:Boolean,online:Bo
 
 @Composable
 internal fun ChatHeader(name:String,back:()->Unit,call:()->Unit,buy:()->Unit,enabled:Boolean,publicId:String="",avatar:String="",
-    video:()->Unit=call,verified:Boolean=false,priceCoins:Long=0,online:Boolean=false,presenceKnown:Boolean=false,block:()->Unit={},frame:Int=0,openProfile:(()->Unit)?=null){
+    video:()->Unit=call,verified:Boolean=false,priceCoins:Long=0,online:Boolean=false,presenceKnown:Boolean=false,block:()->Unit={},frame:Int=0,openProfile:(()->Unit)?=null,callEnabled:Boolean=enabled){
     val colors=conversationColors()
     Column(Modifier.background(MaterialTheme.colorScheme.surface).statusBarsPadding()){
         BoxWithConstraints(Modifier.fillMaxWidth()){
@@ -97,17 +97,17 @@ internal fun ChatHeader(name:String,back:()->Unit,call:()->Unit,buy:()->Unit,ena
                         ChatPeerLabel(name,publicId,verified,online,presenceKnown,Modifier.weight(1f))
                     }
                     if(!compact){
-                        FilledTonalIconButton(video,enabled=enabled,modifier=Modifier.size(RelaxiaLayout.controlMin)){Icon(Icons.Rounded.Videocam,"اتصال فيديو")}
-                        FilledTonalIconButton(call,enabled=enabled,modifier=Modifier.size(RelaxiaLayout.controlMin)){Icon(Icons.Rounded.Call,"بدء اتصال")}
+                        FilledTonalIconButton(video,enabled=callEnabled,modifier=Modifier.size(RelaxiaLayout.controlMin)){Icon(Icons.Rounded.Videocam,"اتصال فيديو")}
+                        FilledTonalIconButton(call,enabled=callEnabled,modifier=Modifier.size(RelaxiaLayout.controlMin)){Icon(Icons.Rounded.Call,"بدء اتصال")}
                     }
                     IconButton(block,modifier=Modifier.size(RelaxiaLayout.controlMin)){Icon(Icons.Rounded.MoreVert,"خيارات الخصوصية",tint=MaterialTheme.colorScheme.onSurfaceVariant)}
                 }
                 if(compact)Row(Modifier.fillMaxWidth().padding(horizontal=RelaxiaLayout.pageInset,vertical=4.dp),
                     horizontalArrangement=Arrangement.spacedBy(RelaxiaLayout.gap)){
-                    OutlinedButton(video,enabled=enabled,modifier=Modifier.weight(1f).heightIn(min=RelaxiaLayout.controlMin),shape=MaterialTheme.shapes.small){
+                    OutlinedButton(video,enabled=callEnabled,modifier=Modifier.weight(1f).heightIn(min=RelaxiaLayout.controlMin),shape=MaterialTheme.shapes.small){
                         Icon(Icons.Rounded.Videocam,"اتصال فيديو",Modifier.size(20.dp));Spacer(Modifier.width(6.dp));Text("فيديو",maxLines=1)
                     }
-                    OutlinedButton(call,enabled=enabled,modifier=Modifier.weight(1f).heightIn(min=RelaxiaLayout.controlMin),shape=MaterialTheme.shapes.small){
+                    OutlinedButton(call,enabled=callEnabled,modifier=Modifier.weight(1f).heightIn(min=RelaxiaLayout.controlMin),shape=MaterialTheme.shapes.small){
                         Icon(Icons.Rounded.Call,"بدء اتصال",Modifier.size(20.dp));Spacer(Modifier.width(6.dp));Text("صوت",maxLines=1)
                     }
                 }

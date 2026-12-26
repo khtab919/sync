@@ -1,0 +1,84 @@
+name: Relaxia message requests native compile review
+on:
+  push:
+    branches: [review/relaxia-message-requests-native-20261226]
+  workflow_dispatch:
+permissions:
+  contents: read
+env:
+  LAYALI_API_URL: https://qa.invalid
+jobs:
+  unsigned-review:
+    if: github.ref == 'refs/heads/review/relaxia-message-requests-native-20261226'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          java-version: '21'
+          distribution: temurin
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '9.3.1'
+      - name: Prepare Android SDK licenses and standard app inputs
+        run: |
+          export ANDROID_SDK_ROOT="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+          mkdir -p "$ANDROID_SDK_ROOT/licenses"
+          if [ -x "$ANDROID_SDK_ROOT/cmdline-tools/latest/bin/sdkmanager" ]; then
+            yes | "$ANDROID_SDK_ROOT/cmdline-tools/latest/bin/sdkmanager" --licenses || true
+          fi
+          test -f .env || cp .env.example .env
+          # Reuse the already-committed public Android Firebase client configuration
+          # (not a key store, not a server credential), without duplicating it.
+          python3 - <<'PY'
+          import json, pathlib, re, textwrap
+          p=pathlib.Path('app/google-services.json')
+          if not p.exists():
+              source=pathlib.Path('.github/workflows/build-apk.yml').read_text()
+              match=re.search(r"cat << 'EOF' > app/google-services\.json\n(.*?)^          EOF$", source, re.M|re.S)
+              assert match, 'standard public Firebase client metadata missing'
+              data=json.loads(textwrap.dedent(match.group(1)))
+              assert any(client['client_info']['android_client_info']['package_name']=='com.aistudio.layalilounge.x9m4kp' for client in data['client'])
+              p.write_text(json.dumps(data))
+          PY
+      - name: Compile Android debug Kotlin
+        run: |
+          gradle :app:compileDebugKotlin "-PLAYALI_API_URL=https://qa.invalid" -PRELAXIA_UNSIGNED_BUILD=true -PRELAXIA_NATIVE_LIVE_POC=false --no-daemon --stacktrace
+      - name: Combined UI and local audio regression selection
+        run: |
+          gradle :app:testDebugUnitTest \
+            --tests com.example.ui.auth.AdultWelcomeScreenTest \
+            --tests com.example.ui.screens.ReferenceDesignTest \
+            --tests com.example.ui.screens.WithdrawalFormTest \
+            --tests com.example.ui.screens.PlatformPresentationTest \
+            --tests com.example.ui.screens.PrivateCallRecoveryTest \
+            --tests com.example.ui.screens.LiveRoomEndDialogTest \
+            --tests com.example.ui.screens.RoomAudioPickerTest \
+            --tests com.example.ui.screens.ReelProfileNavigationTest \
+            --tests com.example.media.RoomAudioShareTest \
+            --tests com.example.media.RoomAudioShareAndroidIntentTest \
+            --tests com.example.media.RoomAudioSharePromptTest \
+            --tests com.example.media.RoomAudioLibraryTest \
+            --tests com.example.media.RoomAudioLibraryUiTest \
+            --tests com.example.media.RoomAudioLibraryPreviewTest \
+            --tests com.example.ui.screens.NativeStagePrototypeTest \
+            --tests com.example.ui.screens.NativeStagePreviewActivityTest \
+            --tests com.example.data.api.SecureSessionStoreTest \
+            --tests com.example.data.api.CallAvailabilityErrorTest \
+            --tests com.example.ui.screens.PublicationLayoutTest \
+            --tests com.example.ui.screens.ServerHomeReelCoversTest \
+            --tests com.example.ui.screens.NotificationOpeningReadPlanTest \
+            --tests com.example.ui.screens.ConversationProfileSearchUiTest \
+            --tests com.example.ui.screens.ConversationSearchIdentityTest \
+            --tests com.example.notifications.IncomingCallNotificationTest \
+            --tests com.example.ui.screens.ConversationRequestUiTest \
+            "-PLAYALI_API_URL=https://qa.invalid" -PRELAXIA_UNSIGNED_BUILD=true -PRELAXIA_NATIVE_LIVE_POC=false --no-daemon --stacktrace
+      - name: Preserve synthetic test reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: Relaxia-message-requests-native-test-reports
+          path: app/build/test-results/testDebugUnitTest
+          if-no-files-found: ignore

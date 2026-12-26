@@ -175,6 +175,9 @@ internal fun ServerAppScreenContent(baseUrl: String, testApi: LayaliApi? = null)
     var moreAccountActions by rememberSaveable { mutableStateOf(false) }
     var query by rememberSaveable { mutableStateOf("") }
     var conversationSearch by rememberSaveable(profile.optInt("id")) { mutableStateOf("") }
+    var conversationInbox by rememberSaveable(profile.optInt("id")) { mutableStateOf("main") }
+    var requestsSupported by remember(profile.optInt("id")) { mutableStateOf(false) }
+    var requestsUnread by remember(profile.optInt("id")) { mutableIntStateOf(0) }
     var category by rememberSaveable { mutableStateOf("الكل") }
     var searchCategory by rememberSaveable { mutableStateOf("الكل") }
     var followingOnly by rememberSaveable { mutableStateOf(false) }
@@ -657,6 +660,7 @@ internal fun ServerAppScreenContent(baseUrl: String, testApi: LayaliApi? = null)
     }
     var loadedRowsScreen by remember { mutableStateOf("") }
     var conversationRowsOwner by remember { mutableIntStateOf(0) }
+    var conversationRowsInbox by remember { mutableStateOf("") }
     val validRowsForReels = remember(rows, loadedRowsScreen) {
         if (loadedRowsScreen == "ريلز") validReelRows(rows) else emptyList()
     }
@@ -688,7 +692,7 @@ internal fun ServerAppScreenContent(baseUrl: String, testApi: LayaliApi? = null)
         }
     }
     val notificationLoadAccount = if(screen=="الإشعارات")profile.optInt("id") else 0
-    LaunchedEffect(screen, signedIn, revision,notificationLoadAccount,if(screen=="دردشة")profile.optInt("id") else 0) {
+    LaunchedEffect(screen, signedIn, revision,notificationLoadAccount,if(screen=="دردشة")profile.optInt("id") else 0,if(screen=="دردشة")conversationInbox else "") {
         if (!signedIn) return@LaunchedEffect
         loading = true; contentError = ""
         if (loadedRowsScreen != screen) { rows = emptyList(); loadedRowsScreen = screen }
@@ -736,11 +740,15 @@ internal fun ServerAppScreenContent(baseUrl: String, testApi: LayaliApi? = null)
                     val owner=profile.optInt("id")
                     val session=api.token
                     if(owner<=0||session==null)return@LaunchedEffect
-                    if(conversationRowsOwner!=owner){rows=emptyList();nextConversations=""}
-                    val result=api.request("/api/conversations")
-                    if(api.token!=session||profile.optInt("id")!=owner)return@LaunchedEffect
+                    val inboxMode=conversationInbox
+                    if(conversationRowsOwner!=owner||conversationRowsInbox!=inboxMode){rows=emptyList();nextConversations=""}
+                    val result=api.request("/api/conversations?inbox=$inboxMode")
+                    if(api.token!=session||profile.optInt("id")!=owner||conversationInbox!=inboxMode)return@LaunchedEffect
+                    requestsSupported=result.has("requests_unread")
+                    if(!requestsSupported&&inboxMode!="main"){conversationInbox="main";return@LaunchedEffect}
+                    requestsUnread=result.optInt("requests_unread").coerceAtLeast(0)
                     rows=result.rows();nextConversations=result.optString("next_cursor").takeUnless{it=="null"}.orEmpty()
-                    conversationRowsOwner=owner
+                    conversationRowsOwner=owner;conversationRowsInbox=inboxMode
                 }
                 "محادثة جديدة" -> creators = api.request("/api/creators").rows()
                 "محادثة" -> rows = api.request("/api/messages/$peerId").rows()
@@ -808,6 +816,25 @@ internal fun ServerAppScreenContent(baseUrl: String, testApi: LayaliApi? = null)
         finally { loading = false }
     }
 
+    LaunchedEffect(screen,foreground,signedIn,profile.optInt("id"),requestsSupported) {
+        if(screen!="دردشة"||!foreground||!signedIn||!requestsSupported)return@LaunchedEffect
+        val owner=profile.optInt("id")
+        val session=api.token ?: return@LaunchedEffect
+        while(true){
+            delay(12000)
+            try{
+                val result=api.request("/api/message-requests/count")
+                if(api.token!=session||profile.optInt("id")!=owner)return@LaunchedEffect
+                if(result.has("requests_unread")){
+                    val latest=result.optInt("requests_unread").coerceAtLeast(0)
+                    if(latest!=requestsUnread){
+                        requestsUnread=latest
+                        if(conversationInbox=="requests"&&!pagingBusy)revision++
+                    }
+                }
+            }catch(e:CancellationException){throw e}catch(_:Exception){ /* Next poll retries. */ }
+        }
+    }
     val identityItems = when(screen) {
         "تصفح", "العرض" -> services
         "ريلز", "دردشة" -> rows
@@ -1405,8 +1432,13 @@ internal fun ServerAppScreenContent(baseUrl: String, testApi: LayaliApi? = null)
                             } }
                         }
                         "دردشة" -> {
-                            val authorizedConversations = rows.takeIf { loadedRowsScreen=="دردشة" && conversationRowsOwner>0 && conversationRowsOwner==profile.optInt("id") }.orEmpty()
+                            val authorizedConversations = rows.takeIf { loadedRowsScreen=="دردشة" && conversationRowsOwner>0 && conversationRowsOwner==profile.optInt("id") && conversationRowsInbox==conversationInbox }.orEmpty()
                             val matchingConversations = authorizedConversations.filter { conversationMatches(it, conversationSearch) }
+                            if(requestsSupported)item(key="conversation-inboxes"){
+                                ConversationInboxSelector(conversationInbox, requestsUnread) {
+                                    if(it!=conversationInbox){conversationInbox=it;conversationSearch=""}
+                                }
+                            }
                             item {
                                 ConversationSearchField(conversationSearch, {conversationSearch=it.take(120)})
                                 if(conversationSearch.isNotBlank() && nextConversations.isNotBlank())
@@ -1420,7 +1452,10 @@ internal fun ServerAppScreenContent(baseUrl: String, testApi: LayaliApi? = null)
                                 Button(onClick = { open("محادثة جديدة") }, modifier = Modifier.weight(1f), shape = RoundedCornerShape(16.dp)) { Icon(Icons.Rounded.AddComment, null, Modifier.size(19.dp)); Spacer(Modifier.width(6.dp)); Text("محادثة جديدة") }
                                 OutlinedButton(onClick = { message = ""; open("الدعم وخدمة العملاء") }, shape = RoundedCornerShape(16.dp)) { Text("الدعم") }
                             } }
-                            if (authorizedConversations.isEmpty() && conversationSearch.isBlank() && !loading && contentError.isBlank()) item { ReferenceEmpty(Icons.Rounded.ChatBubbleOutline, "ابدأ حديثًا جديدًا", "اختر حسابًا وابدأ برسالة أو صورة أو تسجيل صوتي.") }
+                            if (authorizedConversations.isEmpty() && conversationSearch.isBlank() && !loading && contentError.isBlank())
+                                item { ReferenceEmpty(Icons.Rounded.ChatBubbleOutline,
+                                    when(conversationInbox){"requests"->"لا توجد طلبات رسائل";"ignored"->"لا توجد طلبات مخفية";else->"ابدأ حديثًا جديدًا"},
+                                    when(conversationInbox){"requests"->"الرسائل من أشخاص جدد تظهر هنا بهدوء."; "ignored"->"يمكنك مراجعة ما تجاهلته أو رفضته.";else->"اختر حسابًا وابدأ برسالة أو صورة أو تسجيل صوتي."}) }
                             if(conversationSearch.isNotBlank() && matchingConversations.isEmpty() && !loading && contentError.isBlank())
                                 item { ReferenceEmpty(Icons.Rounded.Search, "لا توجد نتائج مطابقة",
                                     if(nextConversations.isNotBlank()) "البحث في المحادثات المحمّلة. اضغط تحميل المزيد للبحث في الأقدم." else "جرّب اسمًا ظاهرًا أو رقم الحساب.") }
@@ -1867,16 +1902,17 @@ internal fun ServerAppScreenContent(baseUrl: String, testApi: LayaliApi? = null)
                         } }
                         "ريلز" -> if (!loading && contentError.isBlank()) item { ReferenceEmpty(Icons.Rounded.SmartDisplay, "شاهد اللحظات", "الريلز المنشورة ستظهر هنا فور رفعها.") }
                     }
-                        if(screen in listOf("تصفح","العرض","دردشة") && (if(screen=="دردشة")nextConversations.takeIf{conversationRowsOwner>0&&conversationRowsOwner==profile.optInt("id")}.orEmpty() else nextServices).isNotBlank())item(key="more-content"){
+                        if(screen in listOf("تصفح","العرض","دردشة") && (if(screen=="دردشة")nextConversations.takeIf{conversationRowsOwner>0&&conversationRowsOwner==profile.optInt("id")&&conversationRowsInbox==conversationInbox}.orEmpty() else nextServices).isNotBlank())item(key="more-content"){
                         TextButton(enabled=!pagingBusy,onClick={scope.launch{
                             pagingBusy=true
                             try{
                                 if(screen=="دردشة"){
                                     val owner=profile.optInt("id");val session=api.token
-                                    val cursor=nextConversations
-                                    if(session==null||owner<=0||conversationRowsOwner!=owner)return@launch
-                                    val result=api.request("/api/conversations?before=$cursor")
-                                    if(api.token!=session||profile.optInt("id")!=owner||loadedRowsScreen!="دردشة"||conversationRowsOwner!=owner)return@launch
+                                    val cursor=nextConversations;val inboxMode=conversationInbox
+                                    if(session==null||owner<=0||conversationRowsOwner!=owner||conversationRowsInbox!=inboxMode)return@launch
+                                    val result=api.request("/api/conversations?inbox=$inboxMode&before=$cursor")
+                                    if(api.token!=session||profile.optInt("id")!=owner||loadedRowsScreen!="دردشة"||conversationRowsOwner!=owner||conversationInbox!=inboxMode||conversationRowsInbox!=inboxMode)return@launch
+                                    requestsUnread=result.optInt("requests_unread",requestsUnread).coerceAtLeast(0)
                                     rows=(rows+result.rows()).distinctBy{it.optInt("id")}
                                     nextConversations=result.optString("next_cursor").takeUnless{it=="null"}.orEmpty()
                                 }
