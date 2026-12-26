@@ -95,7 +95,7 @@ internal fun ReportKindSelector(selected: String, onSelect: (String) -> Unit) {
             }
         }
         items(rows,key={it.getString("id")}){row->Card(Modifier.fillMaxWidth()){Column(Modifier.padding(16.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
-            Text(row.optString("title",row.optString("service__title")),style=MaterialTheme.typography.titleMedium);Text(if(row.optBoolean("owner"))row.optString("buyer_name")else row.optString("owner_name"));Text(usd(row.optLong("price_cents")));Text(operationLabel(row.optString("status")));Text("${row.optInt("duration_minutes",30)} دقيقة");Text(row.optString("terms"),style=MaterialTheme.typography.bodySmall)
+            Text(row.optString("title",row.optString("service__title")),style=MaterialTheme.typography.titleMedium);Text(if(row.optBoolean("owner"))row.publicAccountName("buyer_name")else row.publicAccountName("owner_name"));Text(usd(row.optLong("price_cents")));Text(operationLabel(row.optString("status")));Text("${row.optInt("duration_minutes",30)} دقيقة");Text(row.optString("terms"),style=MaterialTheme.typography.bodySmall)
             Column(verticalArrangement=Arrangement.spacedBy(4.dp)){
                 if(row.optString("status")=="paid_reserved"){
                     if(row.optBoolean("owner")){TextButton({decision=row to "accept"},enabled=!busy){Text("قبول")};TextButton({decision=row to "reject"},enabled=!busy){Text("رفض وإعادة المبلغ")}}
@@ -170,7 +170,7 @@ internal fun ReportKindSelector(selected: String, onSelect: (String) -> Unit) {
 @Composable internal fun ReceiptDetailsDialog(receipt: JSONObject, close: () -> Unit) {
     AlertDialog(onDismissRequest = close,title = { Text("إيصال العملية") },text = {
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            val name = receipt.optString("account_name").takeUnless { it == "null" }.orEmpty()
+            val name = receipt.publicAccountName("account_name").takeUnless { it == "null" }.orEmpty()
             if (name.isNotBlank()) Text(name)
             Text(if (receipt.has("amount_cents") && !receipt.isNull("amount_cents")) usd(receipt.optLong("amount_cents")) else "المبلغ غير متاح",
                 style=MaterialTheme.typography.titleMedium)
@@ -219,7 +219,7 @@ internal fun ReportKindSelector(selected: String, onSelect: (String) -> Unit) {
                 PlatformListStatus(loading || unblockBusy,error,rows.isEmpty(),"لا توجد حسابات محظورة."){revision++}
             }
             items(rows,key={it.optInt("id")}) { row ->
-                BlockedAccountRow(row.optString("name"),enabled=!loading&&!unblockBusy) {
+                BlockedAccountRow(row.publicAccountName("name"),enabled=!loading&&!unblockBusy) {
                     if (!loading && !unblockBusy) {
                         unblockBusy=true; error=""
                         scope.launch {

@@ -38,9 +38,7 @@ internal fun AdminAccountPreviewScreen(snapshot: JSONObject, onBack: () -> Unit)
             put("following_count", original.optInt("following"))
         }
     }
-    val name = person.optString("display_name").ifBlank {
-        person.optString("username").ifBlank { "حساب المستخدم" }
-    }
+    val name = person.publicAccountName()
     val wallet = snapshot.optJSONObject("wallet")
     val rooms = snapshot.optJSONArray("live_rooms").previewRows()
     val operations = snapshot.optJSONArray("operations").previewRows()

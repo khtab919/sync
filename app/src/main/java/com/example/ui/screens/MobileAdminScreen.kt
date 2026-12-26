@@ -262,7 +262,7 @@ internal fun MobileAdminScreen(api: LayaliApi, adminName: String, liveOnly:Boole
             if(section=="البث المباشر") {
                 if(content.isEmpty())item{Text("لا توجد بثوث جارية.")}
                 items(content,key={it.getString("id")}){row->Card(Modifier.fillMaxWidth()){Column(Modifier.padding(16.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
-                    Text(row.optString("title"),style=MaterialTheme.typography.titleMedium);Text(row.optString("owner_name"));Text("${row.optInt("viewers")} مشاهد · "+if(row.optBoolean("private"))"خاص: ${row.optLong("price_cents")}"else"عام مجاني")
+                    Text(row.optString("title"),style=MaterialTheme.typography.titleMedium);Text(row.publicAccountName("owner_name"));Text("${row.optInt("viewers")} مشاهد · "+if(row.optBoolean("private"))"خاص: ${row.optLong("price_cents")}"else"عام مجاني")
                     val reports=row.optJSONArray("reports");if(reports!=null)for(i in 0 until reports.length())Text("بلاغ: "+reports.getJSONObject(i).optString("reason"),color=MaterialTheme.colorScheme.error)
                     Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
                         TextButton({perform{liveRoom=securePost("/api/live/${row.getString("id")}/admission",JSONObject())}},enabled=!busy){Text("مشاهدة للإشراف")}
@@ -277,7 +277,7 @@ internal fun MobileAdminScreen(api: LayaliApi, adminName: String, liveOnly:Boole
             if(section=="البث المباشر"&&endedLiveReports.isNotEmpty()){
                 item{Text("بلاغات بانتظار المراجعة",style=MaterialTheme.typography.titleMedium);Text("بيانات البلاغ فقط؛ لا توجد تسجيلات للبث.",style=MaterialTheme.typography.bodySmall)}
                 items(endedLiveReports,key={"report-"+it.optLong("id")}){report->Card(Modifier.fillMaxWidth()){Column(Modifier.padding(16.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
-                    Text(report.optString("title"));Text(report.optString("owner_name"));Text(report.optString("reason"))
+                    Text(report.optString("title"));Text(report.publicAccountName("owner_name"));Text(report.optString("reason"))
                     Text(report.optString("reporter_name")+" · "+report.optString("created_at"),style=MaterialTheme.typography.bodySmall)
                     TextButton({perform{securePost("/api/admin/live",JSONObject().put("action","resolve").put("id",report.getString("broadcast_id")));revision++}},enabled=!busy){Text("تمت مراجعة بلاغات الجلسة")}
                 }}}
@@ -300,9 +300,9 @@ internal fun MobileAdminScreen(api: LayaliApi, adminName: String, liveOnly:Boole
                 item {
                     TextButton(onClick = { selected = null; revision++ }, enabled = !busy) { Text("العودة إلى الحسابات") }
                     Card(Modifier.fillMaxWidth()) { Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        RelaxiaAvatar(account.optString("display_name"), account.optInt("selected_frame"), 82, account.optString("avatar_url"))
-                        Text(account.optString("display_name"), style = MaterialTheme.typography.titleLarge)
-                        Text("#${account.optString("public_id","—")} · ${account.optString("username")}")
+                        RelaxiaAvatar(account.publicAccountName(), account.optInt("selected_frame"), 82, account.optString("avatar_url"))
+                        Text(account.publicAccountName(), style = MaterialTheme.typography.titleLarge)
+                        Text("ID: ${account.optString("public_id","—")}")
                         Text(account.optString("email"))
                         Text("الجنس: "+genderLabel(account.optString("gender")))
                         if(!account.optBoolean("protected"))TextButton({perform{selected=securePost("/api/admin/accounts/${account.optInt("id")}",JSONObject().put("action",if(account.optBoolean("live_moderator"))"moderator_off"else"moderator_on"))}},enabled=!busy){Text(if(account.optBoolean("live_moderator"))"إلغاء إشراف البث"else"منح إشراف البث فقط")}
@@ -347,7 +347,7 @@ internal fun MobileAdminScreen(api: LayaliApi, adminName: String, liveOnly:Boole
                 items(accounts, key = { it.optInt("id") }) { row ->
                     OutlinedCard(onClick = { viewAccount(row.optInt("id")) }, enabled = !busy, modifier = Modifier.fillMaxWidth()) {
                         Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Text(row.optString("display_name"), style = MaterialTheme.typography.titleMedium)
+                            Text(row.publicAccountName(), style = MaterialTheme.typography.titleMedium)
                             Text(row.optString("email"))
                             Text(if(row.optBoolean("active")) "نشط · معاينة وإدارة" else "محظور · معاينة وإدارة")
                         }
@@ -420,7 +420,7 @@ internal fun MobileAdminScreen(api: LayaliApi, adminName: String, liveOnly:Boole
                 items(requests, key = { it.optString("kind") + it.optString("id") }) { row ->
                     Card(Modifier.fillMaxWidth()) { Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Text(when(row.optString("kind")){"topup"->"طلب شحن رصيد";"gateway"->"دفعة NOWPayments";else->"طلب تفعيل بائع"}, style = MaterialTheme.typography.titleLarge)
-                        Text("${row.optString("username")} · #${row.optString("public_id","—")}")
+                        Text("ID: ${row.optString("public_id","—")}")
                         Text(when(row.optString("status")) { "pending" -> "قيد المراجعة"; "approved" -> "معتمد"; else -> if(row.optString("kind")=="gateway") row.optString("status") else "مرفوض" })
                         if(row.optString("kind") == "topup") {
                             Text("المحوّل: ${cents(row.optLong("amount_cents"))} · نقاط ترويجية: ${row.optLong("bonus_cents")}")

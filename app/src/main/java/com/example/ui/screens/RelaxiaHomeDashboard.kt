@@ -19,7 +19,7 @@ import org.json.JSONObject
 /** Compact profile entry. Balance stays in its own wallet, not in the feed. */
 @Composable
 internal fun RelaxiaHomeGreeting(profile: JSONObject, onProfile: () -> Unit) {
-    val name = profile.optString("display_name").trim()
+    val name = profile.publicAccountName().trim()
     TextButton(
         onClick = onProfile,
         modifier = Modifier.padding(horizontal = 8.dp).heightIn(min = 48.dp),

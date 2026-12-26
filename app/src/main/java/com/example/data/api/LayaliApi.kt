@@ -8,6 +8,16 @@ import org.json.JSONObject
 
 internal class ApiException(val code: String) : Exception(code)
 
+/** Only the known call-configuration 503 is safe and actionable to expose.
+ * All other 5xx responses keep the generic service error. */
+internal fun httpApiErrorCode(path: String, status: Int, serverCode: String?): String =
+    when {
+        status == 503 && path == "/api/calls" && serverCode == "calls_setup_required" -> "calls_setup_required"
+        status >= 500 -> "server_unavailable"
+        else -> serverCode ?: "server_error_$status"
+    }
+
+
 /** Passwords stay in memory; only revocable session tokens can be persisted. */
 class LayaliApi internal constructor(private val baseUrl: String, private val sessionStore: SessionStore? = null,
     private val fixtureRequest: (suspend (String, String, JSONObject?) -> JSONObject)? = null) {
@@ -114,7 +124,7 @@ class LayaliApi internal constructor(private val baseUrl: String, private val se
             val json = runCatching { JSONObject(raw) }.getOrElse { JSONObject() }
             if (status !in 200..299) {
                 if (status == 401) invalidateSession(requestToken)
-                throw ApiException(if (status >= 500) "server_unavailable" else json.optString("error", "server_error_$status"))
+                throw ApiException(httpApiErrorCode(path, status, json.optString("error", "server_error_$status")))
             }
             if (path == "/api/login" || path == "/api/register") setSession(json.getString("token"))
             if (path == "/api/logout") setSession(null)

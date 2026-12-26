@@ -194,7 +194,6 @@ internal fun ServerAppScreenContent(baseUrl: String, testApi: LayaliApi? = null)
     var displayName by rememberSaveable { mutableStateOf("") }
     var bio by rememberSaveable { mutableStateOf("") }
     var avatarUrl by rememberSaveable { mutableStateOf("") }
-    var profileUsername by rememberSaveable { mutableStateOf("") }
     var emailPassword by remember { mutableStateOf("") }
     var profileEmail by rememberSaveable { mutableStateOf("") }
     var chatPrice by rememberSaveable { mutableStateOf("") }
@@ -206,7 +205,7 @@ internal fun ServerAppScreenContent(baseUrl: String, testApi: LayaliApi? = null)
     var withdrawalHistoryLoaded by remember(withdrawalAccountId) { mutableStateOf(false) }
     var recentTransactions by remember(withdrawalAccountId) { mutableStateOf<List<JSONObject>>(emptyList()) }
     var recentTransactionsError by remember(withdrawalAccountId) { mutableStateOf(false) }
-    var unreadNotifications by remember { mutableIntStateOf(0) }
+    var unreadNotifications by remember(signedIn,profile.optInt("id")) { mutableIntStateOf(0) }
     var requestKey by rememberSaveable(withdrawalAccountId) { mutableStateOf(UUID.randomUUID().toString()) }
     var reportKind by rememberSaveable { mutableStateOf("service") }
     var reportId by rememberSaveable { mutableStateOf("") }
@@ -299,7 +298,7 @@ internal fun ServerAppScreenContent(baseUrl: String, testApi: LayaliApi? = null)
             val results=api.request("/api/accounts/search?q="+publicId).rows()
             val account=results.firstOrNull{it.optString("public_id")==publicId && it.optInt("id")>0}
             if(account==null)notice="لم يُعثر على الحساب، أو لا يمكن مراسلته حاليًا."
-            else startChat(account.getInt("id"),account.optString("display_name").ifBlank{account.optString("username")})
+            else startChat(account.getInt("id"),account.publicAccountName())
         }
     }
     val avatarPicker=androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.GetContent()){uri->
@@ -312,10 +311,9 @@ internal fun ServerAppScreenContent(baseUrl: String, testApi: LayaliApi? = null)
     }
     fun editProfile() {
         profileGender=profile.optString("gender").takeIf { it in listOf("male","female") } ?: ""
-        displayName = profile.optString("display_name", profile.optString("username"))
+        displayName = profile.optString("display_name").takeIf { it == publicAccountName(it) && !it.startsWith("ID: ") && it != "مستخدم Relaxia" }.orEmpty()
         bio = profile.optString("bio")
         avatarUrl = profile.optString("avatar_url")
-        profileUsername = profile.optString("username")
         profileEmail = profile.optString("email")
         chatPrice = profile.optInt("chat_price_cents").toString()
         open("تعديل الملف")
@@ -469,6 +467,27 @@ internal fun ServerAppScreenContent(baseUrl: String, testApi: LayaliApi? = null)
     if(securityDialog)AccountSecurityDialog(api,!signedIn,{securityDialog=false}){signedIn=false;remembered=false;profile=JSONObject();page=""}
     val screen = page.ifBlank { destinations[tab] }
     var homeReels by remember(profile.optInt("id")){mutableStateOf(emptyList<JSONObject>())}
+    var homePhotos by remember(profile.optInt("id"), followingOnly) { mutableStateOf(emptyList<JSONObject>()) }
+    var homePhotosCursor by remember(profile.optInt("id"), followingOnly) { mutableStateOf("") }
+    var homePhotosLoading by remember(profile.optInt("id"), followingOnly) { mutableStateOf(true) }
+    var homePhotosFailed by remember(profile.optInt("id"), followingOnly) { mutableStateOf(false) }
+    var homePhotosBefore by remember(profile.optInt("id"), followingOnly,revision) { mutableStateOf("") }
+    LaunchedEffect(screen, signedIn, revision, followingOnly, homePhotosBefore) {
+        if (screen != "تصفح" || !signedIn) return@LaunchedEffect
+        homePhotosLoading = true
+        try {
+            val before=homePhotosBefore
+            val result=api.request("/api/paid-posts?limit=20"+
+                (if(followingOnly) "&following=1" else "")+(if(before.isNotBlank()) "&before=$before" else ""))
+            val incoming=result.rows().filter { !it.optBoolean("owner_only") && it.positiveServerId("id") != null }
+                .map { JSONObject(it.toString()).put("kind","photo") }
+            homePhotos=(if(before.isBlank()) incoming else homePhotos+incoming).distinctBy { it.optInt("id") }
+            homePhotosCursor=result.optString("next_cursor").takeUnless { it=="null" }.orEmpty()
+            homePhotosFailed=false
+        } catch(e: CancellationException) { throw e }
+        catch(_:Exception) { homePhotosFailed=true }
+        finally { homePhotosLoading=false }
+    }
     LaunchedEffect(screen,signedIn,revision){
         if(screen=="تصفح" && signedIn){
             try{homeReels=api.request("/api/reels").rows().take(8)}
@@ -526,6 +545,12 @@ internal fun ServerAppScreenContent(baseUrl: String, testApi: LayaliApi? = null)
     }
     var noticeCursor by remember(screen, signedIn, revision) { mutableStateOf("") }
     var requestedNoticeCursor by remember(screen, signedIn, revision) { mutableStateOf("") }
+    // A screen entry captures membership exactly once, even when refresh/polling
+    // runs again. A failed acknowledgement keeps the same idempotent payload.
+    var openingNoticePlan by remember(screen,signedIn,profile.optInt("id")) {
+        mutableStateOf<NotificationOpeningReadPlan?>(null)
+    }
+    var noticeReadEpoch by remember(signedIn,profile.optInt("id")) { mutableIntStateOf(0) }
     LaunchedEffect(signedIn, foreground, profile.optInt("id"), screen, revision) {
         if (!signedIn) { unreadNotifications=0;return@LaunchedEffect }
         if (!foreground) return@LaunchedEffect
@@ -533,8 +558,11 @@ internal fun ServerAppScreenContent(baseUrl: String, testApi: LayaliApi? = null)
         while(true){
             try {
                 val refreshList=screen=="الإشعارات" && !loading && !submitting
+                val epoch=noticeReadEpoch
                 val result=api.request(if(refreshList)"/api/notifications"else"/api/notifications?limit=1")
-                if(accountId==profile.optInt("id")&&!submitting){
+                // Reject stale polls that started before any read mutation.
+                if(accountId==profile.optInt("id")&&!submitting&&epoch==noticeReadEpoch&&
+                    !(screen=="الإشعارات"&&loading)){
                     unreadNotifications=result.optInt("unread")
                     if(refreshList&&!loading){
                         val previous=rows.filter{it.has("read_at")&&it.has("kind")&&it.has("reference")}
@@ -549,12 +577,16 @@ internal fun ServerAppScreenContent(baseUrl: String, testApi: LayaliApi? = null)
     }
     LaunchedEffect(screen, signedIn, revision, requestedNoticeCursor) {
         if (!signedIn || screen != "الإشعارات" || requestedNoticeCursor.isEmpty()) return@LaunchedEffect
+        val epoch=noticeReadEpoch
+        val ownerId=profile.optInt("id")
         try {
             val result = api.request("/api/notifications?before=$requestedNoticeCursor")
-            rows = (rows + result.rows()).distinctBy { it.getLong("id") }
-            unreadNotifications = result.getInt("unread")
-            noticeCursor = result.optString("next_cursor").takeUnless { it == "null" }.orEmpty()
-            notice = ""
+            if(ownerId==profile.optInt("id")&&epoch==noticeReadEpoch&&!loading){
+                rows = (rows + result.rows()).distinctBy { it.getLong("id") }
+                unreadNotifications = result.getInt("unread")
+                noticeCursor = result.optString("next_cursor").takeUnless { it == "null" }.orEmpty()
+                if(openingNoticePlan?.payload==null)notice = ""
+            }
         } catch (e: CancellationException) { throw e }
         catch (e: Exception) { notice = "تعذّر تحميل الإشعارات الأقدم. أعد المحاولة." }
         finally { requestedNoticeCursor = "" }
@@ -590,7 +622,8 @@ internal fun ServerAppScreenContent(baseUrl: String, testApi: LayaliApi? = null)
             reelSponsors = emptyList()
         }
     }
-    LaunchedEffect(screen, signedIn, revision) {
+    val notificationLoadAccount = if(screen=="الإشعارات")profile.optInt("id") else 0
+    LaunchedEffect(screen, signedIn, revision,notificationLoadAccount) {
         if (!signedIn) return@LaunchedEffect
         loading = true; contentError = ""
         if (loadedRowsScreen != screen) { rows = emptyList(); loadedRowsScreen = screen }
@@ -648,10 +681,46 @@ internal fun ServerAppScreenContent(baseUrl: String, testApi: LayaliApi? = null)
                         catch (_: Exception) { recentTransactionsError = true; emptyList() }
                 }
                 "الإشعارات" -> {
-                    val result = api.request("/api/notifications")
-                    rows = result.rows()
-                    unreadNotifications = result.optInt("unread")
-                    noticeCursor = result.optString("next_cursor").takeUnless { it == "null" }.orEmpty()
+                    val ownerId=profile.optInt("id")
+                    noticeReadEpoch++
+                    try {
+                        val result=api.request(if(openingNoticePlan==null)"/api/notifications?read_snapshot=1" else "/api/notifications")
+                        if(ownerId!=profile.optInt("id")||api.token==null)return@LaunchedEffect
+                        rows=result.rows()
+                        result.notificationUnreadCount()?.let { unreadNotifications=it }
+                        noticeCursor=result.optString("next_cursor").takeUnless{it=="null"}.orEmpty()
+                        if(openingNoticePlan==null)openingNoticePlan=notificationOpeningReadPlan(result)
+                        val plan=openingNoticePlan
+                        val body=plan?.payload
+                        if(body!=null&&plan!=null){
+                            try {
+                                val ack=api.request("/api/notifications","POST",body)
+                                if(ownerId!=profile.optInt("id")||api.token==null)return@LaunchedEffect
+                                if(!notificationReadAcknowledged(ack,plan.count))throw IllegalStateException("notification_read_unacknowledged")
+                                openingNoticePlan=plan.copy(payload=null)
+                                ack.notificationUnreadCount()?.let { unreadNotifications=it }
+                                notice=plan.warning.orEmpty()
+                            }catch(e:CancellationException){throw e}
+                            catch(e:Exception){
+                                // A retry uses this captured token/IDs, not a fresh membership.
+                                if(e.message=="notification_snapshot_expired"||e.message=="invalid_notification_snapshot"){
+                                    val message="انتهت صلاحية طلب تعليم الإشعارات. افتح القائمة مجددًا."
+                                    openingNoticePlan=plan.copy(payload=null,warning=message)
+                                    notice=message
+                                }else notice="تعذّر تعليم الإشعارات كمقروءة. اضغط تحديث لإعادة المحاولة."
+                            }
+                            try{
+                                val fresh=api.request("/api/notifications")
+                                if(ownerId!=profile.optInt("id")||api.token==null)return@LaunchedEffect
+                                rows=fresh.rows()
+                                fresh.notificationUnreadCount()?.let{unreadNotifications=it}
+                                noticeCursor=fresh.optString("next_cursor").takeUnless{it=="null"}.orEmpty()
+                            }catch(e:CancellationException){throw e}
+                            catch(_:Exception){
+                                if(notice.isBlank())notice="تعذّر تحديث قائمة الإشعارات. اضغط تحديث."
+                            }
+                        }else if(plan?.warning!=null)notice=plan.warning
+                    }finally{noticeReadEpoch++}
                 }
                 "الدعم وخدمة العملاء" -> rows = api.request("/api/support").rows()
             }
@@ -914,8 +983,8 @@ internal fun ServerAppScreenContent(baseUrl: String, testApi: LayaliApi? = null)
         }
         incomingCall?.let { incoming -> AlertDialog(onDismissRequest = {}, title = { Text(if(incoming.optString("mode") == "video") "مكالمة فيديو واردة" else "مكالمة صوتية واردة") }, text = {
             Column(Modifier.fillMaxWidth(),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(12.dp)){
-                ReferenceAvatar(incoming.optString("caller_name"),incoming.optInt("caller_frame"),88,incoming.optString("caller_avatar"))
-                Text(incoming.optString("caller_name"),style=MaterialTheme.typography.titleLarge,fontWeight=FontWeight.Bold)
+                ReferenceAvatar(incoming.publicAccountName("caller_name"),incoming.optInt("caller_frame"),88,incoming.optString("caller_avatar"))
+                Text(incoming.publicAccountName("caller_name"),style=MaterialTheme.typography.titleLarge,fontWeight=FontWeight.Bold)
                 Text("لن تعمل الوسائط قبل قبولك ومنح الإذن.",style=MaterialTheme.typography.bodyMedium)
             }
         }, confirmButton = {
@@ -924,7 +993,7 @@ internal fun ServerAppScreenContent(baseUrl: String, testApi: LayaliApi? = null)
             TextButton(onClick = { perform { api.request("/api/calls/${incoming.getString("id")}", "POST", JSONObject().put("action", "reject")); incomingCall = null } }, enabled = !submitting) { Text("رفض") }
         }) }
         if (screen=="لوحة الإدارة" && profile.optBoolean("is_admin")) {
-            AdminCentre(api,profile.optString("display_name"),profile.optInt("id"),dark=dark,onThemeChange={ selected -> dark=selected; prefs.edit().putBoolean("dark",selected).apply() }){back()}
+            AdminCentre(api,profile.publicAccountName(),profile.optInt("id"),dark=dark,onThemeChange={ selected -> dark=selected; prefs.edit().putBoolean("dark",selected).apply() }){back()}
             return@MyApplicationTheme
         }
         if (screen in listOf("شحن الرصيد", "تفعيل البائع", "يا نصيب", "العجلة")) {
@@ -1125,7 +1194,7 @@ internal fun ServerAppScreenContent(baseUrl: String, testApi: LayaliApi? = null)
                                 row = row,
                                 active = foreground && pager.currentPage == index,
                                 initialPositionMs = if (reelResumeId == reelId) reelResumeMs else 0L,
-                                onChat = { row.positiveServerId("owner_id")?.let { startChat(it, row.optString("owner_name")) } },
+                                onChat = { row.positiveServerId("owner_id")?.let { startChat(it, row.publicAccountName("owner_name")) } },
                                 onCreator = { position ->
                                     val ownerId = row.positiveServerId("owner_id")
                                     if (ownerId == null) notice = "هذا الملف غير متاح حاليًا."
@@ -1186,25 +1255,9 @@ internal fun ServerAppScreenContent(baseUrl: String, testApi: LayaliApi? = null)
                                     }
                                 )
                             }
-                            if(homeReels.isNotEmpty())item(key="suggested_reels"){
-                                Column(Modifier.fillMaxWidth().padding(horizontal=14.dp)){
-                                    Text("ريلز مقترحة",style=MaterialTheme.typography.titleMedium)
-                                    LazyRow(horizontalArrangement=Arrangement.spacedBy(8.dp)){
-                                        items(homeReels,key={it.optInt("id")}){clip->
-                                            Surface(onClick={
-                                                enterReels(preview = clip.getInt("id"))
-                                            },
-                                                shape=RoundedCornerShape(14.dp),color=MaterialTheme.colorScheme.surfaceVariant){
-                                                Column(Modifier.width(112.dp).padding(8.dp)){
-                                                    val cover=clip.optString("preview_url")
-                                                    if(cover.isNotBlank())ReferenceImage(cover,Modifier.fillMaxWidth().height(66.dp))
-                                                    else Icon(Icons.Rounded.PlayArrow,"تشغيل",Modifier.size(28.dp))
-                                                    Text(clip.optString("caption").ifBlank{clip.optString("owner_name","ريلز")},maxLines=1,overflow=TextOverflow.Ellipsis)
-                                                }
-                                            }
-                                        }
-                                    }
-                                }
+                            if(homeReels.isNotEmpty()) item(key="suggested_reels"){
+                                ServerHomeReelCovers(homeReels, onOpenReel={enterReels(preview=it)},
+                                    onOpenAll={enterReels()})
                             }
                             item(key = "home_feed_heading") {
                                 Row(
@@ -1220,15 +1273,33 @@ internal fun ServerAppScreenContent(baseUrl: String, testApi: LayaliApi? = null)
                                 }
                             }
                             val visible = services
-                            if (visible.isEmpty() && !loading && contentError.isBlank()) item(key = "home_empty") {
+                            if (visible.isEmpty() && homePhotos.isEmpty() && !homePhotosLoading && !homePhotosFailed && !loading && contentError.isBlank()) item(key = "home_empty") {
                                 CompactHomeEmpty { showCreationSheet = true }
+                            }
+                            items(homePhotos,key={ "feed-photo-"+it.optInt("id") }) { photo ->
+                                val id=photo.optInt("id")
+                                Column(Modifier.fillMaxWidth().padding(horizontal=14.dp)) {
+                                    CreatorContentCard(api, photo,
+                                        photo.optInt("owner_id")==profile.optInt("id"),
+                                        onChanged={updated->homePhotos=homePhotos.map {
+                                            if(it.optInt("id")==id) JSONObject(updated.toString()).put("kind","photo") else it
+                                        }},
+                                        onDeleted={homePhotos=homePhotos.filterNot { it.optInt("id")==id }},
+                                        onPlayReel={ reelId->enterReels(reelId.toString()) },
+                                        onOpenService={ offer->showService(offer) })
+                                }
+                            }
+                            if (homePhotosFailed || homePhotosCursor.isNotBlank()) item(key="more-home-photos") {
+                                TextButton(enabled=!homePhotosLoading,onClick={
+                                    if(homePhotosFailed) revision++ else homePhotosBefore=homePhotosCursor
+                                }) { Text(if(homePhotosFailed) "إعادة تحميل الصور" else "تحميل صور أقدم") }
                             }
                             visible.forEach { service ->
                                 item(key = "feed-service-${service.optInt("id")}") {
                                     FeedCard(service, { showCreator(service.optInt("owner_id")) }, { showService(service) }, { kind -> perform {
                                         val updated = api.request("/api/services/${service.optInt("id")}/reaction", "POST", JSONObject().put("kind", kind).put("enabled", !service.optBoolean(if (kind == "like") "liked" else "saved")))
                                         services = services.map { if (it.optInt("id") == updated.optInt("id")) updated else it }
-                                    } }, { startChat(service.optInt("owner_id"), service.optString("owner_name")) })
+                                    } }, { startChat(service.optInt("owner_id"), service.publicAccountName("owner_name")) })
                                 }
                             }
                         }
@@ -1251,7 +1322,7 @@ internal fun ServerAppScreenContent(baseUrl: String, testApi: LayaliApi? = null)
                                 Text(selected.optString("title"), style = MaterialTheme.typography.headlineLarge)
                                 Text(usd(selected.optLong("price_cents")), fontSize = 25.sp, fontWeight = FontWeight.Bold)
                                 Text(selected.optString("description"), style = MaterialTheme.typography.bodyLarge)
-                                ReferenceRow(Icons.Rounded.PersonOutline, selected.optString("owner_name"), "عرض الملف الشخصي") { showCreator(selected.optInt("owner_id")) }
+                                ReferenceRow(Icons.Rounded.PersonOutline, selected.publicAccountName("owner_name"), "عرض الملف الشخصي") { showCreator(selected.optInt("owner_id")) }
                                 ServiceBookingButton(api,selected){open("الحجوزات");notice="حُجز المبلغ بانتظار قبول مقدم الخدمة."}
                                 OutlinedButton(onClick = { reportKind = "service"; reportId = selected.optInt("id").toString(); open("إرسال بلاغ") }, modifier = Modifier.fillMaxWidth()) { Text("الإبلاغ عن العرض") }
                             } }
@@ -1266,18 +1337,18 @@ internal fun ServerAppScreenContent(baseUrl: String, testApi: LayaliApi? = null)
                                 OutlinedButton(onClick = { message = ""; open("الدعم وخدمة العملاء") }, shape = RoundedCornerShape(16.dp)) { Text("الدعم") }
                             } }
                             if (rows.isEmpty() && !loading && contentError.isBlank()) item { ReferenceEmpty(Icons.Rounded.ChatBubbleOutline, "ابدأ حديثًا جديدًا", "اختر حسابًا وابدأ برسالة أو صورة أو تسجيل صوتي.") }
-                            items(rows, key = { it.optInt("id") }) { person -> Box(Modifier.padding(horizontal = 20.dp)) { ConversationTile(person) { startChat(person.optInt("id"), person.optString("display_name")) } } }
+                            items(rows, key = { it.optInt("id") }) { person -> Box(Modifier.padding(horizontal = 20.dp)) { ConversationTile(person) { startChat(person.optInt("id"), person.publicAccountName()) } } }
                         }
                         "محادثة جديدة" -> {
                             item { SearchField(query, { query = it }, "ابحث عن اسم أو @يوزر أو ID") }
                             if(query.trim().length>=2 && accountMatches.isEmpty() && !searchLoading)
                                 item { Text("لا توجد حسابات مطابقة، أو لا يُسمح بالتواصل معها.",Modifier.padding(horizontal=20.dp),color=MaterialTheme.colorScheme.onSurfaceVariant) }
                             items(accountMatches,key={it.optInt("id")}){person->Box(Modifier.padding(horizontal=20.dp)){
-                                Surface(onClick={startChat(person.optInt("id"),person.optString("display_name"))},shape=RoundedCornerShape(17.dp),color=MaterialTheme.colorScheme.surface){
+                                Surface(onClick={startChat(person.optInt("id"),person.publicAccountName())},shape=RoundedCornerShape(17.dp),color=MaterialTheme.colorScheme.surface){
                                     Row(Modifier.fillMaxWidth().padding(14.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)){
-                                        ReferenceAvatar(person.optString("display_name"),person.optInt("selected_frame"),48,person.optString("avatar_url"))
+                                        ReferenceAvatar(person.publicAccountName(),person.optInt("selected_frame"),48,person.optString("avatar_url"))
                                         Column(Modifier.weight(1f)){
-                                            Text(person.optString("display_name"),fontWeight=FontWeight.SemiBold,maxLines=1)
+                                            Text(person.publicAccountName(),fontWeight=FontWeight.SemiBold,maxLines=1)
                                             Text("ID: "+person.optString("public_id"),color=MaterialTheme.colorScheme.onSurfaceVariant,fontSize=12.sp)
                                         }
                                         Icon(Icons.Rounded.ChatBubbleOutline,"فتح المحادثة")
@@ -1311,7 +1382,7 @@ internal fun ServerAppScreenContent(baseUrl: String, testApi: LayaliApi? = null)
                             if (own && page == "حسابي" && reelProfileReturn != null) item(key = "back_to_reel") {
                                 TextButton(onClick = { back() }) { Text("العودة إلى الريلز") }
                             }
-                            item { ProfileHero(person, own, { if (own) open("الإعدادات") else back() }, { if (own) editProfile() else startChat(person.optInt("id"), person.optString("display_name")) }, {
+                            item { ProfileHero(person, own, { if (own) open("الإعدادات") else back() }, { if (own) editProfile() else startChat(person.optInt("id"), person.publicAccountName()) }, {
                                 if (own) open("إطاراتي") else perform {
                                     creator = api.request("/api/creators/${person.optInt("id")}/follow", "POST", JSONObject().put("enabled", !person.optBoolean("following")))
                                     creators = creators.map { if (it.optInt("id") == creator.optInt("id")) creator else it }
@@ -1321,7 +1392,7 @@ internal fun ServerAppScreenContent(baseUrl: String, testApi: LayaliApi? = null)
                                 followEnabled = !submitting && person.optInt("id")>0 && person.has("following")) }
                             if (own) item { Box(Modifier.padding(horizontal = 20.dp, vertical = 8.dp)) { WalletSummary(if(walletAccountId == profile.optInt("id") && wallet.has("available_cents")) wallet.optLong("available_cents") else null, walletLoading, walletError, { buyCredits() }, { open("المحفظة") }, { revision++ }) } }
                             item { Box(Modifier.padding(horizontal = 20.dp)) { ReferenceCard {
-                                ReferenceRow(Icons.Rounded.ChatBubbleOutline, if (own) "سعر التحدث معي" else "سعر المحادثة", if (person.optInt("chat_price_cents") == 0) "محادثة مجانية" else "${usd(person.optLong("chat_price_cents"))} · تتطلب التحقق من الدفع") { if (own) editProfile() else startChat(person.optInt("id"), person.optString("display_name")) }
+                                ReferenceRow(Icons.Rounded.ChatBubbleOutline, if (own) "سعر التحدث معي" else "سعر المحادثة", if (person.optInt("chat_price_cents") == 0) "محادثة مجانية" else "${usd(person.optLong("chat_price_cents"))} · تتطلب التحقق من الدفع") { if (own) editProfile() else startChat(person.optInt("id"), person.publicAccountName()) }
                             } } }
                             if (own) item(key = "profile_shortcuts") {
                                 Column(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 6.dp),
@@ -1473,19 +1544,17 @@ internal fun ServerAppScreenContent(baseUrl: String, testApi: LayaliApi? = null)
                                 Text("بيانات الحساب والإعدادات المتقدمة")
                             }
                             if (advanced) {
-                                Field(profileUsername, { profileUsername = it }, "اسم المستخدم الاختياري @username")
-                                Text("اسم المستخدم يختلف عن رقم الحساب الثابت.", style = MaterialTheme.typography.bodySmall)
                                 Field(profileEmail, { profileEmail = it }, "البريد الإلكتروني لتسجيل الدخول")
                                 if(profileEmail.trim()!=profile.optString("email"))OutlinedTextField(emailPassword,{emailPassword=it},label={Text("كلمة المرور لتأكيد تغيير البريد")},visualTransformation=PasswordVisualTransformation())
                                 if (profile.optBoolean("publishing_allowed"))
                                     Field(chatPrice, { chatPrice = it }, "رسوم المحادثة بالكوينز · 0 للمجانية", numeric = true)
                             }
-                            ReferencePrimary("حفظ التعديلات", !submitting && displayName.isNotBlank()) { perform {
-                                val body = JSONObject().put("display_name", displayName.trim())
-                                    .put("bio", bio.trim()).put("avatar_url", avatarUrl)
+                            ReferencePrimary("حفظ التعديلات", !submitting) { perform {
+                                val body = JSONObject().put("bio", bio.trim()).put("avatar_url", avatarUrl)
+                                if (displayName.isNotBlank()) body.put("display_name", displayName.trim())
                                 if (profileGender.isNotBlank()) body.put("gender", profileGender)
                                 if (advanced) {
-                                    body.put("username", profileUsername).put("email", profileEmail.trim()).put("current_password",emailPassword)
+                                    body.put("email", profileEmail.trim()).put("current_password",emailPassword)
                                     if (profile.optBoolean("publishing_allowed")) body.put("chat_price_cents", chatPrice.trim().toInt().also { require(it >= 0) })
                                 }
                                 profile = api.request("/api/me", "PATCH", body)
@@ -1497,7 +1566,7 @@ internal fun ServerAppScreenContent(baseUrl: String, testApi: LayaliApi? = null)
                             val owned = if (frameArray == null) setOf(0)
                                 else (0 until frameArray.length()).map { frameArray.optInt(it) }.toSet()
                             RelaxiaFramePicker(profile.optInt("selected_frame"),
-                                profile.optString("display_name"), profile.optString("avatar_url"),
+                                profile.publicAccountName(), profile.optString("avatar_url"),
                                 profile.optInt("level"), owned) { frame -> perform {
                                 profile = api.request("/api/me", "PATCH", JSONObject().put("selected_frame", frame))
                                 notice = "تم تجهيز الإطار."
@@ -1636,10 +1705,10 @@ internal fun ServerAppScreenContent(baseUrl: String, testApi: LayaliApi? = null)
                                     }
                                     Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,
                                         horizontalArrangement=Arrangement.spacedBy(10.dp)){
-                                        if(actor!=null)ReferenceAvatar(actor.optString("name"),actor.optInt("selected_frame"),46,actor.optString("avatar_url"))
+                                        if(actor!=null)ReferenceAvatar(actor.publicAccountName("name"),actor.optInt("selected_frame"),46,actor.optString("avatar_url"))
                                         Column(Modifier.weight(1f)){
                                             Text(row.optString("title"),style=MaterialTheme.typography.titleMedium,fontWeight=FontWeight.SemiBold)
-                                            Text(actor?.optString("name")?:row.optString("body"),style=MaterialTheme.typography.bodyMedium,color=MaterialTheme.colorScheme.onSurfaceVariant)
+                                            Text(actor?.publicAccountName("name") ?: if (row.optString("kind") == "follow") publicAccountName(row.optString("body")) else row.optString("body"),style=MaterialTheme.typography.bodyMedium,color=MaterialTheme.colorScheme.onSurfaceVariant)
                                         }
                                         if(row.has("read_at")&&row.isNull("read_at"))Surface(shape=MaterialTheme.shapes.small,color=MaterialTheme.colorScheme.primaryContainer,contentColor=MaterialTheme.colorScheme.onPrimaryContainer){
                                             Text("جديد",Modifier.padding(horizontal=8.dp,vertical=3.dp),style=MaterialTheme.typography.labelSmall,fontWeight=FontWeight.Bold)
@@ -1675,21 +1744,28 @@ internal fun ServerAppScreenContent(baseUrl: String, testApi: LayaliApi? = null)
                                             TextButton(onClick = { open("حسابي") }) { Text("عرض منشوراتي") }
                                         }
                                     }
-                                    if (row.isNull("read_at")) TextButton(onClick = { perform {
-                                        api.request("/api/notifications", "POST",
-                                            JSONObject().put("ids", org.json.JSONArray().put(row.optInt("id"))))
-                                        if (page == "الإشعارات") {
-                                            rows = rows.map { current ->
-                                                if (current.optLong("id") == row.getLong("id"))
-                                                    JSONObject(current.toString()).put("read_at", true) else current
+                                    if (row.has("read_at")&&row.isNull("read_at")) TextButton(enabled=!loading&&!submitting,onClick = { perform {
+                                        val ownerId=profile.optInt("id")
+                                        val rowId=row.optLong("id",-1L)
+                                        if(rowId<=0)return@perform
+                                        noticeReadEpoch++
+                                        try{
+                                            val ack=api.request("/api/notifications","POST",
+                                                JSONObject().put("ids",org.json.JSONArray().put(rowId)))
+                                            if(!notificationReadAcknowledged(ack,1))throw IllegalStateException("notification_read_unacknowledged")
+                                            if(page=="الإشعارات"&&ownerId==profile.optInt("id")){
+                                                rows=rows.map{current->if(current.optLong("id")==rowId)
+                                                    JSONObject(current.toString()).put("read_at",true)else current}
+                                                val serverCount=ack.notificationUnreadCount()
+                                                    ?:api.request("/api/notifications?limit=1").notificationUnreadCount()
+                                                if(ownerId==profile.optInt("id"))serverCount?.let{unreadNotifications=it}
                                             }
-                                            unreadNotifications = (unreadNotifications - 1).coerceAtLeast(0)
-                                        }
+                                        }finally{noticeReadEpoch++}
                                     } }) { Text("تعليم كمقروء") }
                                 } }
                             } }
                             if (noticeCursor.isNotEmpty()) item {
-                                TextButton(enabled = requestedNoticeCursor.isEmpty(), onClick = { requestedNoticeCursor = noticeCursor }) {
+                                TextButton(enabled = !loading && requestedNoticeCursor.isEmpty(), onClick = { requestedNoticeCursor = noticeCursor }) {
                                     Text(if (requestedNoticeCursor.isEmpty()) "عرض إشعارات أقدم" else "جارٍ التحميل…")
                                 }
                             }
@@ -1862,8 +1938,8 @@ private fun Story(name: String, frame: Int, imageUrl: String = "", click: () -> 
 private fun FeedCard(service: JSONObject, owner: () -> Unit, details: () -> Unit, react: (String) -> Unit, chat: () -> Unit) {
     Box(Modifier.padding(horizontal = 16.dp)) { ReferenceCard {
         Row(Modifier.fillMaxWidth().padding(horizontal=14.dp,vertical=12.dp).clickable(onClick = owner), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            ReferenceAvatar(service.optString("owner_name"), service.optInt("owner_frame"), 44, service.optString("owner_avatar_url"))
-            Column(Modifier.weight(1f)) { Text(service.optString("owner_name"), fontWeight = FontWeight.SemiBold); Text(service.optString("category", "خدمة"), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+            ReferenceAvatar(service.publicAccountName("owner_name"), service.optInt("owner_frame"), 44, service.optString("owner_avatar_url"))
+            Column(Modifier.weight(1f)) { Text(service.publicAccountName("owner_name"), fontWeight = FontWeight.SemiBold); Text(service.optString("category", "خدمة"), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
             IconButton(onClick = { react("save") }) { Icon(if (service.optBoolean("saved")) Icons.Rounded.Bookmark else Icons.Rounded.BookmarkBorder, "حفظ العرض") }
         }
         ReferenceImage(service.optString("image_url"), Modifier.fillMaxWidth().aspectRatio(1.55f).clip(RoundedCornerShape(15.dp)).clickable(onClick = details))
@@ -1899,9 +1975,7 @@ internal fun ProfileHero(
 ) {
     val context = LocalContext.current
     val colors = MaterialTheme.colorScheme
-    val name = person.optString("display_name").ifBlank {
-        person.optString("username").ifBlank { "المستخدم" }
-    }
+    val name = person.publicAccountName()
     val publicId = person.optString("public_id").ifBlank { "—" }
     var showActions by remember(person.optInt("id")) { mutableStateOf(false) }
     var bioExpanded by rememberSaveable(person.optInt("id")) { mutableStateOf(false) }
@@ -2090,7 +2164,7 @@ internal fun ReferenceLogin(register: Boolean, busy: Boolean, notice: String, us
                 OutlinedTextField(password,onPassword,label={Text("كلمة المرور")},visualTransformation=if(showPassword)VisualTransformation.None else PasswordVisualTransformation(),trailingIcon={IconButton({showPassword=!showPassword}){Icon(if(showPassword)Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,if(showPassword)"إخفاء كلمة المرور"else"إظهار كلمة المرور")}},modifier=Modifier.fillMaxWidth(),singleLine=true,shape=RoundedCornerShape(RelaxiaLayout.fieldRadius),enabled=!busy,keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Password,imeAction=ImeAction.Done),keyboardActions=KeyboardActions(onDone={if(ready)submit()}))
                 if(register){
                     GenderChoice(gender,onGender)
-                    Text("8 خانات أو أكثر. يمكنك اختيار اسم المستخدم لاحقًا من ملفك.",style=MaterialTheme.typography.bodyMedium,color=MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text("8 خانات أو أكثر. يظهر اسمك ورقم حسابك العام فقط.",style=MaterialTheme.typography.bodyMedium,color=MaterialTheme.colorScheme.onSurfaceVariant)
                     Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){Checkbox(adultConfirmed,onAdultConfirmed);Text("أؤكد أن عمري 18 عامًا أو أكثر وأوافق على ضوابط المحتوى غير الصريح.",Modifier.weight(1f),style=MaterialTheme.typography.bodyMedium)}
                 }
                 if(busy)LuxuryLoadingStatus(if(register)"جارٍ إنشاء الحساب…"else"جارٍ تسجيل الدخول…")
@@ -2512,7 +2586,7 @@ private fun ReelItemView(
                     .clickable { onCreator(runCatching { player?.currentPosition }.getOrNull()?.coerceAtLeast(0L) ?: positionMs) }
             ) {
                 ReferenceAvatar(
-                    row.optString("owner_name"),
+                    row.publicAccountName("owner_name"),
                     row.optInt("selected_frame"),
                     36,
                     row.optString("avatar_url")
@@ -2723,7 +2797,7 @@ internal fun RelaxiaLiveNow(
                                 Text(if(audio)"غرفة صوتية" else "بث فيديو",fontSize=12.sp,fontWeight=FontWeight.SemiBold)
                             }
                             Text(room.optString("title").ifBlank{"غرفة مباشرة"},fontSize=14.sp,fontWeight=FontWeight.SemiBold,maxLines=1,overflow=TextOverflow.Ellipsis)
-                            Text("${room.optString("owner_name")} · ${room.optInt("viewers")} مشاهد",fontSize=11.sp,color=MaterialTheme.colorScheme.onSurfaceVariant,maxLines=1,overflow=TextOverflow.Ellipsis)
+                            Text("${room.publicAccountName("owner_name")} · ${room.optInt("viewers")} مشاهد",fontSize=11.sp,color=MaterialTheme.colorScheme.onSurfaceVariant,maxLines=1,overflow=TextOverflow.Ellipsis)
                         }
                     }
                 }
@@ -2766,6 +2840,44 @@ internal fun RelaxiaQuickShortcuts(
                 ){
                     Icon(icon,title,Modifier.size(18.dp),tint=MaterialTheme.colorScheme.primary)
                     Text(title,fontSize=13.sp,fontWeight=FontWeight.SemiBold,maxLines=1)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+internal fun ServerHomeReelCovers(
+    rows: List<JSONObject>,
+    onOpenReel: (Int) -> Unit,
+    onOpenAll: () -> Unit,
+    image: @Composable (String, Modifier) -> Unit = { url, modifier -> ReferenceImage(url,modifier) }
+) {
+    val covered=rows.filter {
+        !it.optBoolean("owner_only") && it.optString("preview_url").startsWith("https://") &&
+            it.positiveServerId("id") != null
+    }.distinctBy { it.optInt("id") }
+    Column(Modifier.fillMaxWidth().padding(horizontal=14.dp)){
+        Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
+            Text("ريلز مقترحة",Modifier.weight(1f),style=MaterialTheme.typography.titleMedium,maxLines=1)
+            TextButton(onClick=onOpenAll){Text("عرض الكل",maxLines=1)}
+        }
+        if(covered.isNotEmpty()) LazyRow(horizontalArrangement=Arrangement.spacedBy(8.dp)){
+            items(covered,key={it.optInt("id")}){clip->
+                Surface(onClick={onOpenReel(clip.getInt("id"))},
+                    shape=RoundedCornerShape(14.dp),color=MaterialTheme.colorScheme.surfaceVariant){
+                    Column(Modifier.width(112.dp).padding(8.dp)){
+                        Box(Modifier.fillMaxWidth().height(118.dp)) {
+                            image(clip.optString("preview_url"),Modifier.matchParentSize())
+                            val locked=clip.optBoolean("locked")
+                            Icon(if(locked) Icons.Rounded.Lock else Icons.Rounded.PlayArrow,
+                                if(locked) "ريلز مدفوع" else "تشغيل",
+                                Modifier.align(Alignment.BottomEnd).padding(6.dp).size(24.dp)
+                                    .background(Color(0xAA101D37),CircleShape),tint=Color.White)
+                        }
+                        Text(clip.optString("caption").ifBlank{clip.publicAccountName("owner_name")},
+                            maxLines=1,overflow=TextOverflow.Ellipsis)
+                    }
                 }
             }
         }

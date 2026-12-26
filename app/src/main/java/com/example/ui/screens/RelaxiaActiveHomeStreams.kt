@@ -82,7 +82,7 @@ internal fun RelaxiaActiveHomeStreams(
 private fun ActiveStreamPreview(room: JSONObject, modifier: Modifier, onOpenRoom: (JSONObject) -> Unit) {
     val colors = MaterialTheme.colorScheme
     val audio = room.optString("mode") == "audio"
-    val name = room.optString("owner_name").ifBlank { "صاحب البث" }
+    val name = room.publicAccountName("owner_name").ifBlank { "صاحب البث" }
     val mode = if (audio) "غرفة صوتية" else "بث فيديو"
     Surface(
         onClick = { onOpenRoom(room) },

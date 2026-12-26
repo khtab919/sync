@@ -58,15 +58,16 @@ internal fun ChatAvatar(name:String,size:Int,url:String="",online:Boolean=false,
 internal fun compactChatHeader(widthDp:Float,fontScale:Float)=widthDp<390f || fontScale>=1.3f
 
 @Composable
-private fun ChatPeerLabel(name:String,handle:String,verified:Boolean,online:Boolean,presenceKnown:Boolean,modifier:Modifier=Modifier){
+private fun ChatPeerLabel(name:String,publicId:String,verified:Boolean,online:Boolean,presenceKnown:Boolean,modifier:Modifier=Modifier){
+    val safeName=publicAccountName(name,publicId)
     Column(modifier,verticalArrangement=Arrangement.spacedBy(2.dp)){
         Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(5.dp)){
-            Text(name,color=MaterialTheme.colorScheme.onSurface,style=MaterialTheme.typography.titleMedium,
+            Text(safeName,color=MaterialTheme.colorScheme.onSurface,style=MaterialTheme.typography.titleMedium,
                 fontWeight=FontWeight.SemiBold,maxLines=1,overflow=androidx.compose.ui.text.style.TextOverflow.Ellipsis,modifier=Modifier.weight(1f,fill=false))
             if(verified)Icon(Icons.Rounded.Verified,"حساب معتمد",Modifier.size(16.dp),tint=MaterialTheme.colorScheme.primary)
         }
         Text(buildString{
-            if(handle.isNotBlank()&&handle!=name)append('\u2066').append("@").append(handle).append('\u2069')
+            publicAccountId(publicId).takeIf { "ID: $it" != safeName && it.isNotBlank() }?.let { append('\u2066').append("ID: ").append(it).append('\u2069') }
             if(presenceKnown){if(isNotEmpty())append(" · ");append(if(online)"متصل الآن"else"غير متصل")}
             if(isEmpty())append("محادثة خاصة")
         },color=MaterialTheme.colorScheme.onSurfaceVariant,style=MaterialTheme.typography.bodySmall,maxLines=1,
@@ -75,7 +76,7 @@ private fun ChatPeerLabel(name:String,handle:String,verified:Boolean,online:Bool
 }
 
 @Composable
-internal fun ChatHeader(name:String,back:()->Unit,call:()->Unit,buy:()->Unit,enabled:Boolean,handle:String="",avatar:String="",
+internal fun ChatHeader(name:String,back:()->Unit,call:()->Unit,buy:()->Unit,enabled:Boolean,publicId:String="",avatar:String="",
     video:()->Unit=call,verified:Boolean=false,priceCoins:Long=0,online:Boolean=false,presenceKnown:Boolean=false,block:()->Unit={},frame:Int=0){
     val colors=conversationColors()
     Column(Modifier.background(MaterialTheme.colorScheme.surface).statusBarsPadding()){
@@ -85,8 +86,8 @@ internal fun ChatHeader(name:String,back:()->Unit,call:()->Unit,buy:()->Unit,ena
                 Row(Modifier.fillMaxWidth().padding(horizontal=8.dp,vertical=4.dp),verticalAlignment=Alignment.CenterVertically,
                     horizontalArrangement=Arrangement.spacedBy(RelaxiaLayout.tightGap)){
                     IconButton(back,modifier=Modifier.size(RelaxiaLayout.controlMin)){Icon(Icons.Rounded.ArrowForward,"رجوع",tint=MaterialTheme.colorScheme.onSurface)}
-                    ChatAvatar(name,42,avatar,online=presenceKnown&&online,frame=frame)
-                    ChatPeerLabel(name,handle,verified,online,presenceKnown,Modifier.weight(1f))
+                    ChatAvatar(publicAccountName(name,publicId),42,avatar,online=presenceKnown&&online,frame=frame)
+                    ChatPeerLabel(name,publicId,verified,online,presenceKnown,Modifier.weight(1f))
                     if(!compact){
                         FilledTonalIconButton(video,enabled=enabled,modifier=Modifier.size(RelaxiaLayout.controlMin)){Icon(Icons.Rounded.Videocam,"اتصال فيديو")}
                         FilledTonalIconButton(call,enabled=enabled,modifier=Modifier.size(RelaxiaLayout.controlMin)){Icon(Icons.Rounded.Call,"بدء اتصال")}
@@ -220,9 +221,9 @@ internal fun ConversationTile(person: JSONObject, open: () -> Unit) {
     val read = person.optString("read_at").isNotBlank() && !person.isNull("read_at")
     Surface(onClick = open, modifier = Modifier.fillMaxWidth(), color = MaterialTheme.colorScheme.surface, shape = MaterialTheme.shapes.medium, shadowElevation = RelaxiaLayout.cardElevation) {
         Row(Modifier.padding(horizontal=RelaxiaLayout.rowInset,vertical=10.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(RelaxiaLayout.gap)) {
-            RelaxiaAvatar(person.optString("display_name"), person.optInt("selected_frame"), 48, person.optString("avatar_url"))
+            RelaxiaAvatar(person.publicAccountName(), person.optInt("selected_frame"), 48, person.optString("avatar_url"))
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text(person.optString("display_name"), fontSize = 17.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                Text(person.publicAccountName(), fontSize = 17.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
                 Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(5.dp)){
                     if(isMine) Icon(
                         if(delivered || read) Icons.Rounded.DoneAll else Icons.Rounded.Done,

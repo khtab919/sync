@@ -109,7 +109,7 @@ private fun liveError(e:Exception)=when(e.message){
     "invitation_required"->"هذا البث مخصص للمدعوين."
     "broadcast_forbidden"->"لا يملك حسابك صلاحية دخول هذا البث."
     "broadcast_ended"->"انتهى البث."
-    "unknown_invited_user"->"تحقق من أسماء المستخدمين المدعوين."
+    "unknown_invited_user"->"تحقق من أرقام الحسابات العامة للمدعوين (5 أرقام)."
     "admission_refunded"->"أُعيد مبلغ هذه الجلسة؛ لا يتاح دخولها بهذا الطلب."
     else->commerceError(e)
 }
@@ -258,7 +258,7 @@ private fun liveError(e:Exception)=when(e.message){
             text={
                 val person=member
                 if(person!=null) Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(8.dp)){
-                    val name=person.optString("display_name")
+                    val name=person.publicAccountName()
                     ReferenceAvatar(name,person.optInt("selected_frame"),72,person.optString("avatar_url"))
                     Text(name,style=MaterialTheme.typography.titleMedium)
                     Text("ID: "+person.optString("public_id"))
@@ -374,7 +374,7 @@ private fun liveError(e:Exception)=when(e.message){
             text={
                 Column(verticalArrangement=Arrangement.spacedBy(10.dp)){
                     if (error.isNotBlank()) Text(error, color = MaterialTheme.colorScheme.error)
-                    Text(row.optString("owner_name"))
+                    Text(row.publicAccountName("owner_name"))
                     Text(
                         if(row.optBoolean("private"))"سعر الدخول: ${row.optLong("price_cents")} من الرصيد"
                         else if(row.optBoolean("invite_only"))"بث بالدعوة · مجاني"
@@ -439,7 +439,7 @@ private fun liveError(e:Exception)=when(e.message){
                     .put("price_cents",p).put("max_viewers",n).put("minimum_seconds",m)
                     .put("gifts_enabled",gifts).put("mode",if(audioOnly)"audio"else"video")
                     .put("max_speakers",speakers.toInt()).put("gift_goal_cents",giftGoal.toIntOrNull()?:0)
-                    .put("invite_names",JSONArray(invites.split(',', '،').map{it.trim().removePrefix("@")}.filter{it.isNotBlank()})))
+                    .put("invite_names",JSONArray(if(inviteOnly) publicInviteIdentifiers(invites) else emptyList<String>())))
                 val roomId = row.getString("id")
                 pendingHostRoom = roomId
                 ownRoomId = roomId
@@ -465,6 +465,14 @@ internal fun LiveRoomEndDialog(pending:Boolean,error:String,onCancel:()->Unit,on
 }
 
 internal const val ROOM_AUDIO_MAX_BYTES=24L*1024*1024
+internal fun roomAudioDirectLibraryAllowed(enabled:Boolean,sdk:Int):Boolean =
+    enabled&&RoomAudioLibrary.permissionFor(sdk)!=null
+internal enum class RoomAudioChooserContract { DENIED, LEGACY, DIRECT }
+internal fun roomAudioChooserContract(raw:String?,supportsDirect:Boolean):RoomAudioChooserContract=when(raw){
+    "\"legacy-v1\""->RoomAudioChooserContract.LEGACY
+    "\"direct-v1\""->if(supportsDirect)RoomAudioChooserContract.DIRECT else RoomAudioChooserContract.DENIED
+    else->RoomAudioChooserContract.DENIED
+}
 internal fun roomAudioChooserAllowed(enabled:Boolean,trustedRoom:Boolean,types:Array<out String>,single:Boolean,capture:Boolean):Boolean{
     val accepted=types.flatMap{it.split(",")}.map{it.trim()}.filter{it.isNotEmpty()}
     return enabled&&trustedRoom&&single&&!capture&&accepted.isNotEmpty()&&accepted.all{it.startsWith("audio/")}
@@ -530,6 +538,7 @@ internal fun roomAudioDocumentAllowed(scheme:String?,authority:String?,mime:Stri
     val roomAudioEnabled=owner&&audioOnly&&bootstrap.optBoolean("room_audio_enabled")
     var roomAudioCallback by remember(roomTicket){mutableStateOf<ValueCallback<Array<Uri>>?>(null)}
     var audioLibraryOpen by remember(roomTicket){mutableStateOf(false)}
+    var audioLibraryDirect by remember(roomTicket){mutableStateOf(false)}
     var libraryForeground by remember(roomTicket){mutableStateOf(lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED))}
     var shareCandidate by remember(roomTicket){mutableStateOf<RoomAudioShareItem?>(null)}
     var preparedSharedAudio by remember(roomTicket){mutableStateOf<RoomAudioShareItem?>(null)}
@@ -601,6 +610,7 @@ internal fun roomAudioDocumentAllowed(scheme:String?,authority:String?,mime:Stri
     }
     if(audioLibraryOpen)RoomAudioLibraryDialog(
         foreground=libraryForeground,canUse={currentRoomWebView()!=null&&roomAudioCallback!=null},
+        confirmRightsOnSelection=!audioLibraryDirect,
         authorize={action->
             val w=currentRoomWebView();val callback=roomAudioCallback
             if(w==null||callback==null)cancelLibrary()
@@ -835,6 +845,9 @@ internal fun roomAudioDocumentAllowed(scheme:String?,authority:String?,mime:Stri
             val allowedPath=Uri.parse(bootstrap.getString("url")).path
             addJavascriptInterface(object{@JavascriptInterface fun canOpenProfile():Boolean=profile!=null
             @JavascriptInterface fun canPickRoomAudio():Boolean=roomAudioEnabled
+            // Versioned UI capability only. Server still grants publication and
+            // this device still requires explicit read permission for MediaStore.
+            @JavascriptInterface fun canBrowseRoomAudio():Boolean=roomAudioDirectLibraryAllowed(roomAudioEnabled,android.os.Build.VERSION.SDK_INT)
             @JavascriptInterface fun minimizeRoom(title:String){post {
                 if(audioOnly && trustedCallOrigin(url.orEmpty(),baseUrl) && Uri.parse(url).path==allowedPath) onMinimize(title.take(120))
             }}
@@ -931,10 +944,13 @@ internal fun roomAudioDocumentAllowed(scheme:String?,authority:String?,mime:Stri
                         }
                     }else if(currentRoomWebView()!=null){
                         // Native library UI replaces the generic chooser; SAF remains explicit fallback.
-                        w?.evaluateJavascript("(function(){return typeof roomMusic!=='undefined'&&roomMusic?.allowed()===true})()"){ok->
+                        w?.evaluateJavascript("(function(){if(typeof roomMusic==='undefined'||roomMusic?.allowed()!==true)return 'denied';return window.relaxiaRoomAudioDirectLibraryV1===true?'direct-v1':'legacy-v1'})()"){ok->
                             if(roomAudioCallback===callback){
-                                if(ok=="true"&&currentRoomWebView()!=null)audioLibraryOpen=true
-                                else cancelLibrary()
+                                val contract=roomAudioChooserContract(ok,roomAudioDirectLibraryAllowed(roomAudioEnabled,android.os.Build.VERSION.SDK_INT))
+                                if(contract!=RoomAudioChooserContract.DENIED&&currentRoomWebView()!=null){
+                                    audioLibraryDirect=contract==RoomAudioChooserContract.DIRECT
+                                    audioLibraryOpen=true
+                                }else cancelLibrary()
                             }
                         }
                     }else cancelLibrary()
@@ -1047,7 +1063,7 @@ internal fun roomAudioDocumentAllowed(scheme:String?,authority:String?,mime:Stri
 internal fun LiveBroadcastCard(row: JSONObject, open: () -> Unit) {
     val audio = row.optString("mode") == "audio"
     val mode = if (audio) "غرفة صوتية" else "بث فيديو"
-    val host = row.optString("owner_name").ifBlank { "صاحب البث" }
+    val host = row.publicAccountName("owner_name").ifBlank { "صاحب البث" }
     val access = when {
         row.optBoolean("private") -> "${row.optLong("price_cents")} كوينز"
         row.optBoolean("invite_only") -> "بالدعوة"
@@ -1517,11 +1533,11 @@ private enum class HostSettingsPanel { Advanced, Paid, Invite }
                                     Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,
                                         horizontalArrangement=Arrangement.spacedBy(8.dp)) {
                                         Switch(checked=inviteOnly,onCheckedChange=onInviteOnlyChange)
-                                        Text("قصر الدخول على أسماء محددة",Modifier.weight(1f))
+                                        Text("قصر الدخول على أرقام حسابات محددة",Modifier.weight(1f))
                                     }
                                     if(inviteOnly) OutlinedTextField(
                                         value=invites,onValueChange={onInvitesChange(it.take(1000))},
-                                        label={Text("أسماء المستخدمين مفصولة بفاصلة")},modifier=Modifier.fillMaxWidth(),
+                                        label={Text("أرقام الحسابات (5 أرقام) مفصولة بفاصلة")},modifier=Modifier.fillMaxWidth(),
                                         minLines=1,maxLines=3
                                     )
                                 }

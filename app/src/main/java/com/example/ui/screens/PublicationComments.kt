@@ -41,9 +41,9 @@ internal fun PublicationComments(api:LayaliApi,kind:String,id:Int){
         LazyColumn(Modifier.fillMaxWidth().heightIn(max=250.dp)){
             items(rows){row->
                 Row(Modifier.fillMaxWidth().padding(vertical=6.dp),verticalAlignment=Alignment.Top,horizontalArrangement=Arrangement.spacedBy(10.dp)){
-                    ReferenceAvatar(row.optString("name"),row.optInt("selected_frame"),38,row.optString("avatar_url"))
+                    ReferenceAvatar(row.publicAccountName("name"),row.optInt("selected_frame"),38,row.optString("avatar_url"))
                     Column(Modifier.weight(1f)){
-                        Text(row.optString("name"),style=MaterialTheme.typography.labelMedium)
+                        Text(row.publicAccountName("name"),style=MaterialTheme.typography.labelMedium)
                         Text(row.optString("body"))
                     }
                 }

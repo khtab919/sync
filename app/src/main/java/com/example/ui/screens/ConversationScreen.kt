@@ -56,8 +56,8 @@ internal fun ConversationScreen(api: LayaliApi, peerId: Int, peerName: String, m
     val inbox=remember(api.origin,myId){MessageInbox(context,api.origin,myId)}
     val cached=remember(peerId){runCatching{inbox.read(peerId)}.getOrDefault(emptyList())}
     var pending by remember { mutableStateOf(runCatching { outbox.read() }.getOrDefault(emptyList())) }
-    var actualPeer by remember { mutableStateOf(peerName.takeUnless { it.startsWith("حساب #") }.orEmpty().ifBlank{cached.lastOrNull()?.let{if(it.optInt("sender_id")==myId)it.optString("recipient_name")else it.optString("sender_name")}.orEmpty()}) }
-    var peerHandle by remember { mutableStateOf("") }
+    var actualPeer by remember { mutableStateOf(peerName.takeUnless { it.startsWith("حساب #") }.orEmpty().ifBlank{cached.lastOrNull()?.let{if(it.optInt("sender_id")==myId)it.publicAccountName("recipient_name")else it.publicAccountName("sender_name")}.orEmpty()}) }
+    var peerPublicId by remember { mutableStateOf("") }
     var peerAvatar by remember(peerId) { mutableStateOf("") }
     var peerFrame by remember(peerId) { mutableIntStateOf(0) }
     var peerVerified by remember { mutableStateOf(false) }
@@ -97,7 +97,7 @@ internal fun ConversationScreen(api: LayaliApi, peerId: Int, peerName: String, m
     suspend fun refresh() {
         val result=api.request("/api/messages/$peerId")
         loadError=""
-        result.optJSONObject("peer")?.let { actualPeer=it.optString("display_name",it.optString("username"));peerHandle=it.optString("username");peerAvatar=it.optString("avatar_url");peerFrame=it.optInt("selected_frame");peerVerified=it.optBoolean("identity_verified");peerPrice=it.optLong("chat_price_cents");peerOnline=it.optBoolean("online");presenceKnown=it.has("online") }
+        result.optJSONObject("peer")?.let { actualPeer=it.publicAccountName();peerPublicId=publicAccountId(it.optString("public_id"));peerAvatar=it.optString("avatar_url");peerFrame=it.optInt("selected_frame");peerVerified=it.optBoolean("identity_verified");peerPrice=it.optLong("chat_price_cents");peerOnline=it.optBoolean("online");presenceKnown=it.has("online") }
         val a=result.optJSONArray("items")
         val loaded=if(a==null)emptyList()else(0 until a.length()).map{a.getJSONObject(it)}.reversed()
         val acknowledged=loaded.map{it.optString("client_key")}.filter{it.isNotBlank()}.toSet()
@@ -122,7 +122,7 @@ internal fun ConversationScreen(api: LayaliApi, peerId: Int, peerName: String, m
     fun perform(block: suspend () -> Unit) {
         if(busy) return
         busy = true; error = ""
-        scope.launch { try { block(); refresh() } catch(e: CancellationException) { throw e } catch(e: Exception) { error = if(e.message == "calls_setup_required") "خادم الاتصال غير جاهز بعد. حدّث الخادم لتفعيل الاتصال الداخلي." else if(e.message == "call_busy") "أحد الطرفين مشغول بمكالمة أخرى." else if(e.message == "paid_chat_requires_verified_payment") "هذه المحادثة مدفوعة؛ لم تُرسل الرسالة ولم يُخصم رصيد." else commerceError(e) } finally { busy = false } }
+        scope.launch { try { block(); refresh() } catch(e: CancellationException) { throw e } catch(e: Exception) { error = if(e.message == "calls_setup_required") "خدمة المكالمات غير مهيأة على الخادم مؤقتًا. الرسائل لا تتأثر." else if(e.message == "call_busy") "أحد الطرفين مشغول بمكالمة أخرى." else if(e.message == "recipient_unavailable") "لا يمكن بدء مكالمة مع هذا الحساب حاليًا." else if(e.message == "too_many_calls") "تم إرسال عدة طلبات اتصال. انتظر قليلًا ثم حاول مجددًا." else if(e.message == "paid_booking_required") "هذه المكالمة تتطلب حجزًا مقبولًا." else if(e.message == "paid_chat_requires_verified_payment") "هذه المحادثة مدفوعة؛ لم تُرسل الرسالة ولم يُخصم رصيد." else commerceError(e) } finally { busy = false } }
     }
     fun beginCall(mode:String){
         if(peerPrice>0)perform{
@@ -218,7 +218,7 @@ internal fun ConversationScreen(api: LayaliApi, peerId: Int, peerName: String, m
     DisposableEffect(Unit) { onDispose { clearTemporary(stagedUri);runCatching { recorder?.stop() }; recorder?.release(); recordingFile?.delete(); voice.close() } }
     Scaffold(
         containerColor = conversationColors().background,
-        topBar = { ChatHeader(actualPeer.ifBlank { "المحادثة" }, { if(recording) finishRecording(false); back() }, { beginCall("audio") }, buy, !busy && !recording, peerHandle, peerAvatar, video = { beginCall("video") }, verified = peerVerified, priceCoins = peerPrice, online = peerOnline, presenceKnown = presenceKnown, block={blockConfirm=true},frame=peerFrame) },
+        topBar = { ChatHeader(actualPeer.ifBlank { "المحادثة" }, { if(recording) finishRecording(false); back() }, { beginCall("audio") }, buy, !busy && !recording, peerPublicId, peerAvatar, video = { beginCall("video") }, verified = peerVerified, priceCoins = peerPrice, online = peerOnline, presenceKnown = presenceKnown, block={blockConfirm=true},frame=peerFrame) },
         bottomBar = {
             Surface(color = MaterialTheme.colorScheme.surface, tonalElevation = 3.dp) {
                 Column(Modifier.fillMaxWidth().navigationBarsPadding().imePadding()) {
