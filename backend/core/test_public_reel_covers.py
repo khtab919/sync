@@ -4,6 +4,12 @@ import subprocess
 import tempfile
 from pathlib import Path
 from unittest.mock import patch
+from datetime import timedelta
+from django.utils import timezone
+from django.db import connection,close_old_connections
+from django.test import TransactionTestCase
+from concurrent.futures import ThreadPoolExecutor
+from threading import Barrier
 
 from PIL import Image
 from django.core.files.base import ContentFile
@@ -121,3 +127,82 @@ class PublicReelCoverTests(TestCase):
         for value in ('member_1234567890abcdef','hidden@example.invalid','+123 456 7890',''):
             Profile.objects.filter(pk=profile.pk).update(display_name=value)
             self.assertEqual(fetch()['owner_name'],'ID: '+profile.public_id)
+
+    def test_automatic_worker_default_off_cutoff_manual_cover_and_bounded_retry(self):
+        from .management.commands.process_reels import AutomaticReelCovers
+        cutoff=timezone.now()-timedelta(seconds=5)
+        historic=self.row()
+        Reel.objects.filter(pk=historic.pk).update(created_at=cutoff-timedelta(seconds=1))
+        paid=self.row(price_cents=10)
+        private=self.row(owner_only=True)
+        unapproved=self.row(approved=False)
+        manual=self.row()
+        selected=UploadedMedia(owner=self.owner,purpose='offer',mime='image/jpeg',size=len(self.jpeg()))
+        selected.file.save('chosen.jpg',ContentFile(self.jpeg()),save=False);selected.save()
+        manual.preview=selected;manual.save(update_fields=['preview'])
+        eligible=self.row()
+        retry=self.row()
+        with patch.dict('os.environ',{'RELAXIA_AUTO_REEL_COVERS_FROM':''}),patch('core.management.commands.backfill_public_reel_covers.actual_frame') as frame:
+            self.assertEqual(AutomaticReelCovers.from_env().tick(now=0),'disabled')
+            frame.assert_not_called()
+        with patch.dict('os.environ',{'RELAXIA_AUTO_REEL_COVERS_FROM':'invalid'}):
+            self.assertEqual(AutomaticReelCovers.from_env().tick(now=0),'disabled')
+        worker=AutomaticReelCovers(cutoff)
+        with patch('core.management.commands.backfill_public_reel_covers.actual_frame',side_effect=[self.jpeg(),ValueError('fixture'),self.jpeg()]) as frame:
+            self.assertEqual(worker.tick(now=0),'created')
+            self.assertEqual(worker.tick(now=1),'waiting')
+            self.assertEqual(worker.tick(now=10),'failure')
+            self.assertEqual(worker.tick(now=20),'idle')
+            self.assertEqual(worker.tick(now=30),'waiting')
+            self.assertEqual(worker.tick(now=140),'created')
+            self.assertEqual(frame.call_count,3)
+            self.assertEqual([c.args[0].pk for c in frame.call_args_list],[eligible.media_id,retry.media_id,retry.media_id])
+        for row in (historic,paid,private,unapproved):
+            row.refresh_from_db();self.assertIsNone(row.preview_id)
+        manual.refresh_from_db();self.assertEqual(manual.preview_id,selected.pk)
+        for row in (eligible,retry):
+            row.refresh_from_db();self.assertEqual(row.preview.purpose,'reel_cover')
+
+    def test_automatic_worker_real_ffmpeg_frame_on_newly_published_reel(self):
+        from .management.commands.process_reels import AutomaticReelCovers
+        if not shutil.which('ffmpeg'):self.skipTest('ffmpeg not installed')
+        source=Path(self.directory.name)/'automatic.mp4'
+        subprocess.run(['ffmpeg','-nostdin','-v','error','-f','lavfi','-i','color=c=red:s=144x256:d=1',
+                        '-an','-c:v','libx264','-threads','1','-pix_fmt','yuv420p',str(source)],
+                       timeout=15,check=True)
+        cutoff=timezone.now()-timedelta(seconds=1)
+        reel=self.row(self.original(source.read_bytes()))
+        self.assertEqual(AutomaticReelCovers(cutoff).tick(now=0),'created')
+        reel.refresh_from_db()
+        with reel.preview.file.open('rb') as f:
+            image=Image.open(f).convert('RGB')
+            r,g,b=image.getpixel((image.width//2,image.height//2))
+            self.assertGreater(r,b+50)
+        self.assertEqual(AutomaticReelCovers(cutoff).tick(now=0),'idle')
+
+
+@override_settings(SECURE_SSL_REDIRECT=False)
+class PublicReelCoverConcurrencyTests(TransactionTestCase):
+    def test_concurrent_workers_publish_one_derivative_only(self):
+        if connection.vendor!='postgresql':self.skipTest('real PostgreSQL row-lock concurrency required')
+        with tempfile.TemporaryDirectory() as directory,override_settings(MEDIA_ROOT=directory):
+            user=get_user_model().objects.create_user('synthetic_reel_concurrency')
+            Profile.objects.create(user=user);Wallet.objects.create(user=user)
+            media=UploadedMedia(owner=user,purpose='reel',mime='video/mp4',size=5)
+            media.file.save('fixture.mp4',ContentFile(b'video'),save=False);media.save()
+            row=Reel.objects.create(owner=user,media=media,approved=True,active=True,price_cents=0,owner_only=False)
+            barrier=Barrier(2)
+            def frame(_):
+                barrier.wait(timeout=10)
+                return PublicReelCoverTests.jpeg()
+            def run():
+                close_old_connections()
+                try:return cover_one(row.pk)
+                finally:close_old_connections()
+            with patch('core.management.commands.backfill_public_reel_covers.actual_frame',side_effect=frame):
+                with ThreadPoolExecutor(max_workers=2) as pool:
+                    jobs=[pool.submit(run) for _ in range(2)]
+                    outcomes=[job.result(timeout=20) for job in jobs]
+            self.assertCountEqual(outcomes,['created','skipped'])
+            row.refresh_from_db();self.assertIsNotNone(row.preview_id)
+            self.assertEqual(UploadedMedia.objects.filter(purpose='reel_cover').count(),1)

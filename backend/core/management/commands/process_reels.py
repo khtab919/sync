@@ -2,6 +2,8 @@ import hashlib
 import json
 import logging
 import math
+import os
+from datetime import datetime, timezone
 from pathlib import Path
 import subprocess
 import tempfile
@@ -62,12 +64,72 @@ def process_one():
         UploadChunk.objects.filter(session=session).delete()
         return True
 
+class AutomaticReelCovers:
+    """One low-priority cover at a time in the existing supervised worker.
+
+    Missing preview FKs are the durable work queue. A deployment UTC cutoff
+    keeps historical content out of automatic processing; old rows remain an
+    explicit separate dry-run/backfill. Failed items are retried on a paced
+    subsequent sweep, not a tight loop, and a restart safely resumes missing
+    eligible rows. No request handler runs FFmpeg.
+    """
+    INTERVAL=10
+    SWEEP_PAUSE=120
+
+    def __init__(self,since):
+        self.since=since
+        self.after_id=0
+        self.next_due=0
+
+    @classmethod
+    def from_env(cls):
+        raw=os.environ.get('RELAXIA_AUTO_REEL_COVERS_FROM','').strip()
+        if not raw:return cls(None)
+        try:
+            since=datetime.strptime(raw,'%Y-%m-%dT%H:%M:%SZ').replace(tzinfo=timezone.utc)
+        except ValueError:
+            # Fail closed. Never echo config values or publication data.
+            logging.getLogger(__name__).warning('Automatic reel covers disabled: invalid UTC cutoff')
+            return cls(None)
+        return cls(since)
+
+    def tick(self,now=None):
+        if self.since is None:return 'disabled'
+        now=time.monotonic() if now is None else now
+        if now<self.next_due:return 'waiting'
+        self.next_due=now+self.INTERVAL
+        from .backfill_public_reel_covers import candidates,cover_one
+        try:
+            pk=candidates().filter(created_at__gte=self.since,pk__gt=self.after_id).order_by('pk').values_list('pk',flat=True).first()
+            if pk is None:
+                self.after_id=0
+                self.next_due=now+self.SWEEP_PAUSE
+                return 'idle'
+            self.after_id=pk
+            # Same pre/post eligibility, bounded local decode and row lock as
+            # manual command. Existing intentional cover is never replaced.
+            result=cover_one(pk,since=self.since)
+            if result=='failure':
+                logging.getLogger(__name__).warning('Automatic reel cover deferred; bounded retry on next sweep')
+            return result
+        except Exception:
+            # An isolated transient storage/DB failure must not take down the
+            # shared media worker or the supervised API. Bound retries and log
+            # no private media references, paths, IDs or account information.
+            logging.getLogger(__name__).warning('Automatic reel cover deferred due to transient worker error')
+            self.next_due=now+self.SWEEP_PAUSE
+            return 'failure'
+
+
 class Command(BaseCommand):
     def add_arguments(self,parser):
         parser.add_argument("--loop",action="store_true")
     def handle(self,*args,**options):
+        covers=AutomaticReelCovers.from_env() if options["loop"] else None
         while True:
             handled=process_one()
             if not options["loop"]:return
+            close_old_connections()
+            covers.tick()
             close_old_connections()
             if not handled:time.sleep(2)

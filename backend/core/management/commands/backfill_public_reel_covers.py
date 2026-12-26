@@ -70,8 +70,10 @@ def actual_frame(media):
         return payload
 
 
-def cover_one(reel_id):
-    row=candidates().filter(pk=reel_id).select_related('owner','media').first()
+def cover_one(reel_id, *, since=None):
+    eligible=candidates()
+    if since is not None:eligible=eligible.filter(created_at__gte=since)
+    row=eligible.filter(pk=reel_id).select_related('owner','media').first()
     if not row or blocked(row.owner,'ban'):return 'skipped'
     try:
         jpeg=actual_frame(row.media)
@@ -82,7 +84,7 @@ def cover_one(reel_id):
     preview=None
     try:
         with transaction.atomic():
-            fresh=candidates().filter(pk=reel_id,media_id=row.media_id).select_for_update(of=('self',)).select_related('owner').first()
+            fresh=eligible.filter(pk=reel_id,media_id=row.media_id).select_for_update(of=('self',)).select_related('owner').first()
             if not fresh or blocked(fresh.owner,'ban'):return 'skipped'
             preview=UploadedMedia(owner=fresh.owner,purpose='reel_cover',
                                   mime='image/jpeg',size=len(jpeg))
