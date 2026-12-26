@@ -20,6 +20,20 @@ const base='http://127.0.0.1:8880';
  await new Promise(r=>setTimeout(r,4000));
  const stats=[];for(const page of pages.slice(1)){await page.waitForFunction(async()=>{for(const p of room.remoteParticipants.values())for(const pub of p.trackPublications.values())if(pub.track?.kind==='video'){const s=await pub.track.getRTCStatsReport();if([...s.values()].some(x=>x.type==='inbound-rtp'&&x.bytesReceived>0))return true}return false},null,{timeout:30000});stats.push(await page.evaluate(async()=>{let received=0;for(const p of room.remoteParticipants.values())for(const pub of p.trackPublications.values())if(pub.track){const s=await pub.track.getRTCStatsReport();for(const x of s.values())if(x.type==='inbound-rtp')received+=x.bytesReceived||0}return{state:room.state,bytesReceived:received}}))}
  await preview(pages[1],'01-paid-live');
+ // Optional pilot only: existing real RTP/authorization assertions above still apply.
+ if(process.env.LAYALI_LIVE_QUALITY_PILOT==='1'){
+  const capture=await host.evaluate(()=>{
+   const camera=room.localParticipant.getTrackPublication(Track.Source.Camera)?.track;
+   const mic=room.localParticipant.getTrackPublication(Track.Source.Microphone);
+   const settings=camera?.mediaStreamTrack.getSettings();
+   const encodings=camera?.sender?.getParameters()?.encodings||[];
+   return {enabled:config.videoQualityPilot===true,mode:config.mode,settings,encodings:encodings.map(e=>({rid:e.rid,maxBitrate:e.maxBitrate})),mic:!!mic?.track};
+  });
+  if(!capture.enabled||capture.mode!=='video'||!capture.mic||!capture.settings||Math.min(capture.settings.width,capture.settings.height)>720)throw Error('Quality pilot capture profile unavailable');
+  if(capture.encodings.length<2||capture.encodings.length>3||capture.encodings.some(e=>!e.rid||!Number.isFinite(e.maxBitrate))||capture.encodings.reduce((sum,e)=>sum+e.maxBitrate,0)>1900000)throw Error('Quality pilot simulcast parameters missing or over budget: '+JSON.stringify(capture.encodings));
+  await pages[1].waitForFunction(async()=>{for(const p of room.remoteParticipants.values())for(const pub of p.trackPublications.values())if(pub.track?.kind==='audio'){const s=await pub.track.getRTCStatsReport();if([...s.values()].some(x=>x.type==='inbound-rtp'&&x.bytesReceived>0))return true}return false},null,{timeout:30000});
+  console.log(JSON.stringify({qualityPilot:true,video: capture.settings.width+'x'+capture.settings.height,layers:capture.encodings.length,nominalVideoBitrate:capture.encodings.reduce((sum,e)=>sum+e.maxBitrate,0),realViewerAudioRtp:true}));
+ }
  const status=await api(0,'/api/live/'+broadcast.id);if(status.value.viewers!==12)throw Error('Incorrect real viewer count '+status.value.viewers);
  await pages[1].evaluate(()=>room.disconnect());await pages[1].waitForFunction(()=>room.state==='connected'&&!retrying,null,{timeout:45000});
  const before=await api(1,'/api/wallet');await api(1,'/api/live/'+broadcast.id+'/admission',{confirmed:true,price_cents:100});const after=await api(1,'/api/wallet');if(after.value.available_cents!==before.value.available_cents)throw Error('Reentry charged twice');

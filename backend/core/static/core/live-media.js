@@ -13,7 +13,7 @@
    Promise.resolve(video.play()).then(()=>{playing=true;check()},done);
   });
  }
- async function prepare({sdk,video,render,report=()=>{},facing='user',isClosed=()=>false,captureTimeout=15000}){
+ async function prepare({sdk,video,render,report=()=>{},facing='user',resolution={width:1280,height:720,frameRate:30},isClosed=()=>false,captureTimeout=15000}){
   const tracks=[];
   async function capture(stage,fn){
    let timer,abandoned=false;
@@ -23,7 +23,7 @@
   }
   try{
    if(video){
-    const camera=await capture('camera_capture',()=>sdk.createLocalVideoTrack({facingMode:facing,resolution:{width:1280,height:720,frameRate:30}}));
+    const camera=await capture('camera_capture',()=>sdk.createLocalVideoTrack({facingMode:facing,resolution}));
     try{await frameReady(render(camera));if(isClosed())throw Error('closed');report('camera_preview','ready')}catch(e){throw new MediaFailure('camera_preview',e)}
    }
    await capture('microphone_capture',()=>sdk.createLocalAudioTrack({echoCancellation:true,noiseSuppression:true,autoGainControl:true}));
