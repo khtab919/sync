@@ -40,6 +40,9 @@ internal fun trustedCallOrigin(origin: String, baseUrl: String): Boolean = runCa
     actual.scheme == "https" && actual.host == base.host && (if(actual.port == -1) 443 else actual.port) == (if(base.port == -1) 443 else base.port) && actual.userInfo == null
 }.getOrDefault(false)
 
+internal fun callSpeakerRouteAllowed(active:Boolean,foreground:Boolean,url:String,baseUrl:String,callId:String):Boolean =
+    active&&foreground&&trustedCallOrigin(url,baseUrl)&&Uri.parse(url).path=="/api/calls/$callId/room"
+
 @Composable
 internal fun InternalCallScreen(api: LayaliApi, baseUrl: String, callId: String, myId:Int, finish: () -> Unit) {
     val transportTheme=if(MaterialTheme.colorScheme.background.luminance()<.25f)"dark"else"light"
@@ -54,6 +57,7 @@ internal fun InternalCallScreen(api: LayaliApi, baseUrl: String, callId: String,
     var attempt by remember(callId){mutableIntStateOf(0)}
     var webView by remember { mutableStateOf<WebView?>(null) }
     var speaker by remember { mutableStateOf(false) }
+    var speakerRequestSerial by remember(callId){mutableIntStateOf(0)}
     val status=call.optString("status")
     val terminal=status in setOf("rejected","missed","ended")
     val mediaAllowed=callMayRequestMedia(status,call.optString("mode"))
@@ -93,6 +97,22 @@ internal fun InternalCallScreen(api: LayaliApi, baseUrl: String, callId: String,
         catch(_:Exception){error="تعذّر تجهيز الاتصال. أعد المحاولة أو ارجع إلى المحادثة."}
     }
     val mediaActive=permissionGranted&&bootstrap!=null&&error.isBlank()
+    val currentRouteAllowed by rememberUpdatedState(mediaActive&&mediaAllowed&&foreground)
+    fun reportSpeaker(current:WebView,success:Boolean,desired:Boolean?=null){
+        if(webView!==current||!callSpeakerRouteAllowed(currentRouteAllowed,foreground,current.url.orEmpty(),baseUrl,callId))return
+        speaker=callSpeakerActive(audio)
+        current.evaluateJavascript("window.updateSpeaker?.($speaker,${success&&(desired==null||speaker==desired)})",null)
+    }
+    // Android 12+ route selection is asynchronous and Bluetooth/headset changes
+    // may occur independently of the button. Report actual device readback.
+    DisposableEffect(audio,mediaActive,webView){
+        val current=webView
+        if(Build.VERSION.SDK_INT>=31&&mediaActive&&current!=null){
+            val listener=AudioManager.OnCommunicationDeviceChangedListener { reportSpeaker(current,true) }
+            val installed=runCatching{audio.addOnCommunicationDeviceChangedListener(ContextCompat.getMainExecutor(context),listener)}.isSuccess
+            onDispose{if(installed)runCatching{audio.removeOnCommunicationDeviceChangedListener(listener)}}
+        }else onDispose{}
+    }
     @Suppress("DEPRECATION")
     DisposableEffect(audio,mediaActive) {
         val oldMode=audio.mode
@@ -108,6 +128,9 @@ internal fun InternalCallScreen(api: LayaliApi, baseUrl: String, callId: String,
             audio.mode=oldMode
         }}
     }
+    LaunchedEffect(foreground,mediaActive,webView){
+        if(foreground&&mediaActive)webView?.let{reportSpeaker(it,true)}
+    }
     DisposableEffect(mediaActive) {
         if(mediaActive)runCatching{com.example.notifications.MediaSessionService.start(context,true)}.onFailure{error="تعذّر تشغيل خدمة الصوت في الخلفية."}
         onDispose { if(mediaActive)com.example.notifications.MediaSessionService.stop(context) }
@@ -115,7 +138,10 @@ internal fun InternalCallScreen(api: LayaliApi, baseUrl: String, callId: String,
     DisposableEffect(lifecycle, webView) {
         val observer = LifecycleEventObserver { _, event ->
             if(event==Lifecycle.Event.ON_STOP){foreground=false;webView?.evaluateJavascript("window.setNativeBackground?.(true)",null)}
-            if(event==Lifecycle.Event.ON_START){foreground=true;webView?.evaluateJavascript("window.setNativeBackground?.(false)",null)}
+            if(event==Lifecycle.Event.ON_START){
+                foreground=true;webView?.evaluateJavascript("window.setNativeBackground?.(false)",null)
+                webView?.let{current->android.os.Handler(android.os.Looper.getMainLooper()).post{reportSpeaker(current,true)}}
+            }
         }
         lifecycle.addObserver(observer)
         onDispose { lifecycle.removeObserver(observer) }
@@ -130,14 +156,19 @@ internal fun InternalCallScreen(api: LayaliApi, baseUrl: String, callId: String,
                     webView = this
                     setBackgroundColor(android.graphics.Color.rgb(16,24,32))
                     addJavascriptInterface(object {
-                        @JavascriptInterface fun toggleSpeaker() { android.os.Handler(android.os.Looper.getMainLooper()).post {
-                            if(trustedCallOrigin(this@apply.url.orEmpty(),baseUrl) && Uri.parse(this@apply.url).path=="/api/calls/$callId/room") {
-                                val desired=!callSpeakerActive(audio)
-                                val ok=changeCallSpeaker(audio,desired)
-                                speaker=callSpeakerActive(audio)
-                                this@apply.evaluateJavascript("window.updateSpeaker?.($speaker,${ok&&speaker==desired})",null)
+                        @JavascriptInterface fun toggleSpeaker() {
+                            val handler=android.os.Handler(android.os.Looper.getMainLooper())
+                            handler.post{
+                                val current=this@apply
+                                if(webView===current&&callSpeakerRouteAllowed(currentRouteAllowed,foreground,current.url.orEmpty(),baseUrl,callId)){
+                                    val serial=++speakerRequestSerial
+                                    val desired=!callSpeakerActive(audio)
+                                    val ok=changeCallSpeaker(audio,desired)
+                                    if(!ok||callSpeakerActive(audio)==desired)reportSpeaker(current,ok,desired)
+                                    else handler.postDelayed({if(serial==speakerRequestSerial)reportSpeaker(current,true,desired)},500L)
+                                }
                             }
-                        } }
+                        }
                         @JavascriptInterface fun endCall() { android.os.Handler(android.os.Looper.getMainLooper()).post {
                             if(trustedCallOrigin(this@apply.url.orEmpty(),baseUrl) && Uri.parse(this@apply.url).path=="/api/calls/$callId/room") finish()
                         } }
@@ -150,7 +181,12 @@ internal fun InternalCallScreen(api: LayaliApi, baseUrl: String, callId: String,
                     settings.mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
                     settings.mediaPlaybackRequiresUserGesture = false
                     webViewClient = object : WebViewClient() {
-                        override fun onPageFinished(view:WebView?,url:String?) { if(trustedCallOrigin(url.orEmpty(),baseUrl)&&Uri.parse(url.orEmpty()).path=="/api/calls/$callId/room") view?.evaluateJavascript("window.updateSpeaker?.($speaker,true);window.setNativeBackground?.(${!foreground})",null) }
+                        override fun onPageFinished(view:WebView?,url:String?) {
+                            if(trustedCallOrigin(url.orEmpty(),baseUrl)&&Uri.parse(url.orEmpty()).path=="/api/calls/$callId/room"){
+                                view?.evaluateJavascript("window.setNativeBackground?.(${!foreground})",null)
+                                if(view!=null)reportSpeaker(view,true)
+                            }
+                        }
                         override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
                             val uri = request?.url ?: return true
                             return !trustedCallOrigin(uri.toString(), baseUrl) || uri.path != "/api/calls/$callId/room"

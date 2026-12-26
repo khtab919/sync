@@ -174,6 +174,7 @@ internal fun ServerAppScreenContent(baseUrl: String, testApi: LayaliApi? = null)
     var showCreationSheet by remember { mutableStateOf(false) }
     var moreAccountActions by rememberSaveable { mutableStateOf(false) }
     var query by rememberSaveable { mutableStateOf("") }
+    var conversationSearch by rememberSaveable(profile.optInt("id")) { mutableStateOf("") }
     var category by rememberSaveable { mutableStateOf("الكل") }
     var searchCategory by rememberSaveable { mutableStateOf("الكل") }
     var followingOnly by rememberSaveable { mutableStateOf(false) }
@@ -291,7 +292,13 @@ internal fun ServerAppScreenContent(baseUrl: String, testApi: LayaliApi? = null)
         if (row.optString("status") in listOf("ringing", "accepted")) { incomingCall = null; activeCall = id }
         else notice = "هذه المكالمة انتهت بالفعل. يمكنك بدء مكالمة جديدة."
     } }
-    fun startChat(id: Int, name: String) { peerId = id.toString(); peerName = name; message = ""; open("محادثة") }
+    fun startChat(id: Int, name: String) {
+        if(id<=0 || id==profile.optInt("id"))return
+        if(page=="صفحة المذيعة" && routeHistory.lastOrNull()=="محادثة" && peerId.toIntOrNull()==id){
+            back();return
+        }
+        peerId = id.toString(); peerName = name; message = ""; open("محادثة")
+    }
     fun openChatByPublicId(publicId:String){
         if(!publicId.matches(Regex("[1-9][0-9]{4}"))){notice="اكتب رقم حساب صالحًا من خمس خانات.";return}
         perform{
@@ -319,13 +326,14 @@ internal fun ServerAppScreenContent(baseUrl: String, testApi: LayaliApi? = null)
         open("تعديل الملف")
     }
     fun showService(item: JSONObject) { selected = item; open("تفاصيل العرض") }
-    fun showCreator(id: Int, returnToReel: ReelProfileReturn? = null) {
+    fun showCreator(id: Int, returnToReel: ReelProfileReturn? = null, chatProfileError: ((String)->Unit)? = null) {
         if (id <= 0) { notice = "هذا الملف غير متاح حاليًا."; return }
         if (submitting || !signedIn) return
         val originalSession = api.token ?: return
         val originPage = page
         val originTab = tab
         val viewer = profile.positiveServerId("id")
+        if(chatProfileError!=null && (originPage!="محادثة" || peerId.toIntOrNull()!=id || id==viewer))return
         if (id == viewer) {
             if (returnToReel != null) {
                 creatorContent = emptyList()
@@ -335,10 +343,19 @@ internal fun ServerAppScreenContent(baseUrl: String, testApi: LayaliApi? = null)
             return
         }
         perform {
-            val fresh = api.request("/api/creators/$id")
-            if (api.token != originalSession || !signedIn || page != originPage || tab != originTab) return@perform
+            val fresh = try { api.request("/api/creators/$id") }
+                catch(e:CancellationException){ throw e }
+                catch(e:Exception){
+                    if(chatProfileError==null)throw e
+                    if(api.token==originalSession&&signedIn&&page==originPage&&tab==originTab&&peerId.toIntOrNull()==id)
+                        chatProfileError("تعذّر فتح الملف الشخصي حاليًا.")
+                    return@perform
+                }
+            if (api.token != originalSession || !signedIn || page != originPage || tab != originTab ||
+                (chatProfileError!=null && peerId.toIntOrNull()!=id)) return@perform
             if (fresh.positiveServerId("id") != id) {
-                notice = "هذا الملف غير متاح حاليًا."
+                if(chatProfileError!=null)chatProfileError("هذا الملف غير متاح حاليًا.")
+                else notice = "هذا الملف غير متاح حاليًا."
                 return@perform
             }
             creatorContent = emptyList()
@@ -386,6 +403,7 @@ internal fun ServerAppScreenContent(baseUrl: String, testApi: LayaliApi? = null)
     }
     val pushPermission=androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.RequestPermission()) { }
     val pushRoute by com.example.notifications.NotificationRoutes.pending.collectAsState()
+    val pushCallAction by com.example.notifications.NotificationRoutes.incomingAction.collectAsState()
     LaunchedEffect(signedIn,foreground,restoring,profile.optInt("id")) {
         if(restoring || testApi != null)return@LaunchedEffect
         com.example.notifications.NotificationRoutes.account(context,if(signedIn)profile.optInt("id")else 0)
@@ -412,13 +430,59 @@ internal fun ServerAppScreenContent(baseUrl: String, testApi: LayaliApi? = null)
                     "profile", "follow" -> route["target"]?.toIntOrNull()?.let{showCreator(it)}
                     "live_link" -> open("البث المباشر")
                     "messages" -> route["target"]?.toIntOrNull()?.let{startChat(it,"")}
-                    "calls" -> { incomingCall=runCatching{api.request("/api/calls").optJSONObject("incoming")}.getOrNull() }
+                    "calls" -> {
+                        // A generic notification tap only opens its matching
+                        // live invitation, never answers or selects another call.
+                        val target=route["target"].orEmpty()
+                        val row=runCatching{api.request("/api/calls").optJSONObject("incoming")}.getOrNull()
+                        if(row!=null&&row.optString("id")==target&&row.optInt("callee_id")==profile.optInt("id")&&row.optString("status")=="ringing")incomingCall=row
+                    }
                     "bookings" -> open("الحجوزات")
                     "wallet" -> open("المحفظة")
                     "live" -> open("البث المباشر")
                 }
             }
             com.example.notifications.NotificationRoutes.pending.value=null
+        }
+    }
+    // Only an immutable system notification action through our private
+    // Activity reaches this flow. A tap on an exported deep link cannot answer.
+    LaunchedEffect(pushCallAction,signedIn,foreground,profile.optInt("id")) {
+        val action=pushCallAction?:return@LaunchedEffect
+        if(!signedIn||!foreground)return@LaunchedEffect
+        val account=profile.optInt("id")
+        val target=action.notice.callId
+        val session=api.token
+        var ownsSubmit=false
+        try{
+            while(submitting&&action.notice.expiresAt>System.currentTimeMillis())delay(80)
+            if(session==null||api.token!=session||account!=action.notice.accountId||
+                action.notice.expiresAt<=System.currentTimeMillis()||submitting)return@LaunchedEffect
+            if(action.action=="accept"&&(activeCall.isNotBlank()||page.ifBlank{destinations[tab]}=="البث المباشر")){
+                notice="أنهِ الجلسة الحالية أولًا قبل قبول مكالمة جديدة."
+                return@LaunchedEffect
+            }
+            submitting=true;ownsSubmit=true
+            val row=api.request("/api/calls/$target")
+            if(api.token!=session||!signedIn||!foreground||profile.optInt("id")!=account||
+                !com.example.notifications.canApplyIncomingCallAction(action,account,System.currentTimeMillis(),row)){
+                notice="انتهت صلاحية طلب المكالمة أو تغيّرت حالتها."
+                return@LaunchedEffect
+            }
+            val result=api.request("/api/calls/$target","POST",JSONObject()
+                .put("action",action.action).put("expected_status","ringing"))
+            if(api.token!=session||!signedIn||profile.optInt("id")!=account)return@LaunchedEffect
+            if(result.optString("id")==target&&result.optInt("callee_id")==account&&
+                result.optString("status")== (if(action.action=="accept")"accepted"else"rejected")){
+                if(incomingCall?.optString("id")==target)incomingCall=null
+                if(action.action=="accept")activeCall=target
+            }else notice="لم يتم تأكيد إجراء المكالمة. تحقق من الاتصال."
+        }catch(e:CancellationException){throw e}
+        catch(_:Exception){if(api.token==session)notice="تعذّر تنفيذ إجراء المكالمة. افتح التطبيق للتحقق من حالتها."}
+        finally{
+            if(ownsSubmit)submitting=false
+            if(com.example.notifications.NotificationRoutes.incomingAction.value==action)
+                com.example.notifications.NotificationRoutes.incomingAction.value=null
         }
     }
     insights?.let { data -> AlertDialog(onDismissRequest={insights=null},title={Text("إحصاءات محتواك")},text={Column(verticalArrangement=Arrangement.spacedBy(12.dp)){
@@ -592,6 +656,7 @@ internal fun ServerAppScreenContent(baseUrl: String, testApi: LayaliApi? = null)
         finally { requestedNoticeCursor = "" }
     }
     var loadedRowsScreen by remember { mutableStateOf("") }
+    var conversationRowsOwner by remember { mutableIntStateOf(0) }
     val validRowsForReels = remember(rows, loadedRowsScreen) {
         if (loadedRowsScreen == "ريلز") validReelRows(rows) else emptyList()
     }
@@ -623,7 +688,7 @@ internal fun ServerAppScreenContent(baseUrl: String, testApi: LayaliApi? = null)
         }
     }
     val notificationLoadAccount = if(screen=="الإشعارات")profile.optInt("id") else 0
-    LaunchedEffect(screen, signedIn, revision,notificationLoadAccount) {
+    LaunchedEffect(screen, signedIn, revision,notificationLoadAccount,if(screen=="دردشة")profile.optInt("id") else 0) {
         if (!signedIn) return@LaunchedEffect
         loading = true; contentError = ""
         if (loadedRowsScreen != screen) { rows = emptyList(); loadedRowsScreen = screen }
@@ -667,7 +732,16 @@ internal fun ServerAppScreenContent(baseUrl: String, testApi: LayaliApi? = null)
                     directReel = ""
                     nextReels = result.optString("next_cursor").takeUnless { it == "null" }.orEmpty()
                 }
-                "دردشة" -> {val result=api.request("/api/conversations");rows=result.rows();nextConversations=result.optString("next_cursor").takeUnless{it=="null"}.orEmpty()}
+                "دردشة" -> {
+                    val owner=profile.optInt("id")
+                    val session=api.token
+                    if(owner<=0||session==null)return@LaunchedEffect
+                    if(conversationRowsOwner!=owner){rows=emptyList();nextConversations=""}
+                    val result=api.request("/api/conversations")
+                    if(api.token!=session||profile.optInt("id")!=owner)return@LaunchedEffect
+                    rows=result.rows();nextConversations=result.optString("next_cursor").takeUnless{it=="null"}.orEmpty()
+                    conversationRowsOwner=owner
+                }
                 "محادثة جديدة" -> creators = api.request("/api/creators").rows()
                 "محادثة" -> rows = api.request("/api/messages/$peerId").rows()
                 "المحفوظات" -> rows = api.request("/api/saved").rows()
@@ -854,6 +928,9 @@ internal fun ServerAppScreenContent(baseUrl: String, testApi: LayaliApi? = null)
         }
     }
     DisposableEffect(incomingCall?.optString("id"), foreground) {
+        if(foreground)incomingCall?.optString("id")?.takeIf{it.isNotBlank()}?.let{
+            com.example.notifications.IncomingCallActions.dismissVisibleCall(context,it)
+        }
         val tone = if(incomingCall != null && foreground) runCatching { android.media.RingtoneManager.getRingtone(context, android.media.RingtoneManager.getDefaultUri(android.media.RingtoneManager.TYPE_RINGTONE)) }.getOrNull() else null
         runCatching { tone?.play() }
         onDispose { runCatching { tone?.stop() } }
@@ -1015,7 +1092,7 @@ internal fun ServerAppScreenContent(baseUrl: String, testApi: LayaliApi? = null)
         }
         if (screen == "محادثة" && peerId.toIntOrNull() != null) {
             chatState.SaveableStateProvider("conversation-$peerId") {
-                ConversationScreen(api, peerId.toInt(), peerName, profile.optInt("id"), message, { message = it }, { buyCredits() }, { openInternalCall(it) }, isSeller=profile.optBoolean("publishing_allowed")) { back(); revision++ }
+                ConversationScreen(api, peerId.toInt(), peerName, profile.optInt("id"), message, { message = it }, { buyCredits() }, { openInternalCall(it) }, isSeller=profile.optBoolean("publishing_allowed"),openPeerProfile={id,onError->showCreator(id,chatProfileError=onError)}) { back(); revision++ }
             }
             return@MyApplicationTheme
         }
@@ -1328,16 +1405,26 @@ internal fun ServerAppScreenContent(baseUrl: String, testApi: LayaliApi? = null)
                             } }
                         }
                         "دردشة" -> {
+                            val authorizedConversations = rows.takeIf { loadedRowsScreen=="دردشة" && conversationRowsOwner>0 && conversationRowsOwner==profile.optInt("id") }.orEmpty()
+                            val matchingConversations = authorizedConversations.filter { conversationMatches(it, conversationSearch) }
+                            item {
+                                ConversationSearchField(conversationSearch, {conversationSearch=it.take(120)})
+                                if(conversationSearch.isNotBlank() && nextConversations.isNotBlank())
+                                    Text("البحث في المحادثات المحمّلة فقط. يمكنك تحميل المزيد.",Modifier.padding(horizontal=RelaxiaLayout.pageInset),style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
                             item { Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                                 Text("المحادثات", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                                Text("${rows.size} محادثة", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp)
+                                Text("${matchingConversations.size} محادثة", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp)
                             } }
                             item { Row(Modifier.padding(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                                 Button(onClick = { open("محادثة جديدة") }, modifier = Modifier.weight(1f), shape = RoundedCornerShape(16.dp)) { Icon(Icons.Rounded.AddComment, null, Modifier.size(19.dp)); Spacer(Modifier.width(6.dp)); Text("محادثة جديدة") }
                                 OutlinedButton(onClick = { message = ""; open("الدعم وخدمة العملاء") }, shape = RoundedCornerShape(16.dp)) { Text("الدعم") }
                             } }
-                            if (rows.isEmpty() && !loading && contentError.isBlank()) item { ReferenceEmpty(Icons.Rounded.ChatBubbleOutline, "ابدأ حديثًا جديدًا", "اختر حسابًا وابدأ برسالة أو صورة أو تسجيل صوتي.") }
-                            items(rows, key = { it.optInt("id") }) { person -> Box(Modifier.padding(horizontal = 20.dp)) { ConversationTile(person) { startChat(person.optInt("id"), person.publicAccountName()) } } }
+                            if (authorizedConversations.isEmpty() && conversationSearch.isBlank() && !loading && contentError.isBlank()) item { ReferenceEmpty(Icons.Rounded.ChatBubbleOutline, "ابدأ حديثًا جديدًا", "اختر حسابًا وابدأ برسالة أو صورة أو تسجيل صوتي.") }
+                            if(conversationSearch.isNotBlank() && matchingConversations.isEmpty() && !loading && contentError.isBlank())
+                                item { ReferenceEmpty(Icons.Rounded.Search, "لا توجد نتائج مطابقة",
+                                    if(nextConversations.isNotBlank()) "البحث في المحادثات المحمّلة. اضغط تحميل المزيد للبحث في الأقدم." else "جرّب اسمًا ظاهرًا أو رقم الحساب.") }
+                            items(matchingConversations, key = { it.optInt("id") }) { person -> Box(Modifier.padding(horizontal = 20.dp)) { ConversationTile(person) { startChat(person.optInt("id"), person.publicAccountName()) } } }
                         }
                         "محادثة جديدة" -> {
                             item { SearchField(query, { query = it }, "ابحث عن اسم أو @يوزر أو ID") }
@@ -1780,11 +1867,19 @@ internal fun ServerAppScreenContent(baseUrl: String, testApi: LayaliApi? = null)
                         } }
                         "ريلز" -> if (!loading && contentError.isBlank()) item { ReferenceEmpty(Icons.Rounded.SmartDisplay, "شاهد اللحظات", "الريلز المنشورة ستظهر هنا فور رفعها.") }
                     }
-                        if(screen in listOf("تصفح","العرض","دردشة") && (if(screen=="دردشة")nextConversations else nextServices).isNotBlank())item(key="more-content"){
+                        if(screen in listOf("تصفح","العرض","دردشة") && (if(screen=="دردشة")nextConversations.takeIf{conversationRowsOwner>0&&conversationRowsOwner==profile.optInt("id")}.orEmpty() else nextServices).isNotBlank())item(key="more-content"){
                         TextButton(enabled=!pagingBusy,onClick={scope.launch{
                             pagingBusy=true
                             try{
-                                if(screen=="دردشة"){val result=api.request("/api/conversations?before=$nextConversations");rows=(rows+result.rows()).distinctBy{it.optInt("id")};nextConversations=result.optString("next_cursor").takeUnless{it=="null"}.orEmpty()}
+                                if(screen=="دردشة"){
+                                    val owner=profile.optInt("id");val session=api.token
+                                    val cursor=nextConversations
+                                    if(session==null||owner<=0||conversationRowsOwner!=owner)return@launch
+                                    val result=api.request("/api/conversations?before=$cursor")
+                                    if(api.token!=session||profile.optInt("id")!=owner||loadedRowsScreen!="دردشة"||conversationRowsOwner!=owner)return@launch
+                                    rows=(rows+result.rows()).distinctBy{it.optInt("id")}
+                                    nextConversations=result.optString("next_cursor").takeUnless{it=="null"}.orEmpty()
+                                }
                                 else{val result=api.request("/api/services?before=$nextServices&q="+java.net.URLEncoder.encode(query,"UTF-8")+(if(screen=="تصفح" && followingOnly)"&following=1"else ""));services=(services+result.rows()).distinctBy{it.optInt("id")};nextServices=result.optString("next_cursor").takeUnless{it=="null"}.orEmpty()}
                             }catch(e:Exception){contentError="تعذّر تحميل المزيد."}finally{pagingBusy=false}
                         }}){Text(if(pagingBusy)"تحميل…"else"تحميل المزيد")}

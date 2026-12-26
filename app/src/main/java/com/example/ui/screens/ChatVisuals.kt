@@ -77,7 +77,7 @@ private fun ChatPeerLabel(name:String,publicId:String,verified:Boolean,online:Bo
 
 @Composable
 internal fun ChatHeader(name:String,back:()->Unit,call:()->Unit,buy:()->Unit,enabled:Boolean,publicId:String="",avatar:String="",
-    video:()->Unit=call,verified:Boolean=false,priceCoins:Long=0,online:Boolean=false,presenceKnown:Boolean=false,block:()->Unit={},frame:Int=0){
+    video:()->Unit=call,verified:Boolean=false,priceCoins:Long=0,online:Boolean=false,presenceKnown:Boolean=false,block:()->Unit={},frame:Int=0,openProfile:(()->Unit)?=null){
     val colors=conversationColors()
     Column(Modifier.background(MaterialTheme.colorScheme.surface).statusBarsPadding()){
         BoxWithConstraints(Modifier.fillMaxWidth()){
@@ -86,8 +86,16 @@ internal fun ChatHeader(name:String,back:()->Unit,call:()->Unit,buy:()->Unit,ena
                 Row(Modifier.fillMaxWidth().padding(horizontal=8.dp,vertical=4.dp),verticalAlignment=Alignment.CenterVertically,
                     horizontalArrangement=Arrangement.spacedBy(RelaxiaLayout.tightGap)){
                     IconButton(back,modifier=Modifier.size(RelaxiaLayout.controlMin)){Icon(Icons.Rounded.ArrowForward,"رجوع",tint=MaterialTheme.colorScheme.onSurface)}
-                    ChatAvatar(publicAccountName(name,publicId),42,avatar,online=presenceKnown&&online,frame=frame)
-                    ChatPeerLabel(name,publicId,verified,online,presenceKnown,Modifier.weight(1f))
+                    Row(Modifier.weight(1f)
+                        .then(if(openProfile!=null) Modifier.clickable(
+                            onClickLabel = "عرض الملف الشخصي", onClick = openProfile
+                        ) else Modifier)
+                        .heightIn(min=RelaxiaLayout.controlMin),
+                        verticalAlignment=Alignment.CenterVertically,
+                        horizontalArrangement=Arrangement.spacedBy(RelaxiaLayout.tightGap)){
+                        ChatAvatar(publicAccountName(name,publicId),42,avatar,online=presenceKnown&&online,frame=frame)
+                        ChatPeerLabel(name,publicId,verified,online,presenceKnown,Modifier.weight(1f))
+                    }
                     if(!compact){
                         FilledTonalIconButton(video,enabled=enabled,modifier=Modifier.size(RelaxiaLayout.controlMin)){Icon(Icons.Rounded.Videocam,"اتصال فيديو")}
                         FilledTonalIconButton(call,enabled=enabled,modifier=Modifier.size(RelaxiaLayout.controlMin)){Icon(Icons.Rounded.Call,"بدء اتصال")}

@@ -45,7 +45,7 @@ import org.json.JSONObject
 import java.io.File
 
 @Composable
-internal fun ConversationScreen(api: LayaliApi, peerId: Int, peerName: String, myId: Int, body: String, changeBody: (String) -> Unit, buy: () -> Unit, openCall: (String) -> Unit, isSeller: Boolean = false, back: () -> Unit) {
+internal fun ConversationScreen(api: LayaliApi, peerId: Int, peerName: String, myId: Int, body: String, changeBody: (String) -> Unit, buy: () -> Unit, openCall: (String) -> Unit, isSeller: Boolean = false, openPeerProfile: ((Int, (String) -> Unit) -> Unit)? = null, back: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val uri = LocalUriHandler.current
@@ -58,6 +58,7 @@ internal fun ConversationScreen(api: LayaliApi, peerId: Int, peerName: String, m
     var pending by remember { mutableStateOf(runCatching { outbox.read() }.getOrDefault(emptyList())) }
     var actualPeer by remember { mutableStateOf(peerName.takeUnless { it.startsWith("حساب #") }.orEmpty().ifBlank{cached.lastOrNull()?.let{if(it.optInt("sender_id")==myId)it.publicAccountName("recipient_name")else it.publicAccountName("sender_name")}.orEmpty()}) }
     var peerPublicId by remember { mutableStateOf("") }
+    var confirmedPeerId by remember(api.token,myId,peerId) { mutableStateOf<Int?>(null) }
     var peerAvatar by remember(peerId) { mutableStateOf("") }
     var peerFrame by remember(peerId) { mutableIntStateOf(0) }
     var peerVerified by remember { mutableStateOf(false) }
@@ -95,7 +96,10 @@ internal fun ConversationScreen(api: LayaliApi, peerId: Int, peerName: String, m
     var recordingFile by remember { mutableStateOf<File?>(null) }
     val voice = remember { VoicePlayback(context) }
     suspend fun refresh() {
+        val originalSession=api.token
         val result=api.request("/api/messages/$peerId")
+        if(api.token!=originalSession||originalSession==null)return
+        confirmedPeerId = confirmedConversationPeer(result.optJSONObject("peer"), peerId, myId)
         loadError=""
         result.optJSONObject("peer")?.let { actualPeer=it.publicAccountName();peerPublicId=publicAccountId(it.optString("public_id"));peerAvatar=it.optString("avatar_url");peerFrame=it.optInt("selected_frame");peerVerified=it.optBoolean("identity_verified");peerPrice=it.optLong("chat_price_cents");peerOnline=it.optBoolean("online");presenceKnown=it.has("online") }
         val a=result.optJSONArray("items")
@@ -186,7 +190,7 @@ internal fun ConversationScreen(api: LayaliApi, peerId: Int, peerName: String, m
                     pending=withContext(Dispatchers.IO){outbox.read()}
                 } else if(first!=null&&!reliable) error=if(versionKnown)"حدّث الخادم لتفعيل الإرسال الموثوق وحالات تسليم الرسائل."else"بانتظار الاتصال لإرسال الرسائل…"
             }catch(e:CancellationException){throw e}catch(e:Exception){error="بانتظار الاتصال لإرسال الرسائل…"}
-            try { refresh() }catch(e:CancellationException){throw e}catch(e:Exception){peerOnline=false;presenceKnown=false;loadError=commerceError(e)}
+            try { refresh() }catch(e:CancellationException){throw e}catch(e:Exception){peerOnline=false;presenceKnown=false;confirmedPeerId=null;loadError=commerceError(e)}
             delay(if(pending.isEmpty())1500 else 900)
         }
     }
@@ -218,7 +222,9 @@ internal fun ConversationScreen(api: LayaliApi, peerId: Int, peerName: String, m
     DisposableEffect(Unit) { onDispose { clearTemporary(stagedUri);runCatching { recorder?.stop() }; recorder?.release(); recordingFile?.delete(); voice.close() } }
     Scaffold(
         containerColor = conversationColors().background,
-        topBar = { ChatHeader(actualPeer.ifBlank { "المحادثة" }, { if(recording) finishRecording(false); back() }, { beginCall("audio") }, buy, !busy && !recording, peerPublicId, peerAvatar, video = { beginCall("video") }, verified = peerVerified, priceCoins = peerPrice, online = peerOnline, presenceKnown = presenceKnown, block={blockConfirm=true},frame=peerFrame) },
+        topBar = { ChatHeader(actualPeer.ifBlank { "المحادثة" }, { if(recording) finishRecording(false); back() }, { beginCall("audio") }, buy, !busy && !recording, peerPublicId, peerAvatar, video = { beginCall("video") }, verified = peerVerified, priceCoins = peerPrice, online = peerOnline, presenceKnown = presenceKnown, block={blockConfirm=true},frame=peerFrame,
+            openProfile=if(openPeerProfile!=null&&confirmedPeerId==peerId&&!busy&&!recording&&!staged)
+                ({ voice.pause(); openPeerProfile(peerId) { error=it } }) else null) },
         bottomBar = {
             Surface(color = MaterialTheme.colorScheme.surface, tonalElevation = 3.dp) {
                 Column(Modifier.fillMaxWidth().navigationBarsPadding().imePadding()) {
