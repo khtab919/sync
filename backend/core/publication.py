@@ -33,5 +33,13 @@ def comments(request,kind,item_id):
         from .admin_security import blocked
         if blocked(request.actor,"messages"):raise ApiError("feature_restricted",403)
         PublicationComment.objects.create(kind=kind,item_id=item_id,user=request.actor,body=text(request.payload,"body",1,500))
-    qs=PublicationComment.objects.filter(kind=kind,item_id=item_id,user__is_active=True).exclude(user_id__in=visible_owners(request.actor)).select_related("user__profile").order_by("-id")[:100]
-    return JsonResponse({"items":[{"name":public_name(x.user),"body":x.body} for x in qs]})
+    qs=PublicationComment.objects.filter(kind=kind,item_id=item_id,user__is_active=True).exclude(user_id__in=visible_owners(request.actor)).select_related("user__profile").order_by("-id")
+    count=qs.count()
+    rows=list(qs[:100])
+    from .public_presence import public_presence_bulk
+    identities=public_presence_bulk(x.user for x in rows)
+    return JsonResponse({"comment_count":count,"items":[
+        {"name":identities[x.user_id]["name"],"public_id":identities[x.user_id]["public_id"],
+         "avatar_url":identities[x.user_id]["avatar_url"],"selected_frame":identities[x.user_id]["selected_frame"],
+         "identity_verified":identities[x.user_id]["identity_verified"],"id":x.pk,"body":x.body}
+        for x in rows]})

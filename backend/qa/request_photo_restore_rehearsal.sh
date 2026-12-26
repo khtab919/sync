@@ -1,0 +1,58 @@
+#!/usr/bin/env bash
+# Synthetic-only PostgreSQL backup/decrypt/restore/forward-migrate check on CI.
+set -euo pipefail
+test "${GITHUB_ACTIONS:-}" = true
+test "${DB_HOST:-}" = localhost
+test "${POSTGRES_DB:-}" = layali
+test "${POSTGRES_USER:-}" = layali
+test "${POSTGRES_PASSWORD:-}" = test-password
+test -n "${PG_TEST_CONTAINER:-}"
+src=relaxia_ci_backup_source
+dst=relaxia_ci_backup_restore
+umask 077
+tmp="$(mktemp -d "$RUNNER_TEMP/relaxia-restore.XXXXXX")"
+cleanup() {
+  # Only disposable fixture database names within the verified CI service.
+  docker exec "$PG_TEST_CONTAINER" dropdb --if-exists -U layali "$src" >/dev/null 2>&1 || true
+  docker exec "$PG_TEST_CONTAINER" dropdb --if-exists -U layali "$dst" >/dev/null 2>&1 || true
+  rm -rf -- "$tmp"
+}
+trap cleanup EXIT
+docker exec "$PG_TEST_CONTAINER" createdb -U layali "$src"
+docker exec "$PG_TEST_CONTAINER" createdb -U layali "$dst"
+export POSTGRES_DB="$src"
+python backend/manage.py migrate core 0050_merge_publication --noinput >/dev/null
+python backend/manage.py shell <<'PY'
+from django.db import connection
+from django.db.migrations.executor import MigrationExecutor
+assert connection.settings_dict["NAME"]=="relaxia_ci_backup_source"
+a=MigrationExecutor(connection).loader.project_state([("core","0050_merge_publication")]).apps
+U=a.get_model("auth","User")
+u=U.objects.create(username="synthetic_restore_a",password="!fixture",is_active=True)
+v=U.objects.create(username="synthetic_restore_b",password="!fixture",is_active=True)
+a.get_model("core","Profile").objects.create(user_id=u.pk,public_id="61351",display_name="Backup fixture")
+a.get_model("core","Profile").objects.create(user_id=v.pk,public_id="61352")
+a.get_model("core","Wallet").objects.create(user_id=u.pk,balance_cents=745,reserved_cents=20,earned_coins=100)
+a.get_model("core","Message").objects.create(sender_id=u.pk,recipient_id=v.pk,body="synthetic restored message")
+PY
+docker exec "$PG_TEST_CONTAINER" pg_dump -U layali --format=custom "$src" > "$tmp/synthetic.dump"
+test -s "$tmp/synthetic.dump"
+openssl rand -hex 32 > "$tmp/key"
+gpg --batch --pinentry-mode loopback --passphrase-file "$tmp/key" --symmetric --cipher-algo AES256 --output "$tmp/synthetic.dump.gpg" "$tmp/synthetic.dump"
+gpg --batch --pinentry-mode loopback --passphrase-file "$tmp/key" --decrypt "$tmp/synthetic.dump.gpg" > "$tmp/restored.dump"
+cmp "$tmp/synthetic.dump" "$tmp/restored.dump"
+docker exec -i "$PG_TEST_CONTAINER" pg_restore --list < "$tmp/restored.dump" >/dev/null
+docker exec -i "$PG_TEST_CONTAINER" pg_restore --exit-on-error --no-owner --no-privileges -U layali -d "$dst" < "$tmp/restored.dump"
+export POSTGRES_DB="$dst"
+python backend/manage.py migrate core 0052_merge_message_photo_engagement --noinput >/dev/null
+python backend/manage.py shell <<'PY'
+from django.db import connection
+from core.models import Profile,Wallet,Message,MessageRequest,PhotoLike
+assert connection.settings_dict["NAME"]=="relaxia_ci_backup_restore"
+p=Profile.objects.get(public_id="61351")
+w=Wallet.objects.get(user_id=p.user_id)
+assert (w.balance_cents,w.reserved_cents,w.earned_coins)==(745,20,100)
+assert Message.objects.get(sender_id=p.user_id).body=="synthetic restored message"
+assert not MessageRequest.objects.exists() and not PhotoLike.objects.exists()
+print("PASS encrypted synthetic PostgreSQL custom dump, complete restore, forward migration, preserved account/wallet/message.")
+PY
