@@ -45,6 +45,7 @@ jobs:
           fi
           ffmpeg -version
           ffmpeg -hide_banner -encoders | grep -E 'libx264|mjpeg'
+      - run: python backend/qa/reel_video_quality_test.py
       - run: python backend/manage.py test core --verbosity 2
       - name: Rehearse encrypted synthetic PostgreSQL restore and forward migration
         env:

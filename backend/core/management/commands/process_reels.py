@@ -27,10 +27,18 @@ def compress(source, output, start, end):
     if not video or video["codec_name"] not in ("h264","hevc") or max(video["width"],video["height"])>3840 or not 0<duration<=600 or start>=duration or end>math.ceil(duration):
         raise ValueError("invalid_media")
     length=min(end or duration,duration)-start
-    bitrate=min(1600000,int(18*1024*1024*8/length)-96000)
+    # Preserve the 18 MiB video budget and the existing 20 MiB hard output cap.
+    # A short clip can afford Full HD; longer clips keep 720p rather than
+    # spreading a low bitrate across more pixels. Never upscale the source.
+    bitrate=min(3200000,int(18*1024*1024*8/length)-96000)
+    short_edge=1080 if bitrate>=2800000 else 720
+    long_edge=1920 if short_edge==1080 else 1280
+    scale=(f"scale='min(iw,if(gte(iw,ih),{long_edge},{short_edge}))':"
+           f"'min(ih,if(gte(iw,ih),{short_edge},{long_edge}))':"
+           "force_original_aspect_ratio=decrease:force_divisible_by=2,fps=30")
     subprocess.run(["ffmpeg","-nostdin","-v","error","-protocol_whitelist","file,pipe","-f","mov","-threads","2",
         "-ss",str(start),"-i",str(source),"-t",str(length),"-map","0:v:0","-map","0:a:0?",
-        "-map_metadata","-1","-vf","scale=720:1280:force_original_aspect_ratio=decrease:force_divisible_by=2,fps=30",
+        "-map_metadata","-1","-vf",scale,
         "-c:v","libx264","-preset","veryfast","-threads","2","-pix_fmt","yuv420p","-b:v",str(bitrate),
         "-maxrate",str(bitrate),"-bufsize",str(2*bitrate),"-c:a","aac","-b:a","64k",
         "-movflags","+faststart",str(output)],timeout=900,check=True,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
