@@ -6,6 +6,10 @@ import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.unit.LayoutDirection
 import com.example.R
+import com.example.data.api.LayaliApi
+import com.example.data.api.SessionStore
+import org.json.JSONObject
+import org.json.JSONArray
 import com.example.ui.theme.MyApplicationTheme
 import org.junit.Assert.*
 import org.junit.Rule
@@ -59,5 +63,37 @@ class RelaxiaLanguageTest {
         compose.onNodeWithText("العربية").performClick()
         compose.onNodeWithText("أهلًا بعودتك").assertExists()
         compose.onNodeWithText("test@example.com").assertExists()
+    }
+    @Test fun actualSignedInEntrySettingsPersistLanguageAndKeepNavigationRoutes() {
+        val preferences = compose.activity.getSharedPreferences("layali_appearance", 0)
+        preferences.edit().putString("language", "ar").commit()
+        val session = object : SessionStore {
+            override fun read() = "synthetic-session-not-real-credentials"
+            override fun write(token: String) = Unit
+            override fun clear() = Unit
+        }
+        val origin = "https://fixture.invalid"
+        val api = LayaliApi(origin, session, fixtureRequest = { path, _, _ ->
+            when {
+                path == "/api/me" -> JSONObject().put("id", 71).put("public_id", "12345").put("display_name", "Fixture name")
+                path == "/api/wallet" -> JSONObject().put("available_cents", 0)
+                path == "/health/" -> JSONObject()
+                else -> JSONObject().put("items", JSONArray())
+            }
+        })
+        compose.setContent { ServerAppScreenContent(origin, testApi = api) }
+        compose.waitUntil(10_000) { compose.onAllNodesWithText("حسابي").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithText("حسابي").performClick()
+        compose.waitUntil(10_000) { compose.onAllNodesWithContentDescription("الإعدادات").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithContentDescription("الإعدادات").performClick()
+        compose.onNodeWithText("لغة التطبيق: العربية").performScrollTo().performClick()
+        compose.onNodeWithText("Deutsch").performClick()
+        compose.onNodeWithText("App-Sprache: Deutsch").assertExists()
+        compose.onNodeWithText("Dunkelmodus").assertExists()
+        compose.runOnIdle { assertEquals("de", preferences.getString("language", null)) }
+        compose.onNodeWithContentDescription("Zurück").performClick()
+        compose.onNodeWithText("Mein Konto").assertExists()
+        compose.onNodeWithText("Markt").performClick()
+        compose.waitUntil(10_000) { compose.onAllNodesWithText("Markt").fetchSemanticsNodes().size >= 2 }
     }
 }

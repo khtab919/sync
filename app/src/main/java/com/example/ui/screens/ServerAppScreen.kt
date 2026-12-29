@@ -2339,14 +2339,14 @@ internal fun ProfileHero(
         verticalArrangement = Arrangement.spacedBy(11.dp)
     ) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            if (!own) IconButton(onClick = settings) { Icon(Icons.Rounded.ArrowForward, "رجوع") }
+            if (!own) IconButton(onClick = settings) { Icon(if (LocalRelaxiaLanguage.current == "ar") Icons.Rounded.ArrowForward else Icons.Rounded.ArrowBack, uiText(R.string.ui_back)) }
             Text(
                 uiText(if (own) R.string.ui_profile else R.string.ui_user_account),
                 Modifier.weight(1f),
                 style = MaterialTheme.typography.titleLarge,
                 fontWeight = FontWeight.Bold
             )
-            if (own) IconButton(onClick = settings) { Icon(Icons.Rounded.Settings, "الإعدادات") }
+            if (own) IconButton(onClick = settings) { Icon(Icons.Rounded.Settings, uiText(R.string.ui_settings)) }
             else if (onBlock != null && onReport != null) Box {
                 IconButton(onClick = { showActions = true }) { Icon(Icons.Rounded.MoreVert, "خيارات الحساب") }
                 DropdownMenu(expanded = showActions, onDismissRequest = { showActions = false }) {
