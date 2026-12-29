@@ -34,7 +34,7 @@ internal fun LocalAvatarReviewDialog(uri: Uri, onCancel: () -> Unit, onConfirm: 
             if(failed)Icon(Icons.Rounded.BrokenImage,null,tint=MaterialTheme.colorScheme.onErrorContainer)
             else if(!ready)CircularProgressIndicator(Modifier.size(28.dp))
         }
-        Text(if(failed)"تعذّرت معاينة الصورة. ألغِ واختر صورة أخرى." else if(!ready)"جارٍ تجهيز المعاينة…" else "تظهر الصورة داخل الإطار بعد حفظها.",
+        Text(if(failed)uiText(com.example.R.string.ui_profile_photo_error) else if(!ready)"جارٍ تجهيز المعاينة…" else "تظهر الصورة داخل الإطار بعد حفظها.",
             style=MaterialTheme.typography.bodySmall, textAlign=TextAlign.Center,
             modifier=Modifier.fillMaxWidth().semantics{liveRegion=LiveRegionMode.Polite})
     }
@@ -44,12 +44,12 @@ internal fun LocalAvatarReviewDialog(uri: Uri, onCancel: () -> Unit, onConfirm: 
 internal fun ProfilePhotoDecisionDialog(deleting:Boolean, ready:Boolean,onCancel:()->Unit,onConfirm:()->Unit,
     preview: @Composable ColumnScope.()->Unit = {}) {
     AlertDialog(onDismissRequest=onCancel,
-        title={Text(if(deleting)"حذف صورة الملف؟" else "معاينة صورة الملف")},
+        title={Text(if(deleting)uiText(com.example.R.string.ui_profile_photo_delete_confirm) else "معاينة صورة الملف")},
         text={Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(12.dp)) {
             if(!deleting)preview()
-            Text(if(deleting)"ستُزال الصورة الحالية من ملفك الشخصي." else "لن تُرفع الصورة إلى الخادم حتى تضغط تأكيد الصورة.",
+            Text(if(deleting)uiText(com.example.R.string.ui_profile_photo_remove_note) else "لن تُرفع الصورة إلى الخادم حتى تضغط تأكيد الصورة.",
                 style=MaterialTheme.typography.bodyMedium)
         }},
-        confirmButton={TextButton(onClick=onConfirm,enabled=ready){Text(if(deleting)"تأكيد الحذف" else "تأكيد الصورة")}},
+        confirmButton={TextButton(onClick=onConfirm,enabled=ready){Text(if(deleting)uiText(com.example.R.string.ui_delete_confirm) else "تأكيد الصورة")}},
         dismissButton={TextButton(onClick=onCancel){Text(uiText(com.example.R.string.ui_cancel))}})
 }

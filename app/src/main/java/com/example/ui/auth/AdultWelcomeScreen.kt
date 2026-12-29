@@ -1,5 +1,8 @@
 package com.example.ui.auth
 
+import com.example.ui.screens.uiText
+import com.example.ui.screens.LocalRelaxiaLanguage
+
 import android.app.DatePickerDialog
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -26,7 +29,7 @@ fun AdultWelcomeScreen(onContinue: () -> Unit) {
         isAdultOnDate(year, birthMonth ?: 0, birthDay ?: 1, Calendar.getInstance())
     } ?: false
 
-    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+    CompositionLocalProvider(LocalLayoutDirection provides (if (LocalRelaxiaLanguage.current == "ar") LayoutDirection.Rtl else LayoutDirection.Ltr)) {
         Surface(modifier = Modifier.fillMaxSize()) {
             Column(
                 modifier = Modifier.safeDrawingPadding().verticalScroll(rememberScrollState())
@@ -34,15 +37,15 @@ fun AdultWelcomeScreen(onContinue: () -> Unit) {
                 verticalArrangement = Arrangement.spacedBy(20.dp)
             ) {
                 Text("Layali", style = MaterialTheme.typography.headlineLarge)
-                Text("مساحة للبالغين فقط · 18+", style = MaterialTheme.typography.titleLarge)
-                Text("تواصل، ريلز وخدمات المذيعات في مساحة تحترم الخصوصية والحدود.",
+                Text(uiText(com.example.R.string.ui_onboarding_adults), style = MaterialTheme.typography.titleLarge)
+                Text(uiText(com.example.R.string.ui_onboarding_intro),
                     style = MaterialTheme.typography.bodyLarge)
                 Card(modifier = Modifier.fillMaxWidth()) {
                     Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Text("حدود واضحة للجميع", style = MaterialTheme.typography.titleMedium)
-                        Text("يُمنع العري والمحتوى الجنسي الصريح والخدمات الجنسية، وأي محتوى يتضمن قاصرين. يُمنع التحرش والتهديد ومشاركة صور الآخرين أو معلوماتهم دون موافقتهم.",
+                        Text(uiText(com.example.R.string.ui_onboarding_boundaries), style = MaterialTheme.typography.titleMedium)
+                        Text(uiText(com.example.R.string.ui_onboarding_rules),
                             style = MaterialTheme.typography.bodyLarge)
-                        Text("الدفع مقابل خدمة لا يمنح حق تجاوز حدود صاحبها أو نشر محتواه دون إذنه.",
+                        Text(uiText(com.example.R.string.ui_onboarding_payment_limits),
                             style = MaterialTheme.typography.bodyLarge)
                     }
                 }
@@ -62,19 +65,19 @@ fun AdultWelcomeScreen(onContinue: () -> Unit) {
                         ?: "اختر تاريخ ميلادك")
                 }
                 if (birthYear != null && !adult) {
-                    Text("ليالي متاح لمن أتمّوا 18 عامًا فقط.", color = MaterialTheme.colorScheme.error)
+                    Text(uiText(com.example.R.string.ui_onboarding_age_limit), color = MaterialTheme.colorScheme.error)
                 }
                 Row(modifier = Modifier.fillMaxWidth()) {
                     Checkbox(checked = accepted, onCheckedChange = { accepted = it })
-                    Text("أؤكد صحة تاريخ ميلادي وأوافق على ضوابط المحتوى أعلاه.",
+                    Text(uiText(com.example.R.string.ui_onboarding_accept),
                         modifier = Modifier.weight(1f).padding(top = 12.dp),
                         style = MaterialTheme.typography.bodyLarge)
                 }
-                Text("هذا إقرار بالعمر وليس توثيقًا للهوية. لا يُحفظ تاريخ الميلاد من هذه الشاشة.",
+                Text(uiText(com.example.R.string.ui_onboarding_declaration),
                     style = MaterialTheme.typography.bodyMedium)
                 Button(onClick = onContinue, enabled = adult && accepted,
                     modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)) {
-                    Text("المتابعة إلى ليالي")
+                    Text(uiText(com.example.R.string.ui_onboarding_continue))
                 }
             }
         }

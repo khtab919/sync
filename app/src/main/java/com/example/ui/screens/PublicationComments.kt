@@ -37,11 +37,11 @@ internal fun PublicationComments(
         contentPadding=PaddingValues(horizontal=2.dp)){
         if(stacked)Column(horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(2.dp)){
             Icon(Icons.Rounded.ChatBubbleOutline, uiText(com.example.R.string.ui_comments),Modifier.size(20.dp))
-            Text(count?.let{"تعليق $it"}?:"التعليقات",style=MaterialTheme.typography.labelSmall,maxLines=1)
+            Text(count?.let{uiText(com.example.R.string.ui_comment_label_count,it)}?:uiText(com.example.R.string.ui_comments),style=MaterialTheme.typography.labelSmall,maxLines=1)
         }else{
             Icon(Icons.Rounded.ChatBubbleOutline, uiText(com.example.R.string.ui_comments),Modifier.size(18.dp))
             Spacer(Modifier.width(4.dp))
-            Text(count?.let{"تعليق $it"}?:"التعليقات",style=MaterialTheme.typography.labelSmall,maxLines=1)
+            Text(count?.let{uiText(com.example.R.string.ui_comment_label_count,it)}?:uiText(com.example.R.string.ui_comments),style=MaterialTheme.typography.labelSmall,maxLines=1)
         }
     }
     if(!open)return
@@ -86,7 +86,7 @@ internal fun PublicationComments(
             Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
                 Column(Modifier.weight(1f)){
                     Text(uiText(com.example.R.string.ui_comments),style=MaterialTheme.typography.titleLarge,fontWeight=FontWeight.Bold)
-                    total?.let{Text("$it تعليق",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)}
+                    total?.let{Text(uiText(com.example.R.string.ui_comment_count, it),style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)}
                 }
                 IconButton({open=false},enabled=!sending){Icon(Icons.Rounded.Close, uiText(com.example.R.string.ui_close_comments))}
             }

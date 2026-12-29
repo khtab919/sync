@@ -22,10 +22,10 @@ internal fun RelaxiaAvatar(name: String, frame: Int, size: Int, imageUrl: String
 internal fun RelaxiaFramePicker(current: Int, name: String, imageUrl: String,
     level: Int = 0, ownedFrames: Set<Int> = emptySet(), onChoose: (Int) -> Unit) {
     Column(Modifier.fillMaxWidth().padding(horizontal=16.dp), verticalArrangement=Arrangement.spacedBy(16.dp)) {
-        Text("إطاراتي", style=MaterialTheme.typography.headlineMedium)
+        Text(uiText(com.example.R.string.ui_my_frames), style=MaterialTheme.typography.headlineMedium)
         RelaxiaLevelBadge(level)
-        Text("إطار جديد عند كل 10 مستويات. يبدأ اللمعان المتحرك من المستوى 50 ويزداد في المستويات العليا.", style=MaterialTheme.typography.bodyMedium)
-        OutlinedButton(onClick={onChoose(0)}, enabled=0 in ownedFrames) { Text(if(current==0)"بدون إطار ✓"else"استخدام الصورة بدون إطار") }
+        Text(uiText(com.example.R.string.ui_frame_explain), style=MaterialTheme.typography.bodyMedium)
+        OutlinedButton(onClick={onChoose(0)}, enabled=0 in ownedFrames) { Text(if(current==0)uiText(com.example.R.string.ui_frame_none_selected)else"استخدام الصورة بدون إطار") }
         (0..9).chunked(2).forEach { pair ->
             Row(horizontalArrangement=Arrangement.spacedBy(10.dp)) {
                 pair.forEach { index ->
@@ -40,7 +40,7 @@ internal fun RelaxiaFramePicker(current: Int, name: String, imageUrl: String,
                             RelaxiaAvatar(name,id,128,imageUrl)
                             Text("Lv.$milestone",fontWeight=FontWeight.Bold)
                             Text(milestoneNames[index],style=MaterialTheme.typography.labelMedium)
-                            Text(if(current==id)"مُجهّز ✓"else if(unlocked)"تجهيز الإطار"else"مقفل · مستوى $milestone",style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(if(current==id)uiText(com.example.R.string.ui_frame_equipped)else if(unlocked)"تجهيز الإطار"else"مقفل · مستوى $milestone",style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }
                 }

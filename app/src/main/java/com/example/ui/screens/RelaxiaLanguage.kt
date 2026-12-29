@@ -13,6 +13,14 @@ import java.util.Locale
 
 internal val RelaxiaUiLanguages = linkedMapOf("ar" to "العربية", "en" to "English", "tr" to "Türkçe", "de" to "Deutsch")
 internal fun supportedRelaxiaLanguage(value: String?): String = value?.takeIf { it in RelaxiaUiLanguages } ?: "ar"
+internal fun deviceRelaxiaLanguage(context: Context): String =
+    supportedRelaxiaLanguage(context.getSharedPreferences("layali_appearance", 0).getString("language", "ar"))
+
+internal fun deviceUiText(context: Context, id: Int, vararg args: Any): String {
+    val localized = relaxiaLocalizedContext(context, deviceRelaxiaLanguage(context))
+    return if (args.isEmpty()) localized.getString(id) else localized.getString(id, *args)
+}
+
 internal val LocalRelaxiaLanguage = compositionLocalOf { "ar" }
 
 internal fun relaxiaLocalizedContext(context: Context, language: String): Context =

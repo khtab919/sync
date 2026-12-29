@@ -97,7 +97,7 @@ internal fun CreatorContentCard(
                         }
                     }
                 }else {
-                    Text(if(type=="photo"&&item.optInt("price_cents")==0)"صورة" else label,color=MaterialTheme.colorScheme.primary)
+                    Text(if(type=="photo"&&item.optInt("price_cents")==0)uiText(com.example.R.string.ui_photo) else label,color=MaterialTheme.colorScheme.primary)
                     Spacer(Modifier.weight(1f))
                 }
                 if(locked){
@@ -165,7 +165,7 @@ internal fun CreatorContentCard(
                             Icon(if(liked) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
                                 if(liked)"إلغاء الإعجاب" else "إعجاب",Modifier.size(20.dp),
                                 tint=if(liked) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary)
-                            Text(if(likeCount>=0)"إعجاب $likeCount" else "إعجاب",style=MaterialTheme.typography.labelSmall,maxLines=1)
+                            Text(if(likeCount>=0)"إعجاب $likeCount" else uiText(com.example.R.string.ui_like),style=MaterialTheme.typography.labelSmall,maxLines=1)
                         }
                     }
                     if(!canLike && item.optInt("engagement_version")>=1 && likeCount>=0) Column(Modifier.weight(1f).heightIn(min=48.dp),

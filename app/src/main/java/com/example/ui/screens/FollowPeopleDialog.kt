@@ -38,7 +38,7 @@ internal fun FollowPeopleDialog(api: LayaliApi, accountId:Int, kind:String, onDi
     }
     LaunchedEffect(accountId,kind){load()}
     AlertDialog(onDismissRequest=onDismiss,
-        title={Text(when(kind){"requests"->uiText(com.example.R.string.ui_follow_requests);"following"->"يتابع";else->"المتابعون"})},
+        title={Text(when(kind){"requests"->uiText(com.example.R.string.ui_follow_requests);"following"->"يتابع";else->uiText(com.example.R.string.ui_notification_followers)})},
         text={
             Column(Modifier.fillMaxWidth(),verticalArrangement=Arrangement.spacedBy(10.dp)){
                 if(error.isNotBlank()) {

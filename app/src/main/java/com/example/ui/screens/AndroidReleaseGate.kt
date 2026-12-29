@@ -52,19 +52,19 @@ internal fun AndroidReleaseGate(origin: String, content: @Composable () -> Unit)
             if (!checked) {
                 CircularProgressIndicator()
                 Spacer(Modifier.height(12.dp))
-                Text("جارٍ التحقق من الإصدار")
+                Text(uiText(com.example.R.string.ui_release_checking))
             } else {
-                Text("تحديث مطلوب", style=MaterialTheme.typography.headlineMedium)
+                Text(uiText(com.example.R.string.ui_release_required), style=MaterialTheme.typography.headlineMedium)
                 Spacer(Modifier.height(12.dp))
-                Text("ثبّت النسخة الجديدة لمواصلة استخدام Relaxia. لن تحتاج إلى حذف التطبيق.")
+                Text(uiText(com.example.R.string.ui_release_install))
                 Spacer(Modifier.height(22.dp))
                 Button(onClick={
                     failedOpen = runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(target.orEmpty()))) }.isFailure
                 }, modifier=Modifier.fillMaxWidth().heightIn(min=52.dp)) {
-                    Text("تنزيل آخر إصدار")
+                    Text(uiText(com.example.R.string.ui_release_download))
                 }
-                if(failedOpen) Text("تعذر فتح صفحة التنزيل. أعد المحاولة.", color=MaterialTheme.colorScheme.error)
-                Text("الإصدار الحالي: "+BuildConfig.VERSION_NAME, style=MaterialTheme.typography.bodySmall)
+                if(failedOpen) Text(uiText(com.example.R.string.ui_release_download_error), color=MaterialTheme.colorScheme.error)
+                Text(uiText(com.example.R.string.ui_release_current)+BuildConfig.VERSION_NAME, style=MaterialTheme.typography.bodySmall)
             }
         }
     }

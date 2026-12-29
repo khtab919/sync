@@ -13,6 +13,7 @@ import androidx.core.app.NotificationCompat
 import androidx.core.app.Person
 import com.example.MainActivity
 import com.example.R
+import com.example.ui.screens.deviceUiText
 import java.util.UUID
 import org.json.JSONObject
 
@@ -105,23 +106,23 @@ internal object IncomingCallActions {
     }
 
     fun notification(context:Context,notice:IncomingCallNotice,nonce:String,content:PendingIntent,now:Long):Notification {
-        val title=if(notice.mode=="video")"مكالمة فيديو واردة" else "مكالمة صوتية واردة"
+        val title=deviceUiText(context,if(notice.mode=="video") R.string.ui_incoming_video else R.string.ui_incoming_audio)
         val decline=pending(context,notice,nonce,"reject")
         val answer=pending(context,notice,nonce,"accept")
         val builder=NotificationCompat.Builder(context,"calls")
             .setSmallIcon(R.drawable.ic_notification).setContentTitle(title)
-            .setContentText("Relaxia · اضغط للقبول أو الرفض")
+            .setContentText(deviceUiText(context,R.string.ui_notification_call_prompt))
             .setContentIntent(content).setOnlyAlertOnce(true).setAutoCancel(true)
             .setVisibility(NotificationCompat.VISIBILITY_PRIVATE).setCategory(NotificationCompat.CATEGORY_CALL)
             .setPriority(NotificationCompat.PRIORITY_HIGH).setTimeoutAfter((notice.expiresAt-now).coerceAtLeast(1L))
             // Respect existing call notification channel, lockscreen and DND.
             .setPublicVersion(NotificationCompat.Builder(context,"calls").setSmallIcon(R.drawable.ic_notification)
-                .setContentTitle("مكالمة على Relaxia").setVisibility(NotificationCompat.VISIBILITY_PUBLIC).build())
+                .setContentTitle(deviceUiText(context,R.string.ui_notification_call_generic)).setVisibility(NotificationCompat.VISIBILITY_PUBLIC).build())
         if(Build.VERSION.SDK_INT>=31){
             val person=Person.Builder().setName("Relaxia · $title").build()
             builder.setStyle(NotificationCompat.CallStyle.forIncomingCall(person,decline,answer).setIsVideo(notice.mode=="video"))
         }else{
-            builder.addAction(R.drawable.ic_notification,"رفض",decline).addAction(R.drawable.ic_notification,"قبول",answer)
+            builder.addAction(R.drawable.ic_notification,deviceUiText(context,R.string.ui_reject),decline).addAction(R.drawable.ic_notification,deviceUiText(context,R.string.ui_accept),answer)
         }
         return builder.build()
     }

@@ -1,5 +1,7 @@
 package com.example.ui.auth
 
+import com.example.ui.screens.uiText
+
 import android.app.Activity
 import android.content.Context
 import android.util.Log
@@ -311,7 +313,7 @@ fun AuthScreen(
                                 fullNameInput = it
                                 errorMessage = null
                             },
-                            placeholder = { Text("أدخل اسمك أو لقبك الشخصي") },
+                            placeholder = { Text(uiText(com.example.R.string.ui_onboarding_enter_name)) },
                             leadingIcon = {
                                 Icon(
                                     imageVector = Icons.Default.VerifiedUser,
@@ -350,7 +352,7 @@ fun AuthScreen(
                             usernameOrEmail = it
                             errorMessage = null
                         },
-                        placeholder = { Text("اسم المستخدم أو البريد الإلكتروني") },
+                        placeholder = { Text(uiText(com.example.R.string.ui_sign_in_username_email)) },
                         leadingIcon = {
                             Icon(
                                 imageVector = Icons.Default.Person,
@@ -390,7 +392,7 @@ fun AuthScreen(
                             password = it
                             errorMessage = null
                         },
-                        placeholder = { Text("كلمة المرور") },
+                        placeholder = { Text(uiText(com.example.R.string.ui_password)) },
                         leadingIcon = {
                             Icon(
                                 imageVector = Icons.Default.Lock,
@@ -900,7 +902,7 @@ fun AuthScreen(
                                     useDirectRecoveryMode = false
                                     dialogError = null
                                 },
-                                label = { Text("بكلمة السر الحالية", fontSize = 11.sp) },
+                                label = { Text(uiText(com.example.R.string.ui_current_password_method), fontSize = 11.sp) },
                                 colors = FilterChipDefaults.filterChipColors(
                                     selectedContainerColor = VioletBlueVip,
                                     selectedLabelColor = Color.White
@@ -913,7 +915,7 @@ fun AuthScreen(
                                     useDirectRecoveryMode = true
                                     dialogError = null
                                 },
-                                label = { Text("استعادة فورية للحساب", fontSize = 11.sp) },
+                                label = { Text(uiText(com.example.R.string.ui_instant_recovery), fontSize = 11.sp) },
                                 colors = FilterChipDefaults.filterChipColors(
                                     selectedContainerColor = CoralPinkPrimary,
                                     selectedLabelColor = Color.White
@@ -928,7 +930,7 @@ fun AuthScreen(
                                 targetIdentifier = it
                                 dialogError = null
                             },
-                            label = { Text("اسم المستخدم أو البريد الإلكتروني", fontSize = 11.sp) },
+                            label = { Text(uiText(com.example.R.string.ui_sign_in_username_email), fontSize = 11.sp) },
                             singleLine = true,
                             shape = RoundedCornerShape(18.dp),
                             modifier = Modifier
@@ -943,7 +945,7 @@ fun AuthScreen(
                                     currentPasswordInput = it
                                     dialogError = null
                                 },
-                                label = { Text("كلمة المرور الحالية", fontSize = 11.sp) },
+                                label = { Text(uiText(com.example.R.string.ui_current_password), fontSize = 11.sp) },
                                 singleLine = true,
                                 visualTransformation = PasswordVisualTransformation(),
                                 shape = RoundedCornerShape(18.dp),
@@ -959,7 +961,7 @@ fun AuthScreen(
                                 newPasswordInput = it
                                 dialogError = null
                             },
-                            label = { Text("كلمة المرور الجديدة (6 خانات فأكثر)", fontSize = 11.sp) },
+                            label = { Text(uiText(com.example.R.string.ui_new_password_legacy), fontSize = 11.sp) },
                             singleLine = true,
                             visualTransformation = PasswordVisualTransformation(),
                             shape = RoundedCornerShape(18.dp),
@@ -974,7 +976,7 @@ fun AuthScreen(
                                 confirmNewPasswordInput = it
                                 dialogError = null
                             },
-                            label = { Text("تأكيد كلمة المرور الجديدة", fontSize = 11.sp) },
+                            label = { Text(uiText(com.example.R.string.ui_confirm_new_password), fontSize = 11.sp) },
                             singleLine = true,
                             visualTransformation = PasswordVisualTransformation(),
                             shape = RoundedCornerShape(18.dp),
@@ -1030,12 +1032,12 @@ fun AuthScreen(
                         shape = RoundedCornerShape(50),
                         modifier = Modifier.testTag("confirm_change_password_button")
                     ) {
-                        Text("حفظ كلمة المرور الجديدة", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                        Text(uiText(com.example.R.string.ui_save_new_password_alt), fontSize = 12.sp, fontWeight = FontWeight.Bold)
                     }
                 },
                 dismissButton = {
                     TextButton(onClick = { showChangePasswordDialog = false }) {
-                        Text("إلغاء", fontSize = 12.sp)
+                        Text(uiText(com.example.R.string.ui_cancel), fontSize = 12.sp)
                     }
                 }
             )

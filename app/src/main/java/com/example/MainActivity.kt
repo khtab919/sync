@@ -14,6 +14,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.example.data.api.selectRelaxiaApiOrigin
 import com.example.ui.screens.ServerAppScreen
+import com.example.ui.screens.LocalRelaxiaLanguage
+import com.example.ui.screens.deviceRelaxiaLanguage
+import com.example.ui.screens.deviceUiText
+import com.example.ui.screens.uiText
 import com.example.ui.theme.MyApplicationTheme
 
 class MainActivity : ComponentActivity() {
@@ -34,10 +38,12 @@ class MainActivity : ComponentActivity() {
             // A cold or reconstructed Activity has no preserved room authority.
             // Discard the URI and never send it to an old Activity's recipient.
             setIntent(android.content.Intent(android.content.Intent.ACTION_MAIN))
-            android.widget.Toast.makeText(this,"افتح غرفة صوتية عامة باسمك ثم أعد المشاركة.",android.widget.Toast.LENGTH_LONG).show()
+            android.widget.Toast.makeText(this,deviceUiText(this, R.string.ui_music_open_room),android.widget.Toast.LENGTH_LONG).show()
         }else com.example.notifications.NotificationRoutes.accept(intent)
         setContent {
-            MyApplicationTheme {
+            val initialLanguage = remember { deviceRelaxiaLanguage(this@MainActivity) }
+            CompositionLocalProvider(LocalRelaxiaLanguage provides initialLanguage) {
+            MyApplicationTheme(layoutDirection = if (initialLanguage == "ar") androidx.compose.ui.unit.LayoutDirection.Rtl else androidx.compose.ui.unit.LayoutDirection.Ltr) {
                 if (BuildConfig.LAYALI_API_URL.isNotBlank()) {
                     // Select before the authenticated UI and preserve the origin during rotation.
                     var selectedOrigin by rememberSaveable { mutableStateOf<String?>(null) }
@@ -51,18 +57,19 @@ class MainActivity : ComponentActivity() {
                     else Surface(Modifier.fillMaxSize()) {
                         Column(Modifier.safeDrawingPadding().padding(24.dp)) {
                             Text("Relaxia", style = MaterialTheme.typography.headlineLarge)
-                            Text("جارٍ الاتصال بالخادم…")
+                            Text(uiText(R.string.ui_server_connecting))
                         }
                     }
                 } else {
                     Surface(Modifier.fillMaxSize()) {
                         Column(Modifier.safeDrawingPadding().padding(24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
                             Text("Relaxia", style = MaterialTheme.typography.headlineLarge)
-                            Text("نسخة إعداد الخادم", style = MaterialTheme.typography.titleLarge)
-                            Text("لم يُربط عنوان الخادم بهذه النسخة بعد. يلزم تثبيت النسخة المربوطة بخادم Relaxia بعد اكتمال النشر.")
+                            Text(uiText(R.string.ui_server_setup), style = MaterialTheme.typography.titleLarge)
+                            Text(uiText(R.string.ui_server_setup_notice))
                         }
                     }
                 }
+            }
             }
         }
     }

@@ -1208,8 +1208,8 @@ fun ProfileScreen(
                     ) {
                         Icon(Icons.Default.Add, contentDescription = null, tint = MutedLuxuryGold)
                         Column(horizontalAlignment = Alignment.End) {
-                            Text("إنشاء منشور مدفوع", fontSize = 15.sp, color = SoftWhiteText, fontWeight = FontWeight.Bold)
-                            Text("معاينة عامة ومحتوى خاص بسعر تختارينه", fontSize = 12.sp, color = SlateSecondaryText)
+                            Text(uiText(com.example.R.string.ui_profile_create_paid), fontSize = 15.sp, color = SoftWhiteText, fontWeight = FontWeight.Bold)
+                            Text(uiText(com.example.R.string.ui_profile_paid_preview), fontSize = 12.sp, color = SlateSecondaryText)
                         }
                     }
                 }
@@ -1280,8 +1280,8 @@ fun ProfileScreen(
                             verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             Icon(Icons.Default.GridOn, contentDescription = null, tint = SlateSecondaryText)
-                            Text("لا توجد منشورات في هذا القسم بعد", fontSize = 14.sp, color = SoftWhiteText)
-                            Text("ستظهر المنشورات الحقيقية هنا بعد نشرها.", fontSize = 12.sp, color = SlateSecondaryText)
+                            Text(uiText(com.example.R.string.ui_profile_empty_posts), fontSize = 14.sp, color = SoftWhiteText)
+                            Text(uiText(com.example.R.string.ui_profile_posts_here), fontSize = 12.sp, color = SlateSecondaryText)
                         }
                     }
                 }
@@ -1682,12 +1682,12 @@ fun ProfileScreen(
                     selectedLockedItemForPurchase = null
                     onOpenWalletTab()
                 }) {
-                    Text("شحن المحفظة", fontSize = 12.sp, color = DeepTealPrimary, fontWeight = FontWeight.Bold)
+                    Text(uiText(com.example.R.string.ui_profile_topup), fontSize = 12.sp, color = DeepTealPrimary, fontWeight = FontWeight.Bold)
                 }
             },
             dismissButton = {
                 TextButton(onClick = { selectedLockedItemForPurchase = null }) {
-                    Text("إغلاق", fontSize = 12.sp, color = SlateSecondaryText)
+                    Text(uiText(com.example.R.string.ui_close), fontSize = 12.sp, color = SlateSecondaryText)
                 }
             }
         )
@@ -1758,7 +1758,7 @@ fun ProfileScreen(
             },
             dismissButton = {
                 TextButton(onClick = { showSubscribeVipModal = false }) {
-                    Text("إلغاء", fontSize = 12.sp, color = SlateSecondaryText)
+                    Text(uiText(com.example.R.string.ui_cancel), fontSize = 12.sp, color = SlateSecondaryText)
                 }
             }
         )
@@ -1778,7 +1778,7 @@ fun ProfileScreen(
         AlertDialog(
             onDismissRequest = { showPaidPostDialog = false },
             containerColor = RoyalNavyCard,
-            title = { Text("نشر محتوى مدفوع", fontSize = 18.sp, fontWeight = FontWeight.Bold, color = SoftWhiteText) },
+            title = { Text(uiText(com.example.R.string.ui_profile_paid_publish), fontSize = 18.sp, fontWeight = FontWeight.Bold, color = SoftWhiteText) },
             text = {
                 LazyColumn(
                     modifier = Modifier.fillMaxWidth().heightIn(max = 460.dp),
@@ -1790,7 +1790,7 @@ fun ProfileScreen(
                     item {
                         OutlinedTextField(
                             value = postTitle, onValueChange = { postTitle = it.take(150) },
-                            label = { Text("عنوان المنشور") },
+                            label = { Text(uiText(com.example.R.string.ui_post_title)) },
                             singleLine = true,
                             modifier = Modifier.fillMaxWidth().testTag("paid_post_title")
                         )
@@ -1798,14 +1798,14 @@ fun ProfileScreen(
                     item {
                         OutlinedTextField(
                             value = postPreview, onValueChange = { postPreview = it.take(300) },
-                            label = { Text("المعاينة العامة") }, minLines = 2, maxLines = 4,
+                            label = { Text(uiText(com.example.R.string.ui_public_preview)) }, minLines = 2, maxLines = 4,
                             modifier = Modifier.fillMaxWidth().testTag("paid_post_preview")
                         )
                     }
                     item {
                         OutlinedTextField(
                             value = postBody, onValueChange = { postBody = it.take(5000) },
-                            label = { Text("النص الكامل المدفوع") }, minLines = 4, maxLines = 8,
+                            label = { Text(uiText(com.example.R.string.ui_paid_full_text)) }, minLines = 4, maxLines = 8,
                             modifier = Modifier.fillMaxWidth().testTag("paid_post_body")
                         )
                     }
@@ -1834,7 +1834,7 @@ fun ProfileScreen(
                 ) { Text("نشر المعاينة", fontWeight = FontWeight.Bold) }
             },
             dismissButton = {
-                TextButton(onClick = { showPaidPostDialog = false }) { Text("إلغاء") }
+                TextButton(onClick = { showPaidPostDialog = false }) { Text(uiText(com.example.R.string.ui_cancel)) }
             }
         )
     }
@@ -1887,7 +1887,7 @@ fun ProfileScreen(
                     OutlinedTextField(
                         value = nameInput,
                         onValueChange = { nameInput = it },
-                        label = { Text("الاسم", fontSize = 11.sp) },
+                        label = { Text(uiText(com.example.R.string.ui_name), fontSize = 11.sp) },
                         singleLine = true,
                         shape = RoundedCornerShape(18.dp),
                         modifier = Modifier.fillMaxWidth()
@@ -1895,7 +1895,7 @@ fun ProfileScreen(
                     OutlinedTextField(
                         value = usernameInput,
                         onValueChange = { usernameInput = it },
-                        label = { Text("اسم المستخدم (@username)", fontSize = 11.sp) },
+                        label = { Text(uiText(com.example.R.string.ui_username), fontSize = 11.sp) },
                         singleLine = true,
                         shape = RoundedCornerShape(18.dp),
                         modifier = Modifier
@@ -1914,7 +1914,7 @@ fun ProfileScreen(
                     OutlinedTextField(
                         value = cityInput,
                         onValueChange = { cityInput = it },
-                        label = { Text("المدينة", fontSize = 11.sp) },
+                        label = { Text(uiText(com.example.R.string.ui_city), fontSize = 11.sp) },
                         singleLine = true,
                         shape = RoundedCornerShape(18.dp),
                         modifier = Modifier.fillMaxWidth()
@@ -1922,7 +1922,7 @@ fun ProfileScreen(
                     OutlinedTextField(
                         value = bioInput,
                         onValueChange = { bioInput = it },
-                        label = { Text("النبذة التعريفية", fontSize = 11.sp) },
+                        label = { Text(uiText(com.example.R.string.ui_bio), fontSize = 11.sp) },
                         minLines = 2,
                         shape = RoundedCornerShape(18.dp),
                         modifier = Modifier.fillMaxWidth()
@@ -1950,12 +1950,12 @@ fun ProfileScreen(
                         contentColor = SoftWhiteText
                     )
                 ) {
-                    Text("حفظ", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                    Text(uiText(com.example.R.string.ui_save), fontSize = 12.sp, fontWeight = FontWeight.Bold)
                 }
             },
             dismissButton = {
                 TextButton(onClick = { showEditProfileDialog = false }) {
-                    Text("إلغاء", fontSize = 12.sp, color = SlateSecondaryText)
+                    Text(uiText(com.example.R.string.ui_cancel), fontSize = 12.sp, color = SlateSecondaryText)
                 }
             }
         )
@@ -2025,7 +2025,7 @@ fun ProfileScreen(
                                 directRecoveryMode = false
                                 modalError = null
                             },
-                            label = { Text("تأكيد كلمة السر الحالية", fontSize = 10.sp) },
+                            label = { Text(uiText(com.example.R.string.ui_confirm_old_password), fontSize = 10.sp) },
                             colors = FilterChipDefaults.filterChipColors(
                                 selectedContainerColor = DeepTealPrimary,
                                 selectedLabelColor = SoftWhiteText
@@ -2054,7 +2054,7 @@ fun ProfileScreen(
                                 currentPassInput = it
                                 modalError = null
                             },
-                            label = { Text("كلمة المرور الحالية", fontSize = 11.sp) },
+                            label = { Text(uiText(com.example.R.string.ui_current_password), fontSize = 11.sp) },
                             singleLine = true,
                             visualTransformation = PasswordVisualTransformation(),
                             shape = RoundedCornerShape(18.dp),
@@ -2070,7 +2070,7 @@ fun ProfileScreen(
                             newPassInput = it
                             modalError = null
                         },
-                        label = { Text("كلمة المرور الجديدة (6 خانات فأكثر)", fontSize = 11.sp) },
+                        label = { Text(uiText(com.example.R.string.ui_new_password_legacy), fontSize = 11.sp) },
                         singleLine = true,
                         visualTransformation = PasswordVisualTransformation(),
                         shape = RoundedCornerShape(18.dp),
@@ -2085,7 +2085,7 @@ fun ProfileScreen(
                             confirmPassInput = it
                             modalError = null
                         },
-                        label = { Text("تأكيد كلمة المرور الجديدة", fontSize = 11.sp) },
+                        label = { Text(uiText(com.example.R.string.ui_confirm_new_password), fontSize = 11.sp) },
                         singleLine = true,
                         visualTransformation = PasswordVisualTransformation(),
                         shape = RoundedCornerShape(18.dp),
@@ -2134,7 +2134,7 @@ fun ProfileScreen(
                     ),
                     modifier = Modifier.testTag("profile_save_new_password_button")
                 ) {
-                    Text("حفظ كلمة السر الجديدة", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                    Text(uiText(com.example.R.string.ui_save_new_password), fontSize = 11.sp, fontWeight = FontWeight.Bold)
                 }
             },
             dismissButton = {

@@ -64,7 +64,7 @@ private fun ChatPeerLabel(name:String,publicId:String,verified:Boolean,online:Bo
         Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(5.dp)){
             Text(safeName,color=MaterialTheme.colorScheme.onSurface,style=MaterialTheme.typography.titleMedium,
                 fontWeight=FontWeight.SemiBold,maxLines=1,overflow=androidx.compose.ui.text.style.TextOverflow.Ellipsis,modifier=Modifier.weight(1f,fill=false))
-            if(verified)Icon(Icons.Rounded.Verified,"حساب معتمد",Modifier.size(16.dp),tint=MaterialTheme.colorScheme.primary)
+            if(verified)Icon(Icons.Rounded.Verified, uiText(com.example.R.string.ui_chat_verified),Modifier.size(16.dp),tint=MaterialTheme.colorScheme.primary)
         }
         Text(buildString{
             publicAccountId(publicId).takeIf { "ID: $it" != safeName && it.isNotBlank() }?.let { append('\u2066').append("ID: ").append(it).append('\u2069') }
@@ -118,7 +118,7 @@ internal fun ChatHeader(name:String,back:()->Unit,call:()->Unit,buy:()->Unit,ena
             Row(Modifier.padding(horizontal = 14.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 Icon(if(priceCoins > 0) Icons.Rounded.Lock else Icons.Rounded.ChatBubbleOutline, null, Modifier.size(24.dp), tint = colors.accent)
                 Column(Modifier.weight(1f)) {
-                    Text(if(priceCoins > 0) "مساحتكما الخاصة · رسائل مدفوعة" else "مساحتكما الخاصة", color = MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                    Text(if(priceCoins > 0) uiText(com.example.R.string.ui_paid_chat_title) else "مساحتكما الخاصة", color = MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                     Text(if(priceCoins > 0) "$priceCoins رصيد لكل رسالة · بتأكيدك قبل الإرسال" else "رسائل وصور وتسجيلات صوتية", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 Button(buy, enabled = enabled, contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp), colors = ButtonDefaults.buttonColors(containerColor = colors.accent, contentColor = MaterialTheme.colorScheme.onPrimary), shape = RoundedCornerShape(20.dp)) { Text(uiText(com.example.R.string.ui_balance_buy), fontSize = 12.sp) }
@@ -182,19 +182,19 @@ internal fun ChatBubble(message: JSONObject, mine: Boolean, play: (String) -> Un
             CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
                 Surface(Modifier.widthIn(max = 300.dp).weight(1f, fill = false).combinedClickable(onClick={showActions=true},onLongClick={showActions=true}), shape = RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp, bottomStart = if(mine) 22.dp else 5.dp, bottomEnd = if(mine) 5.dp else 22.dp), shadowElevation = 0.dp, color = bubbleColor, contentColor = if(mine) outgoingInk else MaterialTheme.colorScheme.onSurface) {
                     Column(Modifier.padding(horizontal = 14.dp, vertical = 7.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        if(message.has("reply_to")&&!message.isNull("reply_to"))Text("رد: "+message.optString("reply_preview").ifBlank{"مرفق"},fontSize=12.sp,color=LocalContentColor.current.copy(alpha=.65f),maxLines=2)
+                        if(message.has("reply_to")&&!message.isNull("reply_to"))Text(uiText(com.example.R.string.ui_chat_reply_prefix)+message.optString("reply_preview").ifBlank{"مرفق"},fontSize=12.sp,color=LocalContentColor.current.copy(alpha=.65f),maxLines=2)
                         if(message.optString("body").isNotBlank() && message.optString("call_id").isBlank()) Text(message.optString("body"), style=MaterialTheme.typography.bodyLarge)
                         if(message.optBoolean("media_locked")) Surface(onClick=unlock,shape=RoundedCornerShape(16.dp),color=colors.soft) {
                             Column(Modifier.widthIn(min=180.dp).padding(20.dp),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(8.dp)) {
-                                Icon(Icons.Rounded.Lock,"مرفق مدفوع",tint=MaterialTheme.colorScheme.onSurface)
-                                Text(if(message.optString("attachment_mime").startsWith("video/"))"فيديو خاص"else"صورة خاصة",color=MaterialTheme.colorScheme.onSurface)
+                                Icon(Icons.Rounded.Lock, uiText(com.example.R.string.ui_paid_attachment),tint=MaterialTheme.colorScheme.onSurface)
+                                Text(if(message.optString("attachment_mime").startsWith("video/"))uiText(com.example.R.string.ui_private_video)else uiText(com.example.R.string.ui_private_photo),color=MaterialTheme.colorScheme.onSurface)
                                 Text("فتح مقابل ${message.optLong("media_price_cents")} رصيد",color=colors.accent,fontSize=13.sp)
                             }
                         }
                         val media = message.optString("attachment_url")
                         if(media.isNotBlank() && message.optString("attachment_mime").startsWith("image/")) coil.compose.AsyncImage(model=coil.request.ImageRequest.Builder(LocalContext.current).data(media).memoryCacheKey(media.substringBefore('?')).diskCachePolicy(coil.request.CachePolicy.DISABLED).build(),contentDescription="صورة في المحادثة",modifier=Modifier.widthIn(max=250.dp).fillMaxWidth().height(190.dp).clip(RoundedCornerShape(18.dp)).clickable{showMedia=true},contentScale=androidx.compose.ui.layout.ContentScale.Crop)
                         if(media.isNotBlank() && message.optString("attachment_mime").startsWith("video/")) Surface(onClick={showMedia=true},shape=RoundedCornerShape(18.dp),color=LocalContentColor.current.copy(alpha=.1f)) {
-                            Row(Modifier.padding(18.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)){Icon(Icons.Rounded.PlayCircleOutline,"فتح فيديو المحادثة",Modifier.size(32.dp));Text("مقطع فيديو")}
+                            Row(Modifier.padding(18.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)){Icon(Icons.Rounded.PlayCircleOutline, uiText(com.example.R.string.ui_open_chat_video),Modifier.size(32.dp));Text(uiText(com.example.R.string.ui_video_clip))}
                         }
                         if(media.isNotBlank() && message.optString("attachment_mime").startsWith("audio/")) VoiceMessage(media,message.optString("client_key").ifBlank{"message-${message.optInt("id")}"})
                         if(message.optBoolean("failed")&&message.optString("failure_reason").isNotBlank())Text(message.optString("failure_reason"),fontSize=12.sp)
@@ -203,11 +203,11 @@ internal fun ChatBubble(message: JSONObject, mine: Boolean, play: (String) -> Un
                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                                 Icon(if(message.optString("call_mode") == "video") Icons.Rounded.Videocam else Icons.Rounded.Call, null, Modifier.size(22.dp))
                                 Column {
-                                    Text(if(message.optString("call_mode") == "video") "مكالمة فيديو" else "مكالمة صوتية", fontWeight = FontWeight.Medium, fontSize=14.sp)
-                                    Text(when(message.optString("call_status")) { "missed" -> "لم يتم الرد"; "rejected" -> "تم رفض الاتصال"; "ringing" -> "جارٍ الاتصال"; "accepted" -> "مكالمة جارية"; else -> "انتهت المكالمة" }, fontSize = 12.sp)
+                                    Text(if(message.optString("call_mode") == "video") uiText(com.example.R.string.ui_call_video) else uiText(com.example.R.string.ui_call_voice), fontWeight = FontWeight.Medium, fontSize=14.sp)
+                                    Text(when(message.optString("call_status")) { "missed" -> uiText(com.example.R.string.ui_call_missed); "rejected" -> "تم رفض الاتصال"; "ringing" -> "جارٍ الاتصال"; "accepted" -> "مكالمة جارية"; else -> uiText(com.example.R.string.ui_call_ended) }, fontSize = 12.sp)
                                 }
                             }
-                            if(message.optString("call_status") in listOf("ringing", "accepted")) TextButton(onClick = { join(message.optString("call_id")) }, colors = ButtonDefaults.textButtonColors(contentColor = if(mine) outgoingInk else colors.accent)) { Text("فتح المكالمة") }
+                            if(message.optString("call_status") in listOf("ringing", "accepted")) TextButton(onClick = { join(message.optString("call_id")) }, colors = ButtonDefaults.textButtonColors(contentColor = if(mine) outgoingInk else colors.accent)) { Text(uiText(com.example.R.string.ui_open_call)) }
                         }
                         Row(Modifier.align(Alignment.End), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                             Text(time, fontSize = 11.sp, color = if(mine) outgoingInk.copy(alpha=.8f) else MaterialTheme.colorScheme.onSurfaceVariant)

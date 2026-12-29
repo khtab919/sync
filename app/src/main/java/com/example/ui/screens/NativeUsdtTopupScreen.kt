@@ -174,7 +174,7 @@ internal fun NativeUsdtTopupScreen(api: LayaliApi, initialQuote:String="", initi
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                         Surface(shape = RoundedCornerShape(12.dp),
                             color = Color(0xFF46536A)) {
-                            Text("الشبكة: Tron  |  USDT فقط",
+                            Text(uiText(com.example.R.string.ui_payment_tron_network),
                                 Modifier.padding(horizontal = 12.dp, vertical = 7.dp))
                         }
                     }
@@ -184,14 +184,14 @@ internal fun NativeUsdtTopupScreen(api: LayaliApi, initialQuote:String="", initi
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            Text("كود QR للعنوان", color = SoftText)
+                            Text(uiText(com.example.R.string.ui_qr_code_address), color = SoftText)
                             val qr = remember(payAddress) { makeQr(payAddress) }
                             if (qr != null) {
                                 Surface(onClick = { showQr = true }, color = Color.White, shape = RoundedCornerShape(4.dp)) {
                                     Image(qr.asImageBitmap(), "تكبير رمز QR لعنوان الدفع",
                                         Modifier.size(115.dp))
                                 }
-                            } else Text("تعذّر إنشاء رمز QR. انسخ العنوان بالأسفل.")
+                            } else Text(uiText(com.example.R.string.ui_qr_error))
                             HorizontalDivider(color = PanelBorder)
                             Row(
                                 Modifier.fillMaxWidth(),
@@ -213,7 +213,7 @@ internal fun NativeUsdtTopupScreen(api: LayaliApi, initialQuote:String="", initi
                             }
                         }
                     }
-                    if (completed) Text("تم تأكيد الدفع وإضافة الرصيد",
+                    if (completed) Text(uiText(com.example.R.string.ui_payment_credit_confirmed),
                         color = Color(0xFF4DE6A0), fontWeight = FontWeight.Bold)
                     else Text(
                         when (gatewayStatus) {
@@ -231,7 +231,7 @@ internal fun NativeUsdtTopupScreen(api: LayaliApi, initialQuote:String="", initi
                     OutlinedButton(onClick = { runAction { verify() } },
                         enabled = !busy && !completed,
                         modifier = Modifier.fillMaxWidth()) {
-                        Text(if (busy) "جارٍ التحقق…" else "التحقق الآن")
+                        Text(if (busy) uiText(com.example.R.string.ui_checking_wait) else "التحقق الآن")
                     }
                     if (notice.isNotBlank()) Text(notice, color = SoftText)
                     Row(
@@ -241,7 +241,7 @@ internal fun NativeUsdtTopupScreen(api: LayaliApi, initialQuote:String="", initi
                         Icon(Icons.Rounded.VerifiedUser, null,
                             tint = Color(0xFF3DD89B))
                         Spacer(Modifier.width(6.dp))
-                        Text("دفع آمن • اتصال مشفر", color = SoftText)
+                        Text(uiText(com.example.R.string.ui_secure_encrypted), color = SoftText)
                     }
                     if (completed) Button(onClick = { if(initialPayment.isNotBlank()) back() else paymentVisible = false },
                         modifier = Modifier.fillMaxWidth(),
@@ -286,7 +286,7 @@ internal fun NativeUsdtTopupScreen(api: LayaliApi, initialQuote:String="", initi
                             Column(Modifier.weight(1f),
                                 horizontalAlignment = Alignment.End) {
                                 Text(uiText(com.example.R.string.ui_current_balance), color = SoftText)
-                                Text(balance.toString() + " كوين", fontSize = 20.sp,
+                                Text(uiText(com.example.R.string.ui_coin_count, balance.toString()), fontSize = 20.sp,
                                     fontWeight = FontWeight.Bold)
                             }
                         }
@@ -298,7 +298,7 @@ internal fun NativeUsdtTopupScreen(api: LayaliApi, initialQuote:String="", initi
                             verticalAlignment = Alignment.CenterVertically) {
                             Surface(color = Color(0xFF106345),
                                 shape = RoundedCornerShape(9.dp)) {
-                                Text("= " + (usdAmount * 100) + " كوين",
+                                Text("= " + uiText(com.example.R.string.ui_coin_count, (usdAmount * 100).toString()),
                                     Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
                                     color = Color.White, fontWeight = FontWeight.Bold)
                             }
@@ -320,9 +320,9 @@ internal fun NativeUsdtTopupScreen(api: LayaliApi, initialQuote:String="", initi
                             )
                         }
                     }
-                    Text("الحد الأدنى: 1 USD • الدفع عبر USDT (TRC20) فقط",
+                    Text(uiText(com.example.R.string.ui_payment_trc_minimum),
                         color = SoftText, style = MaterialTheme.typography.bodySmall)
-                    Text("صلاحية الفاتورة: 30:00 بعد إنشاء الطلب",
+                    Text(uiText(com.example.R.string.ui_invoice_validity_notice),
                         color = SoftText, style = MaterialTheme.typography.bodySmall)
                     Button(onClick = {
                         if (payment != null && !completed && payAddress.isNotBlank() &&
@@ -347,7 +347,7 @@ internal fun NativeUsdtTopupScreen(api: LayaliApi, initialQuote:String="", initi
                         modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
                         colors = ButtonDefaults.buttonColors(containerColor = ActionBlue, contentColor = Color.White),
                         shape = RoundedCornerShape(16.dp)) {
-                        Text(if (busy) "جارٍ إنشاء فاتورة USDT…" else
+                        Text(if (busy) uiText(com.example.R.string.ui_invoice_creating) else
                             "متابعة الدفع — " + String.format(Locale.US, "%.2f USD", usdAmount.toDouble()),
                             fontWeight = FontWeight.Bold)
                     }
@@ -356,9 +356,9 @@ internal fun NativeUsdtTopupScreen(api: LayaliApi, initialQuote:String="", initi
                             notice = "لا يوجد طلب شحن قيد التحقق."
                         } else verify()
                     } }, enabled = !busy, modifier = Modifier.fillMaxWidth()) {
-                        Text("التحقق من وصول الرصيد")
+                        Text(uiText(com.example.R.string.ui_check_balance_arrival))
                     }
-                    Text("يُضاف الرصيد بعد تأكيد بوابة الدفع.",
+                    Text(uiText(com.example.R.string.ui_credit_gateway_confirm),
                         color = SoftText, fontSize = 12.sp,
                         modifier = Modifier.fillMaxWidth(),
                         textAlign = TextAlign.Center)
@@ -370,7 +370,7 @@ internal fun NativeUsdtTopupScreen(api: LayaliApi, initialQuote:String="", initi
 
     if (showQr && paymentVisible) AlertDialog(
         onDismissRequest = { showQr = false },
-        title = { Text("عنوان محفظة Tron") },
+        title = { Text(uiText(com.example.R.string.ui_tron_wallet_address)) },
         text = {
             remember(payAddress) { makeQr(payAddress) }?.let { bitmap ->
                 Image(bitmap.asImageBitmap(), "رمز عنوان الفاتورة",
@@ -383,8 +383,8 @@ internal fun NativeUsdtTopupScreen(api: LayaliApi, initialQuote:String="", initi
     if (showHelp) AlertDialog(
         onDismissRequest = { showHelp = false },
         title = { Text(uiText(com.example.R.string.ui_payment_method)) },
-        text = { Text("انسخ مبلغ USDT الدقيق وعنوان محفظة Tron من الفاتورة، ثم حوّل عبر شبكة TRC20 فقط. يُضاف الرصيد تلقائيًا بعد تأكيد الدفع.") },
-        confirmButton = { TextButton(onClick = { showHelp = false }) { Text("فهمت") } }
+        text = { Text(uiText(com.example.R.string.ui_tron_transfer_instructions)) },
+        confirmButton = { TextButton(onClick = { showHelp = false }) { Text(uiText(com.example.R.string.ui_understood)) } }
     )
 
     if (showOrders) {
@@ -394,7 +394,7 @@ internal fun NativeUsdtTopupScreen(api: LayaliApi, initialQuote:String="", initi
             text = {
                 Column(Modifier.heightIn(max = 370.dp).verticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    if (orders.isEmpty()) Text("لا توجد طلبات محفوظة")
+                    if (orders.isEmpty()) Text(uiText(com.example.R.string.ui_no_saved_orders))
                     orders.forEach {
                         Text(it.optLong("amount_cents").toString() + " كوين · " +
                             it.optString("review_note", it.optString("status")))
@@ -411,7 +411,7 @@ internal fun NativeUsdtTopupScreen(api: LayaliApi, initialQuote:String="", initi
 @Composable
 private fun StepHeader(number: String, title: String, onHelp: (() -> Unit)? = null) {
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        if (onHelp != null) TextButton(onClick = onHelp) { Text("كيف يعمل هذا؟") }
+        if (onHelp != null) TextButton(onClick = onHelp) { Text(uiText(com.example.R.string.ui_how_it_works)) }
         Spacer(Modifier.weight(1f))
         Text(title, fontSize = 17.sp, fontWeight = FontWeight.Bold)
         Spacer(Modifier.width(12.dp))

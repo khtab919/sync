@@ -183,4 +183,37 @@ class RelaxiaLanguageTest {
         compose.onNodeWithText("Einige Angaben sind ungültig. Überprüfe die Felder und versuche es erneut.").assertExists()
         compose.onNodeWithText("Unknown exact fixture message.").assertExists()
     }
+    @Test fun persistedLocaleDrivesNativeNotificationLabelsAndKeepsChannelIds() {
+        val context = compose.activity
+        val pref = context.getSharedPreferences("layali_appearance", 0)
+        val previous = pref.getString("language", null)
+        try {
+            pref.edit().putString("language", "de").commit()
+            assertEquals("de", deviceRelaxiaLanguage(context))
+            assertEquals("Update erforderlich", deviceUiText(context, R.string.ui_release_required))
+            assertEquals("Nachrichten", com.example.notifications.NotificationRoutes.localizedChannelName(context, "messages"))
+            assertEquals("Buchungen", com.example.notifications.NotificationRoutes.localizedChannelName(context, "bookings"))
+            assertEquals(setOf("follow", "messages", "calls", "live", "bookings", "wallet"),
+                com.example.notifications.NotificationRoutes.channels.keys)
+        } finally {
+            if (previous == null) pref.edit().remove("language").commit() else pref.edit().putString("language", previous).commit()
+        }
+    }
+
+    @Test fun actualAudioSharePromptLocalizesRightsWithoutChangingFileOrPreparingEarly() {
+        var prepared = 0
+        compose.setContent {
+            CompositionLocalProvider(LocalRelaxiaLanguage provides "de") {
+                MyApplicationTheme(layoutDirection = LayoutDirection.Ltr) {
+                    com.example.media.RoomAudioSharePrompt("fixture-file.mp3", { prepared++ }, {})
+                }
+            }
+        }
+        compose.onNodeWithText("Audio aus einer anderen App").assertExists()
+        compose.onNodeWithText("fixture-file.mp3").assertExists()
+        compose.onNodeWithText("Audio vorbereiten").assertIsNotEnabled()
+        compose.onNodeWithText("Ich bestätige, dass ich die Rechte zum Streamen dieser Datei habe").performClick()
+        compose.onNodeWithText("Audio vorbereiten").assertIsEnabled().performClick()
+        compose.runOnIdle { assertEquals(1, prepared) }
+    }
 }

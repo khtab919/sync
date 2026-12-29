@@ -162,7 +162,7 @@ internal fun WithdrawalForm(
                 textStyle = LocalTextStyle.current.copy(textDirection = TextDirection.Ltr),
                 isError = address.isNotBlank() && !validAddress, maxLines = 3,
                 supportingText = {
-                    Text(if (address.isNotBlank() && !validAddress) "العنوان لا يطابق الشبكة المختارة."
+                    Text(if (address.isNotBlank() && !validAddress) uiText(com.example.R.string.ui_withdraw_address_error)
                     else if (network == "usdttrc20") "عنوان Tron يبدأ بالحرف T."
                     else "عنوان BNB يبدأ بـ 0x.")
                 },
@@ -180,7 +180,7 @@ internal fun WithdrawalForm(
                 onClick = { review = draft }, enabled = ready,
                 modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
                 shape = MaterialTheme.shapes.medium
-            ) { Text(if (busy) "جارٍ تسجيل الطلب…" else "مراجعة طلب السحب") }
+            ) { Text(if (busy) uiText(com.example.R.string.ui_withdraw_submitting) else "مراجعة طلب السحب") }
         }
     }
 
@@ -226,11 +226,11 @@ internal fun WithdrawalHistoryCard(row: JSONObject) {
     ReferenceCard {
         Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             val cents = row.optLong("amount_cents", -1)
-            Text(if (cents >= 0) withdrawalUsdt(cents) else "المبلغ غير متاح",
+            Text(if (cents >= 0) withdrawalUsdt(cents) else uiText(com.example.R.string.ui_amount_unavailable),
                 style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
             Text(withdrawalNetworkLabel(row.optString("network")), style = MaterialTheme.typography.bodySmall)
             Surface(shape = MaterialTheme.shapes.medium, color = container) {
-                Text(withdrawalStatusLabel(status), Modifier.padding(horizontal=10.dp,vertical=7.dp), color = foreground,
+                Text(localizedAppNotice(withdrawalStatusLabel(status)), Modifier.padding(horizontal=10.dp,vertical=7.dp), color = foreground,
                     style = MaterialTheme.typography.labelLarge,fontWeight=FontWeight.SemiBold)
             }
             val address = row.optString("destination").takeUnless { it == "null" }.orEmpty()

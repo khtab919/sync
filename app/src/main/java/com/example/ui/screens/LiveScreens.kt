@@ -90,7 +90,7 @@ internal fun LiveLobbyUnavailable(detail: String, refreshing: Boolean, retry: ()
         ) {
             Text(uiText(com.example.R.string.ui_no_live), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
             if (detail.isNotBlank()) {
-                Text(detail, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(localizedAppNotice(detail), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             TextButton(onClick = retry, enabled = !refreshing) {
                 Text(if (refreshing) uiText(com.example.R.string.ui_connecting) else uiText(com.example.R.string.ui_retry))
@@ -345,7 +345,7 @@ private fun liveError(e:Exception)=when(e.message){
             }
             if (busy) item(key = "action_loading") { LuxuryLoadingStatus(uiText(com.example.R.string.ui_connecting_room)) }
             if (error.isNotBlank()) item(key = "action_error") {
-                Text(error, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium)
+                Text(localizedAppNotice(error), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium)
             }
             if (!checkedLive) item(key = "initial_loading") { LuxuryLoadingStatus(uiText(com.example.R.string.ui_check_live)) }
             if (checkedLive && !available) item(key = "unavailable") {
@@ -403,7 +403,7 @@ private fun liveError(e:Exception)=when(e.message){
             title={Text(row.optString("title"))},
             text={
                 Column(verticalArrangement=Arrangement.spacedBy(10.dp)){
-                    if (error.isNotBlank()) Text(error, color = MaterialTheme.colorScheme.error)
+                    if (error.isNotBlank()) Text(localizedAppNotice(error), color = MaterialTheme.colorScheme.error)
                     Text(row.publicAccountName("owner_name"))
                     Text(
                         if(row.optBoolean("private"))"سعر الدخول: ${row.optLong("price_cents")} من الرصيد"
@@ -487,7 +487,7 @@ internal fun LiveRoomEndDialog(pending:Boolean,error:String,onCancel:()->Unit,on
         text={Column(verticalArrangement=Arrangement.spacedBy(12.dp)){
             Text(uiText(com.example.R.string.ui_end_live_confirm))
             if(pending)Text(uiText(com.example.R.string.ui_live_end_wait),modifier=Modifier.semantics{liveRegion=LiveRegionMode.Polite})
-            if(error.isNotBlank())Text(error,color=MaterialTheme.colorScheme.error,modifier=Modifier.semantics{liveRegion=LiveRegionMode.Polite})
+            if(error.isNotBlank())Text(localizedAppNotice(error),color=MaterialTheme.colorScheme.error,modifier=Modifier.semantics{liveRegion=LiveRegionMode.Polite})
         }},
         dismissButton={TextButton(onClick=onCancel,enabled=!pending){Text(uiText(com.example.R.string.ui_cancel))}},
         confirmButton={Button(onClick=onConfirm,enabled=!pending,colors=ButtonDefaults.buttonColors(containerColor=MaterialTheme.colorScheme.error,contentColor=MaterialTheme.colorScheme.onError)){Text(if(pending)uiText(com.example.R.string.ui_live_ending) else uiText(com.example.R.string.ui_confirm))}}
@@ -858,7 +858,7 @@ internal fun roomAudioDocumentAllowed(scheme:String?,authority:String?,mime:Stri
         if(error.isNotBlank()){
             Column(Modifier.fillMaxWidth().padding(22.dp),verticalArrangement=Arrangement.spacedBy(16.dp)){
                 Icon(Icons.Rounded.ErrorOutline, uiText(com.example.R.string.ui_live_failed),Modifier.size(32.dp),tint=Color(0xFFF4BC97))
-                Text(error,color=Color.White,style=MaterialTheme.typography.bodyLarge)
+                Text(localizedAppNotice(error),color=Color.White,style=MaterialTheme.typography.bodyLarge)
                 if(owner&&!granted)TextButton({requestedMode=if(audioOnly)"audio"else"video";permission.launch(if(audioOnly)arrayOf(Manifest.permission.RECORD_AUDIO)else arrayOf(Manifest.permission.RECORD_AUDIO,Manifest.permission.CAMERA))}){Text(uiText(com.example.R.string.ui_permissions_retry))}
                 Button(onClick=retry){Text(uiText(com.example.R.string.ui_rejoin_ticket))}
                 OutlinedButton(onClick={requestExit()}){Text(uiText(com.example.R.string.ui_end_back_rooms),color=Color.White)}
@@ -1481,7 +1481,7 @@ private enum class HostSettingsPanel { Advanced, Paid, Invite }
                                 color = if (inError) colors.onErrorContainer else colors.onSurface,
                                 style = MaterialTheme.typography.titleSmall
                             )
-                            if (inError) Text(error, color = colors.onErrorContainer,
+                            if (inError) Text(localizedAppNotice(error), color = colors.onErrorContainer,
                                 style = MaterialTheme.typography.bodySmall)
                             if (retryReadiness != null) TextButton(
                                 onClick = retryReadiness, enabled = !checkingReadiness && !starting,

@@ -41,9 +41,9 @@ internal fun PaymentCheckoutScreen(
     Surface(Modifier.fillMaxSize(),color=Color(0xFF0B162C),contentColor=Color.White){
         Column(Modifier.fillMaxSize().safeDrawingPadding()){
             Row(Modifier.fillMaxWidth().padding(14.dp),verticalAlignment=Alignment.CenterVertically){
-                IconButton(onClick=onClose){Icon(Icons.Rounded.ArrowBack,"رجوع")}
+                IconButton(onClick=onClose){Icon(Icons.Rounded.ArrowBack, uiText(com.example.R.string.ui_back))}
                 Column(Modifier.weight(1f),horizontalAlignment=Alignment.CenterHorizontally){
-                    Text("RELAXIA · الدفع الآمن",style=MaterialTheme.typography.titleMedium)
+                    Text(uiText(com.example.R.string.ui_gateway_title),style=MaterialTheme.typography.titleMedium)
                     Row(verticalAlignment=Alignment.CenterVertically){
                         Icon(Icons.Rounded.Lock,null,Modifier.size(13.dp),tint=Color(0xFFACD4FD))
                         Spacer(Modifier.width(4.dp))
@@ -51,10 +51,10 @@ internal fun PaymentCheckoutScreen(
                             color=Color(0xFFB9CDED))
                     }
                 }
-                TextButton(onClick=onCheck){Text("تحقق",color=Color.White)}
+                TextButton(onClick=onCheck){Text(uiText(com.example.R.string.ui_admin_verify),color=Color.White)}
             }
             if(!trusted){
-                Text("تعذّر التحقق من عنوان بوابة الدفع.",Modifier.padding(18.dp),
+                Text(uiText(com.example.R.string.ui_gateway_address_error),Modifier.padding(18.dp),
                     color=MaterialTheme.colorScheme.error)
             } else {
                 if(loading)LinearProgressIndicator(Modifier.fillMaxWidth())
@@ -105,9 +105,9 @@ internal fun PaymentCheckoutScreen(
                 .padding(horizontal=15.dp,vertical=3.dp),
                 colors=ButtonDefaults.buttonColors(containerColor=Color(0xFF1D4F92)),
                 shape=RoundedCornerShape(16.dp)){
-                Text("التحقق من الدفع وتحديث الرصيد")
+                Text(uiText(com.example.R.string.ui_verify_payment))
             }
-            Text("يُضاف الرصيد بعد تأكيد بوابة الدفع على الخادم فقط.",
+            Text(uiText(com.example.R.string.ui_credit_server_confirm),
                 modifier=Modifier.fillMaxWidth().padding(10.dp),
                 color=Color(0xFFACBFDB),style=MaterialTheme.typography.bodySmall)
         }

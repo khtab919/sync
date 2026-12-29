@@ -66,7 +66,7 @@ internal fun VoiceMessage(url:String,messageKey:String="") {
                     else Icon(if(active&&controller.playing)Icons.Rounded.Pause else Icons.Rounded.PlayArrow,"تشغيل أو إيقاف الرسالة الصوتية",Modifier.size(28.dp))
                 }
                 Column(Modifier.weight(1f)) {
-                    Text("رسالة صوتية",style=MaterialTheme.typography.labelSmall)
+                    Text(uiText(com.example.R.string.ui_voice_message),style=MaterialTheme.typography.labelSmall)
                     val progress=if(active&&controller.duration>0)controller.position.toFloat()/controller.duration else 0f
                     val tint=LocalContentColor.current
                     Canvas(Modifier.fillMaxWidth().height(32.dp).semantics{contentDescription="موجة التسجيل الصوتي"}.pointerInput(identity,active,controller.duration){detectTapGestures { point -> if(active&&controller.duration>0)controller.seek((point.x/size.width*controller.duration).toInt().coerceIn(0,controller.duration)) }}) {
@@ -97,6 +97,6 @@ internal fun RecordingIndicator(seconds:Int,amplitude:Float, samples:List<Float>
             val history=samples.takeLast(40)
             history.forEachIndexed { i, peak -> val x=(i+.5f)*size.width/40;val h=(peak.coerceIn(0f,1f)*center).coerceAtLeast(1.dp.toPx());drawLine(color,Offset(x,center-h),Offset(x,center+h),strokeWidth=3.dp.toPx(),cap=StrokeCap.Round) }
         }
-        Text("60ث كحد أقصى",style=MaterialTheme.typography.labelSmall)
+        Text(uiText(com.example.R.string.ui_voice_max_length),style=MaterialTheme.typography.labelSmall)
     }
 }

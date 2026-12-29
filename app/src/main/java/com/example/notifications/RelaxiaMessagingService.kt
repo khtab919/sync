@@ -12,6 +12,7 @@ import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import com.example.MainActivity
 import com.example.R
+import com.example.ui.screens.deviceUiText
 import com.google.firebase.messaging.FirebaseMessagingService
 import com.google.firebase.messaging.RemoteMessage
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -40,10 +41,19 @@ object NotificationRoutes {
         pending.value=listOf("category","target","account_id","event_id").associateWith { intent.getStringExtra(it).orEmpty() }
     }
     val channels=mapOf("follow" to "المتابعون", "messages" to "الرسائل", "calls" to "المكالمات", "live" to "البث المباشر", "bookings" to "الحجوزات", "wallet" to "المحفظة")
+    internal fun localizedChannelName(context:Context,id:String):String = when(id) {
+        "follow" -> deviceUiText(context,R.string.ui_notification_followers)
+        "messages" -> deviceUiText(context,R.string.ui_messages)
+        "calls" -> deviceUiText(context,R.string.ui_notification_calls)
+        "live" -> deviceUiText(context,R.string.ui_live_stream)
+        "bookings" -> deviceUiText(context,R.string.ui_notification_bookings)
+        "wallet" -> deviceUiText(context,R.string.ui_wallet)
+        else -> id
+    }
     fun setup(context:Context) {
         if(Build.VERSION.SDK_INT>=26){
             val manager=context.getSystemService(NotificationManager::class.java)
-            channels.forEach { (id,label) -> manager.createNotificationChannel(NotificationChannel(id,label,if(id in listOf("messages","calls")) NotificationManager.IMPORTANCE_HIGH else NotificationManager.IMPORTANCE_DEFAULT)) }
+            channels.forEach { (id,_) -> manager.createNotificationChannel(NotificationChannel(id,localizedChannelName(context,id),if(id in listOf("messages","calls")) NotificationManager.IMPORTANCE_HIGH else NotificationManager.IMPORTANCE_DEFAULT)) }
         }
     }
     fun account(context:Context,id:Int){
@@ -74,7 +84,7 @@ class RelaxiaMessagingService:FirebaseMessagingService() {
             return
         }
         val alert=NotificationCompat.Builder(this,channel).setSmallIcon(R.drawable.ic_notification)
-            .setContentTitle(data["title"] ?: "Relaxia").setContentText("اضغط لعرض التفاصيل")
+            .setContentTitle(data["title"] ?: "Relaxia").setContentText(deviceUiText(this,R.string.ui_notification_details))
             .setOnlyAlertOnce(true).setVisibility(NotificationCompat.VISIBILITY_PRIVATE).setAutoCancel(true).setContentIntent(pending)
             .setCategory(if(channel=="calls")NotificationCompat.CATEGORY_CALL else NotificationCompat.CATEGORY_MESSAGE)
             .setPriority(NotificationCompat.PRIORITY_HIGH).setTimeoutAfter(if(channel=="calls")45000L else 86400000L).build()

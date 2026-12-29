@@ -76,11 +76,11 @@ internal fun ReportKindSelector(selected: String, onSelect: (String) -> Unit) {
     val sourceReelId = service.positiveServerId("source_reel_id")
     val validSource = !service.has("source_reel_id") || sourceReelId != null
     val scope=rememberCoroutineScope();var confirm by remember{mutableStateOf(false)};var busy by remember{mutableStateOf(false)};var error by remember{mutableStateOf("")};val key=androidx.compose.runtime.saveable.rememberSaveable(service.optInt("id"),sourceReelId){UUID.randomUUID().toString()};var submitted by androidx.compose.runtime.saveable.rememberSaveable(service.optInt("id"),sourceReelId){mutableStateOf(false)}
-    Column{Button({confirm=true},enabled=validSource&&!busy&&!submitted,modifier=Modifier.fillMaxWidth()){Text("حجز الخدمة")};if(error.isNotBlank())Text(error,color=MaterialTheme.colorScheme.error)}
-    if(confirm)AlertDialog(onDismissRequest={if(!busy)confirm=false},title={Text("تأكيد الحجز")},text={Column(verticalArrangement=Arrangement.spacedBy(10.dp)){Text(service.optString("title"));Text("السعر: ${usd(service.optLong("price_cents"))}");Text("المدة: ${service.optInt("duration_minutes",30)} دقيقة");Text(service.optString("terms").ifBlank{service.optString("description")});Text("يُحجز المبلغ حتى تؤكد استلام الخدمة. الإلغاء قبل قبول البائع يعيد المبلغ كاملًا.",style=MaterialTheme.typography.bodySmall)}},confirmButton={TextButton({if(!busy){busy=true;scope.launch{try{if(api.request("/health/").optInt("booking_payment_version")<1)throw IllegalStateException("update_server");api.request("/api/bookings","POST",JSONObject().put("service_id",service.optInt("id")).put("confirmed",true).put("price_cents",service.optLong("price_cents")).put("request_key",key).apply { sourceReelId?.let { put("source_reel_id",it) } });confirm=false;submitted=true}catch(e:CancellationException){throw e}catch(e:Exception){error=commerceError(e);confirm=false}finally{busy=false}}}},enabled=!busy){Text("تأكيد وحجز المبلغ")}},dismissButton={TextButton({confirm=false},enabled=!busy){Text(uiText(com.example.R.string.ui_cancel))}})
-    if(submitted) AlertDialog(onDismissRequest={done()}, title={Text("تم تقديم الطلب، انتظر قليلًا")},
-        text={Text("تم حجز المبلغ بأمان. الطلب بانتظار قبول مقدم الخدمة؛ يمكنك متابعة حالته من الحجوزات والطلبات.")},
-        confirmButton={TextButton({done()}){Text("متابعة طلباتي")}})
+    Column{Button({confirm=true},enabled=validSource&&!busy&&!submitted,modifier=Modifier.fillMaxWidth()){Text(uiText(com.example.R.string.ui_booking_service))};if(error.isNotBlank())Text(localizedAppNotice(error),color=MaterialTheme.colorScheme.error)}
+    if(confirm)AlertDialog(onDismissRequest={if(!busy)confirm=false},title={Text(uiText(com.example.R.string.ui_booking_confirm))},text={Column(verticalArrangement=Arrangement.spacedBy(10.dp)){Text(service.optString("title"));Text(uiText(com.example.R.string.ui_booking_price_fmt, usd(service.optLong("price_cents"))));Text(uiText(com.example.R.string.ui_booking_duration_fmt, service.optInt("duration_minutes",30)));Text(service.optString("terms").ifBlank{service.optString("description")});Text(uiText(com.example.R.string.ui_booking_hold_notice),style=MaterialTheme.typography.bodySmall)}},confirmButton={TextButton({if(!busy){busy=true;scope.launch{try{if(api.request("/health/").optInt("booking_payment_version")<1)throw IllegalStateException("update_server");api.request("/api/bookings","POST",JSONObject().put("service_id",service.optInt("id")).put("confirmed",true).put("price_cents",service.optLong("price_cents")).put("request_key",key).apply { sourceReelId?.let { put("source_reel_id",it) } });confirm=false;submitted=true}catch(e:CancellationException){throw e}catch(e:Exception){error=commerceError(e);confirm=false}finally{busy=false}}}},enabled=!busy){Text(uiText(com.example.R.string.ui_booking_confirm_hold))}},dismissButton={TextButton({confirm=false},enabled=!busy){Text(uiText(com.example.R.string.ui_cancel))}})
+    if(submitted) AlertDialog(onDismissRequest={done()}, title={Text(uiText(com.example.R.string.ui_booking_submitted))},
+        text={Text(uiText(com.example.R.string.ui_booking_hold_success))},
+        confirmButton={TextButton({done()}){Text(uiText(com.example.R.string.ui_booking_my_orders))}})
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -92,22 +92,22 @@ internal fun ReportKindSelector(selected: String, onSelect: (String) -> Unit) {
         if(error.isNotBlank() || loading)item{PlatformListStatus(loading,error,false,""){revision++}}
         if(!loading && rows.isEmpty() && error.isBlank())item{
             ReferenceCard {
-                ReferenceEmpty(Icons.Rounded.ShoppingBag, uiText(com.example.R.string.ui_no_booking),"اكتشف الخدمات والجلسات والمنتجات، وتابع طلباتك هنا.")
+                ReferenceEmpty(Icons.Rounded.ShoppingBag, uiText(com.example.R.string.ui_no_booking),uiText(com.example.R.string.ui_booking_empty_all))
                 Box(Modifier.padding(18.dp)){ReferencePrimary(uiText(com.example.R.string.ui_explore_services),onClick=explore)}
             }
         }
         items(rows,key={it.getString("id")}){row->Card(Modifier.fillMaxWidth()){Column(Modifier.padding(16.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
-            Text(row.optString("title",row.optString("service__title")),style=MaterialTheme.typography.titleMedium);Text(if(row.optBoolean("owner"))row.publicAccountName("buyer_name")else row.publicAccountName("owner_name"));Text(usd(row.optLong("price_cents")));Text(operationLabel(row.optString("status")));Text("${row.optInt("duration_minutes",30)} دقيقة");Text(row.optString("terms"),style=MaterialTheme.typography.bodySmall)
+            Text(row.optString("title",row.optString("service__title")),style=MaterialTheme.typography.titleMedium);Text(if(row.optBoolean("owner"))row.publicAccountName("buyer_name")else row.publicAccountName("owner_name"));Text(usd(row.optLong("price_cents")));Text(localizedAppNotice(operationLabel(row.optString("status"))));Text(uiText(com.example.R.string.ui_duration_fmt, row.optInt("duration_minutes",30)));Text(row.optString("terms"),style=MaterialTheme.typography.bodySmall)
             Column(verticalArrangement=Arrangement.spacedBy(4.dp)){
                 if(row.optString("status")=="paid_reserved"){
-                    if(row.optBoolean("owner")){TextButton({decision=row to "accept"},enabled=!busy){Text(uiText(com.example.R.string.ui_accept))};TextButton({decision=row to "reject"},enabled=!busy){Text("رفض وإعادة المبلغ")}}
-                    else TextButton({decision=row to "cancel"},enabled=!busy){Text("إلغاء واسترداد")}
+                    if(row.optBoolean("owner")){TextButton({decision=row to "accept"},enabled=!busy){Text(uiText(com.example.R.string.ui_accept))};TextButton({decision=row to "reject"},enabled=!busy){Text(uiText(com.example.R.string.ui_booking_reject_refund))}}
+                    else TextButton({decision=row to "cancel"},enabled=!busy){Text(uiText(com.example.R.string.ui_booking_cancel_refund))}
                 }
-                if(row.optString("status")=="accepted"&&!row.optBoolean("owner"))TextButton({decision=row to "complete"},enabled=!busy){Text("استلمت الخدمة")}
+                if(row.optString("status")=="accepted"&&!row.optBoolean("owner"))TextButton({decision=row to "complete"},enabled=!busy){Text(uiText(com.example.R.string.ui_booking_received))}
             }
         }}}
     }}
-    decision?.let{(row,action)->AlertDialog(onDismissRequest={decision=null},title={Text("تأكيد الإجراء")},text={Text(if(action=="complete")"تأكيد استلام الخدمة يحوّل مستحقات البائع ويُنهي الحجز. أكّد بعد تنفيذ الخدمة فقط."else"سيتم تحديث حالة الطلب وإعادة الحجز المالي عند الإلغاء أو الرفض.")},confirmButton={TextButton({decision=null;busy=true;scope.launch{try{api.request("/api/bookings/${row.getString("id")}","POST",JSONObject().put("action",action));revision++}catch(e:Exception){error=commerceError(e)}finally{busy=false}}}){Text(uiText(com.example.R.string.ui_confirm))}},dismissButton={TextButton({decision=null}){Text(uiText(com.example.R.string.ui_cancel))}})}
+    decision?.let{(row,action)->AlertDialog(onDismissRequest={decision=null},title={Text(uiText(com.example.R.string.ui_confirm_action))},text={Text(if(action=="complete")uiText(com.example.R.string.ui_booking_complete_notice)else"سيتم تحديث حالة الطلب وإعادة الحجز المالي عند الإلغاء أو الرفض.")},confirmButton={TextButton({decision=null;busy=true;scope.launch{try{api.request("/api/bookings/${row.getString("id")}","POST",JSONObject().put("action",action));revision++}catch(e:Exception){error=commerceError(e)}finally{busy=false}}}){Text(uiText(com.example.R.string.ui_confirm))}},dismissButton={TextButton({decision=null}){Text(uiText(com.example.R.string.ui_cancel))}})}
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -157,7 +157,7 @@ internal fun ReportKindSelector(selected: String, onSelect: (String) -> Unit) {
                         },style=MaterialTheme.typography.titleMedium)
                         val amount = if (row.has("amount_cents") && !row.isNull("amount_cents")) usd(row.optLong("amount_cents")) else "المبلغ غير متاح"
                         Text((if (row.optBoolean("incoming")) "وارد · " else "صادر · ") + amount)
-                        Text(operationLabel(row.optString("status")),color=MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(localizedAppNotice(operationLabel(row.optString("status"))),color=MaterialTheme.colorScheme.onSurfaceVariant)
                         val date = row.optString("created_at").takeUnless { it == "null" }.orEmpty()
                         if (date.isNotBlank()) Text(date.take(19).replace('T',' '),style=MaterialTheme.typography.bodySmall)
                         Text(uiText(com.example.R.string.ui_show_receipt), color=MaterialTheme.colorScheme.primary,style=MaterialTheme.typography.labelLarge)
@@ -170,13 +170,13 @@ internal fun ReportKindSelector(selected: String, onSelect: (String) -> Unit) {
 }
 
 @Composable internal fun ReceiptDetailsDialog(receipt: JSONObject, close: () -> Unit) {
-    AlertDialog(onDismissRequest = close,title = { Text("إيصال العملية") },text = {
+    AlertDialog(onDismissRequest = close,title = { Text(uiText(com.example.R.string.ui_transaction_receipt)) },text = {
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),verticalArrangement = Arrangement.spacedBy(8.dp)) {
             val name = receipt.publicAccountName("account_name").takeUnless { it == "null" }.orEmpty()
             if (name.isNotBlank()) Text(name)
-            Text(if (receipt.has("amount_cents") && !receipt.isNull("amount_cents")) usd(receipt.optLong("amount_cents")) else "المبلغ غير متاح",
+            Text(if (receipt.has("amount_cents") && !receipt.isNull("amount_cents")) usd(receipt.optLong("amount_cents")) else uiText(com.example.R.string.ui_amount_unavailable),
                 style=MaterialTheme.typography.titleMedium)
-            Text(operationLabel(receipt.optString("status")))
+            Text(localizedAppNotice(operationLabel(receipt.optString("status"))))
             listOf("id" to "رقم العملية", "reference" to "مرجع العملية").forEach { (key,label) ->
                 val value = receipt.optString(key).takeUnless { it == "null" }.orEmpty()
                 if (value.isNotBlank()) {
@@ -195,7 +195,7 @@ internal fun ReportKindSelector(selected: String, onSelect: (String) -> Unit) {
         Column(Modifier.fillMaxWidth().padding(16.dp),verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Text(name.ifBlank { "حساب" },style=MaterialTheme.typography.titleMedium)
             OutlinedButton(onClick=onUnblock,enabled=enabled,
-                modifier=Modifier.align(Alignment.End).heightIn(min=48.dp)) { Text("إلغاء الحظر") }
+                modifier=Modifier.align(Alignment.End).heightIn(min=48.dp)) { Text(uiText(com.example.R.string.ui_unblock)) }
         }
     }
 }

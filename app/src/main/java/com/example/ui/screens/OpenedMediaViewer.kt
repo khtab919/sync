@@ -36,7 +36,7 @@ internal fun FullFittedPhotoDialog(url: String, close: () -> Unit) {
             AsyncImage(image, "الصورة كاملة", Modifier.fillMaxSize().padding(top = 52.dp, bottom = 12.dp),
                 contentScale = OpenedMediaScale)
             IconButton(onClick = close, modifier = Modifier.align(Alignment.TopEnd).padding(8.dp)) {
-                Icon(Icons.Rounded.Close, "إغلاق الصورة", tint = Color.White)
+                Icon(Icons.Rounded.Close, uiText(com.example.R.string.ui_close_photo), tint = Color.White)
             }
         }
     }

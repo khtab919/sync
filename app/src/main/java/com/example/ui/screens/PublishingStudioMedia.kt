@@ -153,7 +153,7 @@ internal fun StudioLocalMedia(raw:String,reel:Boolean,frame:Bitmap?,modifier:Mod
     Box(modifier.clip(RoundedCornerShape(20.dp)).background(MaterialTheme.colorScheme.surfaceVariant),contentAlignment=Alignment.Center){
         if(reel && frame!=null)Image(frame.asImageBitmap(),"غلاف الفيديو",Modifier.fillMaxSize(),contentScale=ContentScale.Fit)
         else if(!reel && raw.isNotBlank())AsyncImage(ImageRequest.Builder(LocalContext.current).data(Uri.parse(raw)).diskCachePolicy(CachePolicy.DISABLED).memoryCachePolicy(CachePolicy.DISABLED).build(),"معاينة الصورة",Modifier.fillMaxSize(),contentScale=ContentScale.Fit)
-        else Text(if(reel)"معاينة الفيديو" else "معاينة الصورة",color=MaterialTheme.colorScheme.onSurfaceVariant)
+        else Text(if(reel)uiText(com.example.R.string.ui_preview_video) else "معاينة الصورة",color=MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 

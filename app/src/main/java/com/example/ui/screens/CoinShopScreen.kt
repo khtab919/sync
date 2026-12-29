@@ -145,7 +145,7 @@ internal fun CoinPackage(coins:Int,bonus:Int,dollars:String,selected:Boolean,bad
             verticalArrangement=Arrangement.spacedBy(7.dp)){
             Row(Modifier.fillMaxWidth().heightIn(min=40.dp),verticalAlignment=Alignment.CenterVertically,
                 horizontalArrangement=Arrangement.spacedBy(5.dp)){
-                Text(coinNumber(coins.toLong())+" كوين",Modifier.weight(1f),
+                Text(uiText(com.example.R.string.ui_coin_count, coinNumber(coins.toLong())),Modifier.weight(1f),
                     style=MaterialTheme.typography.titleSmall,fontWeight=FontWeight.ExtraBold,
                     maxLines=2,overflow=TextOverflow.Clip)
                 StoreGoldCoins(Modifier.size(35.dp),coins)
@@ -337,14 +337,14 @@ internal fun CoinShopScreen(api:LayaliApi, back:()->Unit) {
                 verticalArrangement=Arrangement.spacedBy(10.dp)){
         Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
             IconButton(onClick=back,enabled=!busy) { Icon(Icons.Rounded.ArrowForward, uiText(com.example.R.string.ui_back)) }
-            Text(if (quote==null) "متجر الكوينز" else "إتمام الشحن", style=MaterialTheme.typography.titleLarge, fontWeight=FontWeight.Bold)
+            Text(if (quote==null) uiText(com.example.R.string.ui_coin_store) else "إتمام الشحن", style=MaterialTheme.typography.titleLarge, fontWeight=FontWeight.Bold)
         }
         RoyalWalletBalanceCard(balance,expanded=showSelection,loading=busy&&balance==null)
         StorePillTabs(showOrders){showOrders=it}
         if(!showOrders && submittedId.isBlank() && quote!=null) Text(uiText(com.example.R.string.ui_payment_complete),style=MaterialTheme.typography.titleMedium,color=MaterialTheme.colorScheme.onSurface)
         if(!showSelection) Text(uiText(com.example.R.string.ui_promotional_points),style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
-        if(note.isNotBlank() && !(showSelection && catalogError))Text(note,color=MaterialTheme.colorScheme.primary)
-        if(busy && (!showSelection || catalogLoaded))LuxuryLoadingStatus("جارٍ تحديث الطلب")
+        if(note.isNotBlank() && !(showSelection && catalogError))Text(localizedAppNotice(note),color=MaterialTheme.colorScheme.primary)
+        if(busy && (!showSelection || catalogLoaded))LuxuryLoadingStatus(uiText(com.example.R.string.ui_coin_order_refresh))
         if(submittedId.isNotBlank()) {
             PurchaseStatusCard(submittedId,submittedAmount,submittedStatus)
             OutlinedButton(onClick={perform{reload();rows.firstOrNull{it.optString("id")==submittedId}?.let{submittedStatus=it.optString("status")}}},enabled=!busy,modifier=Modifier.fillMaxWidth()){Text(uiText(com.example.R.string.ui_refresh_order))}
@@ -354,14 +354,14 @@ internal fun CoinShopScreen(api:LayaliApi, back:()->Unit) {
             when {
                 !catalogLoaded && !catalogError -> LuxuryLoadingStatus(uiText(com.example.R.string.ui_loading_packages))
                 catalogError -> {
-                    ReferenceEmpty(Icons.Rounded.CloudOff, uiText(com.example.R.string.ui_refresh_packages_error), "تحقّق من اتصالك ثم أعد المحاولة.")
+                    ReferenceEmpty(Icons.Rounded.CloudOff, uiText(com.example.R.string.ui_refresh_packages_error), uiText(com.example.R.string.ui_retry_connection))
                     OutlinedButton(onClick={perform{reload()}},enabled=!busy){Text(uiText(com.example.R.string.ui_retry))}
                 }
-                packages.isEmpty() -> ReferenceEmpty(Icons.Rounded.Toll, uiText(com.example.R.string.ui_no_packages), "ستظهر هنا الباقات عندما تتوفر.")
+                packages.isEmpty() -> ReferenceEmpty(Icons.Rounded.Toll, uiText(com.example.R.string.ui_no_packages), uiText(com.example.R.string.ui_packages_here))
             }
             if(packages.isNotEmpty() && !catalogError) {
             Text(uiText(com.example.R.string.ui_coin_packages),style=MaterialTheme.typography.titleLarge,fontWeight=FontWeight.ExtraBold)
-            Text("اختر الباقة أولًا. يظهر المبلغ بعملة طريقة الدفع في عرض السعر.",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(uiText(com.example.R.string.ui_coin_pick_package),style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
 
             val maxBonus=packages.maxOfOrNull{it.bonusPoints}?:0
             BoxWithConstraints(Modifier.fillMaxWidth()){
@@ -385,16 +385,16 @@ internal fun CoinShopScreen(api:LayaliApi, back:()->Unit) {
                     }
                 }
             }
-            if (maxBonus > 0) Text("النقاط الترويجية منفصلة عن الكوينز وغير قابلة للسحب.",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+            if (maxBonus > 0) Text(uiText(com.example.R.string.ui_coins_points_separate),style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }else if(!showOrders && quote!=null){
-            Text("${quote.optInt("amount_cents")} كوين" + if(quote.optInt("bonus_cents")>0) " · +${quote.optInt("bonus_cents")} نقطة ترويجية" else "",fontSize=20.sp,fontWeight=FontWeight.Bold)
+            Text(uiText(com.example.R.string.ui_coin_count, quote.optInt("amount_cents").toString()) + if(quote.optInt("bonus_cents")>0) " · +${quote.optInt("bonus_cents")} نقطة ترويجية" else "",fontSize=20.sp,fontWeight=FontWeight.Bold)
             ReferenceCard {
                 Column(Modifier.fillMaxWidth().padding(14.dp),verticalArrangement=Arrangement.spacedBy(6.dp)){
-                    Text("المبلغ المطلوب حسب عرض الخادم",style=MaterialTheme.typography.labelLarge,color=MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(uiText(com.example.R.string.ui_quote_server_amount),style=MaterialTheme.typography.labelLarge,color=MaterialTheme.colorScheme.onSurfaceVariant)
                     val amountText=quote.optString("payment_amount").takeUnless{it.isBlank()||it=="null"}
                     val currencyText=quote.optString("payment_currency").takeUnless{it.isBlank()||it=="null"}
-                    Text(if(amountText!=null&&currencyText!=null)"$amountText $currencyText" else "المبلغ غير متاح",
+                    Text(if(amountText!=null&&currencyText!=null)"$amountText $currencyText" else uiText(com.example.R.string.ui_amount_unavailable),
                         style=MaterialTheme.typography.titleLarge,fontWeight=FontWeight.Bold)
                     val remaining=quoteSeconds
                     Text(when{
@@ -402,7 +402,7 @@ internal fun CoinShopScreen(api:LayaliApi, back:()->Unit) {
                         remaining>0L -> "صلاحية عرض السعر: %02d:%02d".format(remaining/60,remaining%60)
                         else -> "انتهت صلاحية عرض السعر. إن لم تدفع، اطلب عرضًا جديدًا. إن دفعت بالفعل، أكمل إرسال الإثبات للمراجعة."
                     },style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
-                    Text("قد تُفرض رسوم من جهة التحويل؛ لا يعرض التطبيق تقديرًا للرسوم.",
+                    Text(uiText(com.example.R.string.ui_transfer_fee_notice),
                         style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
@@ -421,17 +421,17 @@ internal fun CoinShopScreen(api:LayaliApi, back:()->Unit) {
                     Text(uiText(com.example.R.string.ui_verify_payment))
                 }
             } else {
-            Text(if(rail=="usdt")"USDT على BEP20 فقط"else if(rail=="banktr") "المستفيد: ${quote.optString("beneficiary")}" else if(rail=="syriatelcash")"استلام عبر سيريتيل كاش"else"استلام عبر شام كاش",fontWeight=FontWeight.Bold)
+            Text(if(rail=="usdt")uiText(com.example.R.string.ui_bep20_only)else if(rail=="banktr") "المستفيد: ${quote.optString("beneficiary")}" else if(rail=="syriatelcash")"استلام عبر سيريتيل كاش"else"استلام عبر شام كاش",fontWeight=FontWeight.Bold)
             Surface(color=Color.White,shape=RoundedCornerShape(24.dp)) { ReferenceImage(quote.optString("qr_url"),Modifier.fillMaxWidth().height(128.dp).padding(16.dp),contentScale=androidx.compose.ui.layout.ContentScale.Fit) }
             Text(quote.optString("destination"),style=MaterialTheme.typography.bodyMedium.copy(textDirection=androidx.compose.ui.text.style.TextDirection.Ltr))
             OutlinedButton(onClick={(context.getSystemService(Context.CLIPBOARD_SERVICE)as ClipboardManager).setPrimaryClip(ClipData.newPlainText("Relaxia payment",quote.optString("destination")));note="تم نسخ بيانات الاستلام."}){Text(uiText(com.example.R.string.ui_copy_details))}
             if(rail=="shamcash"&&info.optString("shamcash_instructions").isNotBlank())Text(info.optString("shamcash_instructions"))
-            OutlinedTextField(reference,{reference=it.trim()},label={Text(if(rail=="usdt")"رقم المعاملة TxID"else"رقم إشعار الدفع")},modifier=Modifier.fillMaxWidth())
-            Text(if(rail=="usdt")"أدخل TxID كاملًا: 64 حرفًا أو رقمًا من إيصال التحويل."else"أدخل رقم إشعار التحويل كما يظهر في الإيصال.",style=MaterialTheme.typography.bodySmall)
-            OutlinedButton(onClick={picker.launch("image/*")},enabled=!busy){Text(if(receipt.isBlank())uiText(com.example.R.string.ui_payment_proof)else"استبدال الإيصال")}
+            OutlinedTextField(reference,{reference=it.trim()},label={Text(if(rail=="usdt")uiText(com.example.R.string.ui_transaction_id)else"رقم إشعار الدفع")},modifier=Modifier.fillMaxWidth())
+            Text(if(rail=="usdt")uiText(com.example.R.string.ui_txid_full)else"أدخل رقم إشعار التحويل كما يظهر في الإيصال.",style=MaterialTheme.typography.bodySmall)
+            OutlinedButton(onClick={picker.launch("image/*")},enabled=!busy){Text(if(receipt.isBlank())uiText(com.example.R.string.ui_payment_proof)else uiText(com.example.R.string.ui_replace_receipt_short))}
             if(preview.isNotBlank())ReferenceImage(preview,Modifier.fillMaxWidth().height(150.dp))
-            Text("الرصيد يضاف بعد تحقق المسؤول من وصول المبلغ فعليًا. صورة الإيصال وحدها لا تكفي.",fontSize=12.sp,color=MaterialTheme.colorScheme.onSurfaceVariant)
-            Button(onClick={perform{val result=api.request("/api/topups","POST",JSONObject().put("quote_id",quote.getString("id")).put("transaction_hash",reference).put("receipt_id",receipt));submittedId=result.getString("id");submittedStatus=result.optString("status","pending");submittedAmount=quote.optLong("amount_cents");quoteText="";receipt="";reference="";preview="";showOrders=true;try{reload()}catch(e:CancellationException){throw e}catch(e:Exception){note="تم استلام الطلب. تعذّر تحديث القائمة؛ يمكنك تحديث الحالة لاحقًا."}}},enabled=!busy&&receipt.isNotBlank()&&validPaymentReference(rail,reference),modifier=Modifier.fillMaxWidth().height(52.dp)){Text(if(busy)"جارٍ تقديم الطلب…"else"تقديم طلب الشراء")}
+            Text(uiText(com.example.R.string.ui_receipt_not_enough),fontSize=12.sp,color=MaterialTheme.colorScheme.onSurfaceVariant)
+            Button(onClick={perform{val result=api.request("/api/topups","POST",JSONObject().put("quote_id",quote.getString("id")).put("transaction_hash",reference).put("receipt_id",receipt));submittedId=result.getString("id");submittedStatus=result.optString("status","pending");submittedAmount=quote.optLong("amount_cents");quoteText="";receipt="";reference="";preview="";showOrders=true;try{reload()}catch(e:CancellationException){throw e}catch(e:Exception){note="تم استلام الطلب. تعذّر تحديث القائمة؛ يمكنك تحديث الحالة لاحقًا."}}},enabled=!busy&&receipt.isNotBlank()&&validPaymentReference(rail,reference),modifier=Modifier.fillMaxWidth().height(52.dp)){Text(if(busy)uiText(com.example.R.string.ui_order_submitting)else"تقديم طلب الشراء")}
             }
             TextButton(onClick={quoteText=""},enabled=!busy){Text(uiText(com.example.R.string.ui_return_packages))}
         }
@@ -458,9 +458,9 @@ internal fun CoinShopScreen(api:LayaliApi, back:()->Unit) {
                 Surface(modifier=Modifier.fillMaxWidth(),color=MaterialTheme.colorScheme.primaryContainer,
                     contentColor=MaterialTheme.colorScheme.onPrimaryContainer,shape=RoundedCornerShape(24.dp)){
                     Column(Modifier.fillMaxWidth().padding(16.dp),verticalArrangement=Arrangement.spacedBy(5.dp)){
-                        Text("${java.text.NumberFormat.getIntegerInstance(java.util.Locale.US).format(selected)} كوين",style=MaterialTheme.typography.headlineSmall,fontWeight=FontWeight.Bold)
-                        Text("المبلغ النهائي يظهر قبل التأكيد",style=MaterialTheme.typography.bodySmall)
-                        if((chosen?.bonusPoints?:0)>0)Text("+${chosen?.bonusPoints} نقطة ترويجية إضافية",color=MaterialTheme.colorScheme.primary)
+                        Text(uiText(com.example.R.string.ui_coin_count, java.text.NumberFormat.getIntegerInstance(java.util.Locale.US).format(selected)),style=MaterialTheme.typography.headlineSmall,fontWeight=FontWeight.Bold)
+                        Text(uiText(com.example.R.string.ui_final_amount_confirm),style=MaterialTheme.typography.bodySmall)
+                        if((chosen?.bonusPoints?:0)>0)Text(uiText(com.example.R.string.ui_bonus_count, "+${chosen?.bonusPoints}"),color=MaterialTheme.colorScheme.primary)
                     }
                 }
                 Text(uiText(com.example.R.string.ui_payment_methods),style=MaterialTheme.typography.titleMedium,fontWeight=FontWeight.Bold)
@@ -485,22 +485,22 @@ internal fun CoinShopScreen(api:LayaliApi, back:()->Unit) {
                             Column(Modifier.weight(1f)) {
                                 Text(option.name, style=MaterialTheme.typography.titleSmall, fontWeight=FontWeight.Bold,
                                     color=MaterialTheme.colorScheme.onSurface)
-                                Text(if (option.enabled) option.description else "بانتظار تفعيل بيانات الاستلام",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+                                Text(if (option.enabled) option.description else uiText(com.example.R.string.ui_payment_pending_details),style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                             Surface(shape=RoundedCornerShape(10.dp),
                                 color=if(option.enabled)MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh){
-                                Text(if(option.enabled)"متاح" else "غير متاح",Modifier.padding(horizontal=7.dp,vertical=5.dp),
+                                Text(if(option.enabled)uiText(com.example.R.string.ui_available) else "غير متاح",Modifier.padding(horizontal=7.dp,vertical=5.dp),
                                     style=MaterialTheme.typography.labelSmall,
                                     color=if(option.enabled)MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                         }
                     }
                 }
-                if (note.isNotBlank()) Text(note, color = MaterialTheme.colorScheme.error)
+                if (note.isNotBlank()) Text(localizedAppNotice(note), color = MaterialTheme.colorScheme.error)
                 if (busy) CircularProgressIndicator()
-                else TextButton(onClick = { perform { reload() } }) { Text("تحديث طرق الدفع") }
+                else TextButton(onClick = { perform { reload() } }) { Text(uiText(com.example.R.string.ui_refresh_payment_methods)) }
                 HorizontalDivider()
-                Text("الدفع الإلكتروني",style=MaterialTheme.typography.titleMedium,fontWeight=FontWeight.Bold)
+                Text(uiText(com.example.R.string.ui_online_payment),style=MaterialTheme.typography.titleMedium,fontWeight=FontWeight.Bold)
                 listOf("فيزا / ماستركارد" to Icons.Rounded.CreditCard, "USDT · TRC20" to Icons.Rounded.Payments).forEach { (label, icon) ->
                     val stripe=icon==Icons.Rounded.CreditCard
                     val available=info.optBoolean(if(stripe)"stripe_enabled" else "nowpayments_enabled")
@@ -528,7 +528,7 @@ internal fun CoinShopScreen(api:LayaliApi, back:()->Unit) {
                             }
                             Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(3.dp)) {
                                 Text(label,style=MaterialTheme.typography.titleSmall,color=MaterialTheme.colorScheme.onSurface)
-                                Text(if(available)"متاح · تأكيد آمن عبر البوابة" else "غير متاح حاليًا",style=MaterialTheme.typography.labelMedium,color=MaterialTheme.colorScheme.onSurfaceVariant)
+                                Text(if(available)uiText(com.example.R.string.ui_payment_gateway_available) else "غير متاح حاليًا",style=MaterialTheme.typography.labelMedium,color=MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                         }
                     }
@@ -562,14 +562,14 @@ internal fun PurchaseStatusCard(id: String, amount: Long, status: String, reason
     ReferenceCard {
         Column(Modifier.fillMaxWidth().padding(14.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
             Surface(shape=RoundedCornerShape(12.dp),color=container,contentColor=foreground){
-                Text(title,Modifier.padding(horizontal=11.dp,vertical=7.dp),style=MaterialTheme.typography.titleSmall,fontWeight=FontWeight.Bold)
+                Text(localizedAppNotice(title),Modifier.padding(horizontal=11.dp,vertical=7.dp),style=MaterialTheme.typography.titleSmall,fontWeight=FontWeight.Bold)
             }
             Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)){
                 StoreGoldCoins(Modifier.size(32.dp),coins=100)
-                Text(coinNumber(amount)+" كوين",style=MaterialTheme.typography.titleLarge,fontWeight=FontWeight.Bold)
+                Text(uiText(com.example.R.string.ui_coin_count, coinNumber(amount)),style=MaterialTheme.typography.titleLarge,fontWeight=FontWeight.Bold)
             }
-            Text("رقم الطلب: ${id.take(8)}",style=MaterialTheme.typography.labelMedium,color=colors.onSurfaceVariant)
-            Text(when(status){"review_required"->"تحتاج العملية إلى مراجعة. لا تُعد إرسال الدفع قبل التحقق."; "approved"->"تم تأكيد الدفع وإضافة الرصيد إلى محفظتك.";"rejected"->reason.ifBlank{"راجع بيانات التحويل أو تواصل مع الدعم."};else->"طلبك قيد المراجعة. يمكنك متابعة حالته هنا؛ لا تُعد إرسال التحويل نفسه."},style=MaterialTheme.typography.bodyMedium,color=colors.onSurfaceVariant)
+            Text(uiText(com.example.R.string.ui_order_id_fmt, id.take(8)),style=MaterialTheme.typography.labelMedium,color=colors.onSurfaceVariant)
+            Text(when(status){"review_required"->uiText(com.example.R.string.ui_payment_review_required); "approved"->uiText(com.example.R.string.ui_status_credited_wallet);"rejected"->reason.ifBlank{uiText(com.example.R.string.ui_status_check_support)};else->uiText(com.example.R.string.ui_status_order_pending_notice)},style=MaterialTheme.typography.bodyMedium,color=colors.onSurfaceVariant)
         }
     }
 }

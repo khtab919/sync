@@ -17,9 +17,9 @@ internal fun ConversationSearchField(query: String, onQuery: (String) -> Unit) {
     OutlinedTextField(
         value=query, onValueChange=onQuery,
         modifier=Modifier.fillMaxWidth().padding(horizontal=RelaxiaLayout.pageInset),
-        label={Text("الاسم الظاهر أو رقم الحساب")}, singleLine=true,
+        label={Text(uiText(com.example.R.string.ui_search_name_id))}, singleLine=true,
         leadingIcon={Icon(Icons.Rounded.Search,null)},
-        trailingIcon=if(query.isNotEmpty()) ({IconButton(onClick={onQuery("")}){Icon(Icons.Rounded.Close,"مسح البحث")}}) else null,
+        trailingIcon=if(query.isNotEmpty()) ({IconButton(onClick={onQuery("")}){Icon(Icons.Rounded.Close, uiText(com.example.R.string.ui_clear_search))}}) else null,
         keyboardOptions=KeyboardOptions(imeAction=ImeAction.Search),
         shape=MaterialTheme.shapes.medium
     )

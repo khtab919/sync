@@ -127,7 +127,7 @@ fun ProfileSettingsDialog(
                         item {
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                                 Switch(checked = paidChat, onCheckedChange = { paidChat = it }, modifier = Modifier.testTag("settings_paid_chat_switch"))
-                                Text("تفعيل الرسائل المدفوعة", fontWeight = FontWeight.Medium)
+                                Text(uiText(com.example.R.string.ui_enable_paid_messages), fontWeight = FontWeight.Medium)
                             }
                         }
                         item {
@@ -181,7 +181,7 @@ fun ProfileSettingsDialog(
                                     Column(modifier = Modifier.weight(1f)) {
                                         Text(frame.nameAr, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold)
                                         Text(frame.subtitleAr, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                        Text(if(selected) "مفعّل" else if (unlocked) "متاح للتفعيل" else "يفتح في المستوى ${frame.minLevel}", fontSize = 12.sp, color = Color(frame.primaryHex))
+                                        Text(if(selected) uiText(com.example.R.string.ui_enabled) else if (unlocked) "متاح للتفعيل" else "يفتح في المستوى ${frame.minLevel}", fontSize = 12.sp, color = Color(frame.primaryHex))
                                     }
                                 }
                             }
@@ -189,14 +189,14 @@ fun ProfileSettingsDialog(
                     }
                     ProfileSettingsPage.APPEARANCE -> {
                         item {
-                            Text("مظهر التطبيق", style = MaterialTheme.typography.titleMedium)
+                            Text(uiText(com.example.R.string.ui_theme), style = MaterialTheme.typography.titleMedium)
                         }
                         item {
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                                 Switch(checked = lightTheme, onCheckedChange = { onToggleTheme() }, modifier = Modifier.testTag("settings_theme_switch"))
                                 Column {
-                                    Text("الوضع النهاري", fontWeight = FontWeight.Medium)
-                                    Text(if(lightTheme) "مفعّل" else "الوضع الليلي مفعّل", style = MaterialTheme.typography.bodySmall)
+                                    Text(uiText(com.example.R.string.ui_light_mode), fontWeight = FontWeight.Medium)
+                                    Text(if(lightTheme) uiText(com.example.R.string.ui_enabled) else "الوضع الليلي مفعّل", style = MaterialTheme.typography.bodySmall)
                                 }
                             }
                         }
@@ -225,7 +225,7 @@ fun ProfileSettingsDialog(
                     },
                     enabled = !paidChat || (price != null && price in 1..5000),
                     colors = ButtonDefaults.buttonColors(containerColor = DeepTealPrimary)
-                ) { Text("حفظ تسعير الرسائل") }
+                ) { Text(uiText(com.example.R.string.ui_save_chat_rate)) }
             } else {
                 TextButton(onClick = onDismiss) { Text(uiText(com.example.R.string.ui_close)) }
             }

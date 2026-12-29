@@ -1,5 +1,7 @@
 package com.example.media
 
+import com.example.ui.screens.uiText
+
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -24,18 +26,18 @@ import androidx.compose.ui.unit.dp
     var rights by remember(fileName){mutableStateOf(false)}
     AlertDialog(
         onDismissRequest=onCancel,
-        title={Text("صوت من تطبيق آخر")},
+        title={Text(uiText(com.example.R.string.ui_music_other_app))},
         text={Column(verticalArrangement=Arrangement.spacedBy(10.dp)){
             Text(fileName,fontWeight=FontWeight.SemiBold)
-            Text("تجهيز الملف لا يبدأ البث. اضغط تشغيل داخل أدوات الموسيقى عندما تكون جاهزًا.")
-            Text("لن يُرفع الملف إلى الخادم.",style=MaterialTheme.typography.bodySmall)
+            Text(uiText(com.example.R.string.ui_music_prepare_not_play))
+            Text(uiText(com.example.R.string.ui_music_file_not_upload),style=MaterialTheme.typography.bodySmall)
             Row(Modifier.fillMaxWidth().toggleable(value=rights,role=Role.Checkbox,onValueChange={rights=it}),
                 verticalAlignment=Alignment.CenterVertically){
                 Checkbox(checked=rights,onCheckedChange=null)
-                Text("أؤكد أن لدي حق بث هذا الملف")
+                Text(uiText(com.example.R.string.ui_music_file_rights))
             }
         }},
-        confirmButton={Button(enabled=rights,onClick=onPrepare){Text("تجهيز الصوت")}},
-        dismissButton={TextButton(onClick=onCancel){Text("إلغاء")}}
+        confirmButton={Button(enabled=rights,onClick=onPrepare){Text(uiText(com.example.R.string.ui_music_prepare_audio))}},
+        dismissButton={TextButton(onClick=onCancel){Text(uiText(com.example.R.string.ui_cancel))}}
     )
 }

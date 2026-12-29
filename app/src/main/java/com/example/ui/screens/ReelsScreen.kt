@@ -346,7 +346,7 @@ fun ReelsScreen(
             },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    if (customList.isEmpty()) Text("لا توجد تعليقات معروضة بعد.", color = SoftWhiteText.copy(alpha = 0.75f), fontSize = 12.sp)
+                    if (customList.isEmpty()) Text(uiText(com.example.R.string.ui_no_comments), color = SoftWhiteText.copy(alpha = 0.75f), fontSize = 12.sp)
                     customList.take(4).forEach { comment ->
                         Surface(
                             color = RoyalNavyBackground.copy(alpha = 0.6f),
@@ -365,7 +365,7 @@ fun ReelsScreen(
                     OutlinedTextField(
                         value = newCommentText,
                         onValueChange = { newCommentText = it },
-                        placeholder = { Text("أضف تعليقاً...", fontSize = 12.sp) },
+                        placeholder = { Text(uiText(com.example.R.string.ui_add_comment), fontSize = 12.sp) },
                         singleLine = true,
                         modifier = Modifier
                             .fillMaxWidth()

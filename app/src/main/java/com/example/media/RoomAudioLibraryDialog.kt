@@ -1,5 +1,7 @@
 package com.example.media
 
+import com.example.ui.screens.uiText
+
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
@@ -84,44 +86,44 @@ internal fun audioDuration(ms:Long?):String =
                 Icon(Icons.Rounded.MusicNote,null,Modifier.padding(12.dp).size(26.dp),tint=LibraryAccent)
             }
             Column(Modifier.weight(1f).padding(horizontal=12.dp)){
-                Text("مكتبة الموسيقى",style=MaterialTheme.typography.titleLarge,fontWeight=FontWeight.Bold,color=LibraryText)
-                Text("المقاطع الموجودة على هاتفك",style=MaterialTheme.typography.bodySmall,color=LibrarySecondary,maxLines=1,overflow=TextOverflow.Ellipsis)
+                Text(uiText(com.example.R.string.ui_music_library),style=MaterialTheme.typography.titleLarge,fontWeight=FontWeight.Bold,color=LibraryText)
+                Text(uiText(com.example.R.string.ui_phone_tracks),style=MaterialTheme.typography.bodySmall,color=LibrarySecondary,maxLines=1,overflow=TextOverflow.Ellipsis)
             }
-            IconButton(onClick=onDismiss){Icon(Icons.Rounded.Close,"إغلاق مكتبة الموسيقى",tint=LibraryText)}
+            IconButton(onClick=onDismiss){Icon(Icons.Rounded.Close, uiText(com.example.R.string.ui_music_library_close),tint=LibraryText)}
         }
         when(state){
             AudioLibraryState.Unsupported->{
-                Text("المكتبة المباشرة تحتاج Android 11 أو أحدث للتحقق من الملفات المحمية.",color=LibrarySecondary)
-                Text("يمكنك اختيار ملف صوتي من الهاتف بدلًا من ذلك.",color=LibrarySecondary)
+                Text(uiText(com.example.R.string.ui_music_android_requirement),color=LibrarySecondary)
+                Text(uiText(com.example.R.string.ui_music_pick_alternative),color=LibrarySecondary)
             }
             is AudioLibraryState.PermissionNeeded->{
-                Text(if(state.denied)"لم يُمنح إذن قراءة الموسيقى. يمكنك اختيار ملف واحد دون إذن المكتبة."
+                Text(if(state.denied)uiText(com.example.R.string.ui_music_permission_denied)
                     else "نحتاج إذن القراءة لعرض مقاطع الموسيقى على جهازك فقط.",color=LibraryText)
-                if(state.legacy)Text("في Android 11 و12 يظهر إذن قراءة الوسائط باسم التخزين؛ Relaxia يقرأ قائمة الموسيقى فقط.",style=MaterialTheme.typography.bodySmall,color=LibrarySecondary)
+                if(state.legacy)Text(uiText(com.example.R.string.ui_music_permission_legacy),style=MaterialTheme.typography.bodySmall,color=LibrarySecondary)
                 Button(onClick=onAllow,enabled=!selecting,modifier=Modifier.fillMaxWidth(),shape=RoundedCornerShape(RelaxiaLayout.fieldRadius)){
-                    Text("السماح بقراءة الموسيقى")
+                    Text(uiText(com.example.R.string.ui_music_allow))
                 }
             }
             AudioLibraryState.Failed->{
-                Text("تعذّر قراءة مكتبة الموسيقى.",color=LibraryText)
-                OutlinedButton(onClick=onRetry,modifier=Modifier.fillMaxWidth()){Text("إعادة المحاولة")}
+                Text(uiText(com.example.R.string.ui_music_read_error),color=LibraryText)
+                OutlinedButton(onClick=onRetry,modifier=Modifier.fillMaxWidth()){Text(uiText(com.example.R.string.ui_retry))}
             }
             else->{
                 OutlinedTextField(
                     value=search,onValueChange={onSearch(it.take(80));selected=null},
-                    label={Text("ابحث بالاسم أو الفنان أو الألبوم",maxLines=1,overflow=TextOverflow.Ellipsis)},
+                    label={Text(uiText(com.example.R.string.ui_music_search),maxLines=1,overflow=TextOverflow.Ellipsis)},
                     leadingIcon={Icon(Icons.Rounded.Search,null)},
-                    trailingIcon={if(search.isNotEmpty())IconButton(onClick={onSearch("");selected=null}){Icon(Icons.Rounded.Close,"مسح البحث")}},
+                    trailingIcon={if(search.isNotEmpty())IconButton(onClick={onSearch("");selected=null}){Icon(Icons.Rounded.Close, uiText(com.example.R.string.ui_clear_search))}},
                     singleLine=true,modifier=Modifier.fillMaxWidth(),shape=RoundedCornerShape(RelaxiaLayout.fieldRadius)
                 )
                 if(state==AudioLibraryState.Loading){
                     Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)){
                         CircularProgressIndicator(Modifier.size(24.dp),strokeWidth=2.dp)
-                        Text("جارٍ قراءة الموسيقى…",color=LibrarySecondary)
+                        Text(uiText(com.example.R.string.ui_music_reading),color=LibrarySecondary)
                     }
                 }else if(state is AudioLibraryState.Results){
                     val page=state.page
-                    Text(if(page.tracks.isEmpty())"لا توجد مقاطع مطابقة في مكتبة الهاتف."
+                    Text(if(page.tracks.isEmpty())uiText(com.example.R.string.ui_music_no_match)
                         else if(page.truncated)"أول ${page.tracks.size} نتيجة • ابحث باسم المقطع"
                         else "${page.tracks.size} مقطع",style=MaterialTheme.typography.bodySmall,color=LibrarySecondary)
                     if(page.tracks.isNotEmpty()){
@@ -142,7 +144,7 @@ internal fun audioDuration(ms:Long?):String =
                                             Text(track.title,color=LibraryText,maxLines=2,overflow=TextOverflow.Ellipsis,fontWeight=FontWeight.Medium)
                                             val meta=listOfNotNull(track.artist,track.album).distinct().joinToString(" · ")
                                             if(meta.isNotBlank())Text(meta,style=MaterialTheme.typography.bodySmall,color=LibrarySecondary,maxLines=2,overflow=TextOverflow.Ellipsis)
-                                            if(!track.selectable)Text("غير متاح • حد الملف 24 ميغابايت",style=MaterialTheme.typography.bodySmall,color=LibrarySecondary)
+                                            if(!track.selectable)Text(uiText(com.example.R.string.ui_music_file_limit),style=MaterialTheme.typography.bodySmall,color=LibrarySecondary)
                                         }
                                         Text(audioDuration(track.durationMs),style=MaterialTheme.typography.labelMedium,color=LibrarySecondary)
                                         RadioButton(selected=isSelected,onClick=null,enabled=track.selectable)
@@ -160,21 +162,21 @@ internal fun audioDuration(ms:Long?):String =
                 Row(Modifier.fillMaxWidth().toggleable(value=rights,role=Role.Checkbox,
                     enabled=!selecting,onValueChange={rights=it}),verticalAlignment=Alignment.CenterVertically){
                     Checkbox(checked=rights,onCheckedChange=null,enabled=!selecting)
-                    Text("أؤكد أن لدي حق بث هذا المقطع",color=LibraryText,modifier=Modifier.weight(1f))
+                    Text(uiText(com.example.R.string.ui_music_rights),color=LibraryText,modifier=Modifier.weight(1f))
                 }
             }else{
-                Text("بعد اختيار المقطع، أكّد حق بثه ثم اضغط تشغيل في الغرفة.",style=MaterialTheme.typography.bodySmall,color=LibrarySecondary)
+                Text(uiText(com.example.R.string.ui_music_rights_next),style=MaterialTheme.typography.bodySmall,color=LibrarySecondary)
             }
             Button(enabled=(!confirmRightsOnSelection||rights)&&!selecting,onClick={onSelect(current)},modifier=Modifier.fillMaxWidth(),shape=RoundedCornerShape(RelaxiaLayout.fieldRadius)){
-                Text(if(selecting)"جارٍ تجهيز المقطع…" else "اختيار المقطع")
+                Text(if(selecting)uiText(com.example.R.string.ui_music_prepare) else "اختيار المقطع")
             }
         }
         if(selectionError.isNotBlank())Text(selectionError,color=colors.error,style=MaterialTheme.typography.bodySmall)
-        Text("لن يُرفع أي ملف أو معلومات عن مكتبتك. البث يبدأ فقط بعد الضغط على تشغيل.",style=MaterialTheme.typography.bodySmall,color=LibrarySecondary)
+        Text(uiText(com.example.R.string.ui_music_no_upload),style=MaterialTheme.typography.bodySmall,color=LibrarySecondary)
         OutlinedButton(onClick=onSaf,enabled=!selecting,modifier=Modifier.fillMaxWidth(),shape=RoundedCornerShape(RelaxiaLayout.fieldRadius)){
-            Text(if(confirmRightsOnSelection)"اختيار ملف آخر من الهاتف"else"اختيار ملف غير موجود في المكتبة (بديل)")
+            Text(if(confirmRightsOnSelection)uiText(com.example.R.string.ui_music_choose_another)else"اختيار ملف غير موجود في المكتبة (بديل)")
         }
-        if(current==null)Text("يمكن أيضًا مشاركة ملف صوتي من تطبيق آخر إلى Relaxia.",style=MaterialTheme.typography.bodySmall,color=LibrarySecondary)
+        if(current==null)Text(uiText(com.example.R.string.ui_music_share_other),style=MaterialTheme.typography.bodySmall,color=LibrarySecondary)
     }
 }
 

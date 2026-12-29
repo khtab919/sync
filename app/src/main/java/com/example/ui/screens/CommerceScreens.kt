@@ -152,7 +152,7 @@ internal fun CommerceScreen(api: LayaliApi, kind: String, back: () -> Unit) {
     Surface(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize().safeDrawingPadding().imePadding().verticalScroll(rememberScrollState()).padding(22.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
             TextButton(back, enabled = !busy) { Text(uiText(com.example.R.string.ui_back)) }
-            Text(if(isWheel) "يا نصيب" else kind, style = MaterialTheme.typography.headlineLarge)
+            Text(if(isWheel) uiText(com.example.R.string.ui_wheel_name) else kind, style = MaterialTheme.typography.headlineLarge)
             if(busy) LuxuryLoadingStatus(uiText(com.example.R.string.ui_loading))
             if(note.isNotBlank()) Text(localizedAppNotice(note), color = MaterialTheme.colorScheme.primary)
             if(kind == "شحن الرصيد") {
@@ -194,7 +194,7 @@ internal fun CommerceScreen(api: LayaliApi, kind: String, back: () -> Unit) {
             if(!isWheel) {
                 Text(uiText(com.example.R.string.ui_my_orders), style = MaterialTheme.typography.titleLarge)
                 rows.forEach { r -> Card(Modifier.fillMaxWidth()) { Column(Modifier.padding(16.dp)) {
-                    Text(when(r.optString("status")) { "pending" -> "قيد المراجعة"; "approved" -> "معتمد"; "rejected" -> "مرفوض"; else -> r.optString("status") })
+                    Text(when(r.optString("status")) { "pending" -> uiText(com.example.R.string.ui_status_pending); "approved" -> uiText(com.example.R.string.ui_status_approved); "rejected" -> uiText(com.example.R.string.ui_status_rejected); else -> r.optString("status") })
                     if(r.has("amount_cents")) Text("${r.optLong("amount_cents")} كوين")
                     if(r.optString("review_note").isNotBlank()) Text(r.optString("review_note"))
                 } } }
