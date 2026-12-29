@@ -1,4 +1,4 @@
-name: Relaxia 11.7.51 blue-white encrypted private review
+name: Relaxia 11.7.51 encrypted transfer for local signing
 on:
   push:
     branches: [review/relaxia-brand-private-1151-20261229]
@@ -174,7 +174,7 @@ jobs:
           import pathlib,os,json,hashlib
           root=pathlib.Path(os.environ['CANDIDATE_DIR'])
           apk,=root.glob('*.apk')
-          info={'package':'com.aistudio.layalilounge.x9m4kp','version':'11.7.51','version_code':92,'revision':os.environ['GITHUB_SHA'],'api_origin':'https://relaxia-mobile-production.up.railway.app','api_gate':False,'website_gate':False,'status':'unsigned_review_only','signed':False,'certificate_sha256':None,'reason':'original_signer_unavailable','apk_name':apk.name,'apk_bytes':apk.stat().st_size,'apk_sha256':hashlib.sha256(apk.read_bytes()).hexdigest(),'recipient_fingerprint':'DD658F97BAE4D4FB7707B19668DC274ACB37F7D5'}
+          info={'package':'com.aistudio.layalilounge.x9m4kp','version':'11.7.51','version_code':92,'revision':os.environ['GITHUB_SHA'],'api_origin':'https://relaxia-mobile-production.up.railway.app','api_gate':False,'website_gate':False,'status':'unsigned_review_only','signed':False,'certificate_sha256':None,'reason':'local_original_signer_required','apk_name':apk.name,'apk_bytes':apk.stat().st_size,'apk_sha256':hashlib.sha256(apk.read_bytes()).hexdigest(),'transport_certificate_sha256':'f5748437a6df175a13f8296bf5721c9b91bed574e62126f019d11c8e50461771'}
           (root/'candidate-verification.json').write_text(json.dumps(info,indent=2)+'\n')
           print('Verified unsigned review candidate not installable:',json.dumps(info))
           PY
@@ -191,51 +191,56 @@ jobs:
           done
           cp -r docs/brand "$root/brand-kit"
           printf '%s\n' 'These screenshots are native Compose/Robolectric test fixtures, not real-user accounts, and are not production screenshots.' > "$root/synthetic-ui-previews/README.txt"
-      - name: Encrypt candidate solely to verified user-controlled public key
+      - name: Encrypt unsigned candidate for local original-signer verification
         run: |
           set -euo pipefail
           umask 077
           root="$RUNNER_TEMP/relaxia-private-candidate"
-          export GNUPGHOME="$(mktemp -d "$RUNNER_TEMP/relaxia-gnupg.XXXXXX")"
-          trap 'rm -rf "$GNUPGHOME"' EXIT
-          cat > "$GNUPGHOME/recipient.asc" <<'PGP'
-          -----BEGIN PGP PUBLIC KEY BLOCK-----
-          
-          mDMEazAhYhYJKwYBBAHaRw8BAQdAgyY2qTD6Dgzr4kHVnTSGkX9M1d3/iWVup/hp
-          TOcJM/S0HlJlbGF4aWEgQmFja3VwIDIwMjYxMjI2LTIzMTg0NYiuBBMWCgBWFiEE
-          3WWPl7rk1Pt3B7GWaNwnSss399UFAmswIWIbFIAAAAAABAAObWFudTIsMi41KzEu
-          MTEsMywyAhsDBQsJCAcCAiICBhUKCQgLAgMWAgECHgcCF4AACgkQaNwnSss399Uq
-          LQEAnyDNdbaie1mDhmiTcKDrch8RABRyR1A666jiIuWsbxMA/31aqX6m7mnxCv/h
-          4oI4lxj5tKcooUzJEm9Gb6/KezMNuDgEazAhYhIKKwYBBAGXVQEFAQEHQO4rDHS5
-          1KcN82Fk+XquF/wiiRHf5OoSz+NrG2eu5aNlAwEIB4iUBBgWCgA8FiEE3WWPl7rk
-          1Pt3B7GWaNwnSss399UFAmswIWIbFIAAAAAABAAObWFudTIsMi41KzEuMTEsMywy
-          AhsMAAoJEGjcJ0rLN/fV6eEBAL9FApC1Jw/EM+0deU0idB7LF58P0dtybXUPF5xH
-          6NVuAP9APZxzca5zQv5VgLaiMeTWnOvxV7QqOkI0sR2vFXUdCw==
-          =aLpU
-          -----END PGP PUBLIC KEY BLOCK-----
-          PGP
-          fpr="DD658F97BAE4D4FB7707B19668DC274ACB37F7D5"
-          subkey="8986143EB62E2E72"
-          gpg --batch --import "$GNUPGHOME/recipient.asc" >/dev/null 2>&1
-          actual="$(gpg --batch --with-colons --list-keys "$fpr" | awk -F: '$1=="fpr" {print $10;exit}')"
-          test "$actual" = "$fpr"
-          gpg --batch --with-colons --list-keys "$fpr" | awk -F: -v key="$subkey" -v now="$(date +%s)" '$1=="pub" {primary=($7=="" || $7==0 || $7>now)} $1=="sub" && $5==key && $12~/[eE]/ && ($7=="" || $7==0 || $7>now) {yes=1;print "Recipient encryption subkey unexpired, expiry:",($7=="" ? "none" : $7)} END{exit !(yes && primary)}'
+          sdk="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+          tools_dir="$(dirname "$(find "$sdk/build-tools" -type f -name apksigner | sort -V | tail -1)")"
+          cp "$tools_dir/lib/apksigner.jar" "$root/apksigner.jar"
+          cp "$tools_dir/aapt" "$tools_dir/zipalign" "$root/"
+          cat > "$RUNNER_TEMP/relaxia-transport.crt" <<'CERT'
+          -----BEGIN CERTIFICATE-----
+          MIIENzCCAp+gAwIBAgIUU0M4qOnspDXL5lN0rw5UGC06eTwwDQYJKoZIhvcNAQEL
+          BQAwKzEpMCcGA1UEAwwgUmVsYXhpYS0xMTUxLWVwaGVtZXJhbC10cmFuc3BvcnQw
+          HhcNMjYxMjI5MTYzOTI5WhcNMjYxMjMwMTYzOTI5WjArMSkwJwYDVQQDDCBSZWxh
+          eGlhLTExNTEtZXBoZW1lcmFsLXRyYW5zcG9ydDCCAaIwDQYJKoZIhvcNAQEBBQAD
+          ggGPADCCAYoCggGBANMpoinfZI3ih6HlUUKKEi4845C8opICUK+QEwzpHxTaZalj
+          8qVCtv7L6KZFJMKmwOH9TbB3Dj8PdryBpwC2YpY1vM9GcpSGYNWLBIt/UTr9OCKs
+          mij+yiyHN2XTE6aN56ftJjYdIfvqmye8qizf2m+BRlvXpy8LkqLBjRQh+GBic4+B
+          0rfyGWj6E7S9sFCuDiC7Efpz7WRwUDO602+dj9nSzkZ4gfPlSMKyLLjEGm+3AXfQ
+          UlPAMLHCRx+jHiy57w29O0AWaHYUhq6b5ZfcP5zo2KGX5TE/RM0e2dIfWzAwKKyg
+          6q2Otp34458ku6p0A7OqDMAqiZst45Neh2O6cc+vIFKC0HUboYoyegATqJkC/nIa
+          opf36SZ0GF/S8C7teUKTnJwVsfgBWnFG7WyGTc+mQJ0Rr0Hk3emIbKr38WdfS1uF
+          mNUq4HVa2JKHQFPOpAQv+X4PdT/VGFYpQ6Pno1g/cbUkuUzYMoA9ya40u7NY98rC
+          I4jteJ5f20T/+F/uYQIDAQABo1MwUTAdBgNVHQ4EFgQUoh/y1AA006bd0Fruewhy
+          g0UXkj8wHwYDVR0jBBgwFoAUoh/y1AA006bd0Fruewhyg0UXkj8wDwYDVR0TAQH/
+          BAUwAwEB/zANBgkqhkiG9w0BAQsFAAOCAYEAKKkKkSrLJw6UmM+lBUzatJZfUhOA
+          CedH+x+bvZRMUVF0x2daSNX6Kn03biNRLpTUxRihpa03z+dx7l//GYuflI1wqcOj
+          f8Hxovj8LrUD7ZEvzzzsC3hsAJOSW0+wWm5agaESOXDgxaB3oM41O2ZmTwQbULw0
+          MMLQJRSlAM9SGWAFo65EOfxnn71VFTMBqBj5oju3XD0QzCgYf8+Qh9QT2YSR+ohI
+          5912gAAaKvSNPEDOjHaySXXGoFf8H6Rs4nrOd7HVT5HUbGCEP6PB0+dfElH9Zsx0
+          rr5ISrCyfH1bss8YCmIdZxQNSZESN7XqIH5uhvEEzjPAlSYd2P7exU/0m6bYLZZ5
+          c58K9eXnLiJSslmRCoj+nP/0dHgt55UTKA7Foo9Mk+jIcBbA5Ooq0qi3qB2QE2Zj
+          tkwTChUmDhQCuTyLsz0jysNBeX4VRjApBc+v6rCDuCuINWzf/mWNjWYVN8ClKS6q
+          ak0rrDWHseXRjTGCQjRjELLUOYXmn/Kb6azV
+          -----END CERTIFICATE-----
+          CERT
+          test "$(openssl x509 -in "$RUNNER_TEMP/relaxia-transport.crt" -outform DER | sha256sum | cut -d ' ' -f 1)" = "f5748437a6df175a13f8296bf5721c9b91bed574e62126f019d11c8e50461771"
           tar -C "$root" -czf "$RUNNER_TEMP/relaxia-private-candidate.tar.gz" .
-          sha256sum "$RUNNER_TEMP/relaxia-private-candidate.tar.gz"
-          gpg --batch --yes --trust-model always --recipient "$fpr" --output "$RUNNER_TEMP/Relaxia-11.7.51-review-unsigned.tar.gz.gpg" --encrypt "$RUNNER_TEMP/relaxia-private-candidate.tar.gz"
-          test -s "$RUNNER_TEMP/Relaxia-11.7.51-review-unsigned.tar.gz.gpg"
-          packets="$(gpg --batch --list-only --list-packets "$RUNNER_TEMP/Relaxia-11.7.51-review-unsigned.tar.gz.gpg" 2>/dev/null || true)"
-          printf "%s\n" "$packets" | grep -i -F "keyid $subkey"
-          sha256sum "$RUNNER_TEMP/Relaxia-11.7.51-review-unsigned.tar.gz.gpg"
-          rm -rf "$root" "$RUNNER_TEMP/relaxia-private-candidate.tar.gz"
+          openssl cms -encrypt -binary -aes-256-cbc -in "$RUNNER_TEMP/relaxia-private-candidate.tar.gz" -outform DER -out "$RUNNER_TEMP/Relaxia-11.7.51-signing-transfer.cms" "$RUNNER_TEMP/relaxia-transport.crt"
+          test -s "$RUNNER_TEMP/Relaxia-11.7.51-signing-transfer.cms"
+          sha256sum "$RUNNER_TEMP/Relaxia-11.7.51-signing-transfer.cms"
+          rm -rf "$root" "$RUNNER_TEMP/relaxia-private-candidate.tar.gz" "$RUNNER_TEMP/relaxia-transport.crt"
       - name: Store encrypted review only, never plaintext APK
         uses: actions/upload-artifact@v4
         with:
-          name: Relaxia-11.7.51-BlueWhite-UNSIGNED-encrypted-review
-          path: ${{ runner.temp }}/Relaxia-11.7.51-review-unsigned.tar.gz.gpg
+          name: Relaxia-11.7.51-Original-Signing-Transfer
+          path: ${{ runner.temp }}/Relaxia-11.7.51-signing-transfer.cms
           if-no-files-found: error
           retention-days: 7
       - name: Remove transient release files
         if: always()
         run: |
-          rm -rf "$RUNNER_TEMP/relaxia-private-candidate" "$RUNNER_TEMP"/relaxia-gnupg.* "$RUNNER_TEMP/relaxia-private-candidate.tar.gz" "$RUNNER_TEMP/Relaxia-11.7.51-review-unsigned.tar.gz.gpg" app/build/outputs/apk/release
+          rm -rf "$RUNNER_TEMP/relaxia-private-candidate" "$RUNNER_TEMP"/relaxia-gnupg.* "$RUNNER_TEMP/relaxia-private-candidate.tar.gz" "$RUNNER_TEMP/Relaxia-11.7.51-signing-transfer.cms" app/build/outputs/apk/release
