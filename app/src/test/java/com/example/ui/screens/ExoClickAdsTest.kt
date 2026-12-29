@@ -39,6 +39,30 @@ class ExoClickAdsTest {
         assertFalse(session.takeReel(2,119999,120000))
         assertTrue(session.takeReel(2,120001,120000))
     }
+    @Test fun documentedConsentTransportNoAccountIdentifiers(){
+        val sample="CsampleBase64.Asegment" // synthetic, never sent to an ad server
+        val payload=exoNativePlacementPayload(sample,"Relaxia-Test/1.0")!!
+        val user=payload.getJSONObject("user")
+        val gdpr=user.getJSONObject("gdpr")
+        assertEquals(1,gdpr.getInt("gdpr"))
+        assertEquals(sample,gdpr.getString("consent"))
+        assertFalse(user.has("id"))
+        assertFalse(user.has("ip"))
+        assertFalse(user.has("el"))
+        assertFalse(user.has("referer"))
+        val zone=payload.getJSONArray("zones").getJSONObject(0)
+        assertEquals(EXO_HOME_ZONE,zone.getInt("id"))
+        assertEquals("101",zone.getString("block_ad_types"))
+        assertEquals(2,zone.getJSONObject("custom_targeting").getInt("ex_av"))
+        assertEquals("https://s.magsrv.com/v1/api.php",EXO_NATIVE_PLACEMENT_ENDPOINT)
+        assertEquals(EXO_VAST_TAG+"&gdpr=1&gdpr_consent="+sample,exoVastConsentCandidate(sample))
+        assertNull(exoNativePlacementPayload(null,"Relaxia-Test/1.0"))
+        assertNull(exoNativePlacementPayload("bad-token","Relaxia-Test/1.0"))
+        assertNull(exoNativePlacementPayload(sample,""))
+        assertNull(exoVastConsentCandidate(null))
+        assertNull(exoVastConsentCandidate("CsampleBase64.Asegment&gdpr=0"))
+        assertFalse(EXO_CMP_TRANSPORT_VERIFIED)
+    }
     @Test fun organicOrderAndFreeContentOnly(){
         val s=reelFeedSlots(20,emptyList(),6,setOf(6,12,18))
         assertEquals((0..19).toList(),s.filterIsInstance<ReelFeedSlot.Organic>().map{it.index})
