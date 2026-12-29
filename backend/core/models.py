@@ -741,3 +741,23 @@ class ReelPreference(models.Model):
     watch_seconds=models.PositiveIntegerField(default=0)
     class Meta:
         constraints=[models.UniqueConstraint(fields=['user','reel'],name='unique_reel_preference')]
+
+class CoinSaleInventory(models.Model):
+    """Non-withdrawable, unissued retail stock, independent of user wallets."""
+    key = models.CharField(max_length=32, primary_key=True, default="relaxia-retail", editable=False)
+    total_units = models.PositiveBigIntegerField(default=1000000, editable=False)
+    reserved_units = models.PositiveBigIntegerField(default=0, editable=False)
+    issued_units = models.PositiveBigIntegerField(default=0, editable=False)
+
+    @property
+    def available_units(self):
+        return self.total_units - self.reserved_units - self.issued_units
+
+    class Meta:
+        constraints = [
+            models.CheckConstraint(condition=Q(key="relaxia-retail"), name="coin_sale_single_stock"),
+            models.CheckConstraint(
+                condition=Q(total_units__gte=models.F("reserved_units")+models.F("issued_units")),
+                name="coin_sale_stock_not_overallocated",
+            ),
+        ]
