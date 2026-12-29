@@ -1,0 +1,218 @@
+name: Relaxia 11.7.50 integrated unsigned encrypted review
+on:
+  push:
+    branches: [review/relaxia-multilingual-studio-private-1150-20261229]
+permissions:
+  contents: read
+jobs:
+  test-only:
+    if: github.ref == 'refs/heads/review/relaxia-multilingual-studio-private-1150-20261229'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          java-version: '21'
+          distribution: temurin
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '9.3.1'
+      - name: Prepare Android SDK licenses and standard app inputs
+        run: |
+          export ANDROID_SDK_ROOT="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+          mkdir -p "$ANDROID_SDK_ROOT/licenses"
+          if [ -x "$ANDROID_SDK_ROOT/cmdline-tools/latest/bin/sdkmanager" ]; then
+            yes | "$ANDROID_SDK_ROOT/cmdline-tools/latest/bin/sdkmanager" --licenses || true
+          fi
+          test -f .env || cp .env.example .env
+          # Reuse the already-committed public Android Firebase client configuration
+          # (not a key store, not a server credential), without duplicating it.
+          python3 - <<'PY'
+          import json, pathlib, re, textwrap
+          p=pathlib.Path('app/google-services.json')
+          if not p.exists():
+              source=pathlib.Path('.github/workflows/build-apk.yml').read_text()
+              match=re.search(r"cat << 'EOF' > app/google-services\.json\n(.*?)^          EOF$", source, re.M|re.S)
+              assert match, 'standard public Firebase client metadata missing'
+              data=json.loads(textwrap.dedent(match.group(1)))
+              assert any(client['client_info']['android_client_info']['package_name']=='com.aistudio.layalilounge.x9m4kp' for client in data['client'])
+              p.write_text(json.dumps(data))
+          PY
+      - name: Verify all twelve locale catalogs cover the identical 888 resource keys
+        run: |
+          python3 - <<'PY'
+          import pathlib,re,xml.etree.ElementTree as ET
+          root=pathlib.Path('app/src/main/res')
+          files={'ar':root/'values/strings.xml',**{c:root/f'values-{c}/relaxia_ui.xml' for c in ['en','tr','de','fr','es','it','pt','ru','fa','ur','hi']}}
+          catalogs={}
+          for lang,p in files.items():
+              nodes=[n for n in ET.parse(p).getroot().findall('string') if n.attrib.get('name','').startswith('ui_')]
+              assert len(nodes)==888 and len({n.attrib['name'] for n in nodes})==888,(lang,len(nodes))
+              catalogs[lang]={n.attrib['name']:n for n in nodes}
+          baseline=catalogs['en']
+          placeholders=re.compile(r'%(?:\d+\$)?(?:0\d+)?[sd]|%%')
+          for lang,cat in catalogs.items():
+              assert set(cat)==set(baseline),lang
+              for key,node in cat.items():
+                  value=node.text or ''
+                  ref=baseline[key].text or ''
+                  assert value.strip(),(lang,key,'empty')
+                  # Arabic uses a native percent sign in the two upload-progress resources.
+                  if lang!='ar':
+                      assert sorted(placeholders.findall(value))==sorted(placeholders.findall(ref)),(lang,key,'placeholder format')
+                  assert node.attrib.get('formatted')==baseline[key].attrib.get('formatted'),(lang,key,'format flag')
+                  assert value.endswith('\\u0020')==ref.endswith('\\u0020'),(lang,key,'trailing whitespace')
+              print(lang, len(cat), 'resource keys verified')
+          privacy_files={c:root/('values' if c=='ar' else f'values-{c}')/'relaxia_privacy.xml' for c in files}
+          privacy_catalogs={}
+          for lang,p in privacy_files.items():
+              nodes=[n for n in ET.parse(p).getroot().findall('string') if n.attrib.get('name','').startswith('privacy_')]
+              assert len(nodes)==26 and len({n.attrib['name'] for n in nodes})==26,(lang,len(nodes))
+              privacy_catalogs[lang]={n.attrib['name']:n for n in nodes}
+          for lang,cat in privacy_catalogs.items():
+              assert set(cat)==set(privacy_catalogs['en']),lang
+              for key,node in cat.items():
+                  assert (node.text or '').strip(),(lang,key,'empty privacy copy')
+              print(lang, len(cat), 'corrected privacy keys verified')
+          call_catalogs={}
+          for lang in files:
+              p=root/('values' if lang=='ar' else f'values-{lang}')/'relaxia_call_errors.xml'
+              nodes=ET.parse(p).getroot().findall('string')
+              assert len(nodes)==9 and len({n.attrib['name'] for n in nodes})==9,(lang,len(nodes))
+              call_catalogs[lang]={n.attrib['name']:n for n in nodes}
+          for lang,cat in call_catalogs.items():
+              assert set(cat)==set(call_catalogs['en']),lang
+              assert all((n.text or '').strip() for n in cat.values()),lang
+              print(lang, len(cat), 'call error keys verified')
+          reel_catalogs={}
+          for lang in files:
+              p=root/('values' if lang=='ar' else f'values-{lang}')/'relaxia_reel_controls.xml'
+              nodes=ET.parse(p).getroot().findall('string')
+              assert len(nodes)==10 and len({n.attrib['name'] for n in nodes})==10,(lang,len(nodes))
+              reel_catalogs[lang]={n.attrib['name']:n for n in nodes}
+          for lang,cat in reel_catalogs.items():
+              assert set(cat)==set(reel_catalogs['en']),lang
+              assert all((n.text or '').strip() for n in cat.values()),lang
+              print(lang, len(cat), 'reel control/error keys verified')
+          PY
+      - name: Test localized real login and resource switching without production network
+        run: |
+          gradle :app:testDebugUnitTest --tests com.example.ui.screens.RelaxiaLanguageTest --tests com.example.ui.screens.ReferenceDesignTest --tests com.example.ui.screens.RelaxiaPrivacyPanelTest --tests com.example.ui.screens.StudioUxReviewTest --tests com.example.ui.screens.StudioRealtimeUxTest --tests com.example.ui.screens.PrivateCallRecoveryTest --tests com.example.ui.screens.PrivateCallVisualPresentationTest --tests com.example.ui.screens.LiveRoomEndDialogTest --tests com.example.ui.screens.PublicationCommentsSheetTest --tests com.example.ui.screens.StoreWalletVisualTest --tests com.example.ui.screens.WithdrawalFormTest --tests com.example.ui.screens.SponsorEligibilityAndPaymentStatusTest --tests com.example.data.api.CallAvailabilityErrorTest --tests com.example.ui.screens.LiveControlsRecoveryTest --tests com.example.ui.screens.ReelOverlayLayoutTest -PLAYALI_API_URL=https://qa.invalid -PRELAXIA_UNSIGNED_BUILD=true --no-daemon --stacktrace
+
+      - name: Verify all selected test suites completed with no failures or skips
+        run: |
+          python3 - <<'PY'
+          import pathlib, xml.etree.ElementTree as ET
+          p=pathlib.Path('app/build/test-results/testDebugUnitTest')
+          files=list(p.glob('TEST-*.xml'))
+          assert len(files)>=15, len(files)
+          count=0
+          for file in files:
+              t=ET.parse(file).getroot()
+              assert all(int(t.attrib[k])==0 for k in ('failures','errors','skipped')),file
+              count+=int(t.attrib['tests'])
+          print('Verified',count,'tests,',len(files),'suites; no failures, errors or skips.')
+          PY
+      - name: Build unsigned candidate with API and website gates false
+        run: |
+          gradle :app:assembleRelease -PLAYALI_API_URL=https://relaxia-mobile-production.up.railway.app -PRELAXIA_API_DOMAIN_VERIFIED=false -PRELAXIA_WEBSITE_VERIFIED=false -PRELAXIA_UNSIGNED_BUILD=true -PRELAXIA_NATIVE_LIVE_POC=false --no-daemon --stacktrace
+          python3 - <<'PY'
+          import pathlib,json,zipfile,os
+          root=pathlib.Path('app/build/outputs/apk/release')
+          meta=json.loads((root/'output-metadata.json').read_text()); element=meta['elements'][0]
+          assert meta['applicationId']=='com.aistudio.layalilounge.x9m4kp'
+          assert element['versionCode']==91 and element['versionName']=='11.7.50'
+          apk=root/'app-release-unsigned.apk'
+          assert apk.is_file() and apk.stat().st_size>1000000
+          with zipfile.ZipFile(apk) as z:
+              assert z.testzip() is None
+              dex=b''.join(z.read(p) for p in z.namelist() if p.startswith('classes') and p.endswith('.dex'))
+              for url in ['https://api.relaxiaapp.com','https://relaxia-mobile-production.up.railway.app']:
+                  assert url.encode() in dex
+              assert os.environ['GITHUB_SHA'][:12].encode() in dex
+          cfg=[p for p in pathlib.Path('app/build/generated').rglob('BuildConfig.java') if 'release' in p.parts and p.parent.name=='example']
+          assert len(cfg)==1
+          text=cfg[0].read_text()
+          assert 'RELAXIA_API_DOMAIN_VERIFIED = false' in text
+          assert 'RELAXIA_WEBSITE_VERIFIED = false' in text
+          assert 'LAYALI_API_URL = "https://relaxia-mobile-production.up.railway.app"' in text
+          print('Verified 11.7.50/code91, exact production package, API alias gate OFF, website gate OFF')
+          PY
+      - name: Verify release manifest and confirm APK is unsigned
+        run: |
+          set -euo pipefail
+          umask 077
+          root="$RUNNER_TEMP/relaxia-private-candidate"
+          mkdir -m 700 "$root"
+          sdk="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+          tools_dir="$(dirname "$(find "$sdk/build-tools" -type f -name apksigner | sort -V | tail -1)")"
+          test -x "$tools_dir/apksigner" && test -x "$tools_dir/aapt"
+          unsigned="app/build/outputs/apk/release/app-release-unsigned.apk"
+          if "$tools_dir/apksigner" verify "$unsigned" > /dev/null 2>&1; then
+            echo 'Unexpected valid signature: refusing artifact'; exit 1
+          fi
+          apk="$root/Relaxia-11.7.50-Integrated-Review-UNSIGNED-NOT-INSTALLABLE.apk"
+          cp "$unsigned" "$apk"
+          "$tools_dir/aapt" dump badging "$apk" > "$RUNNER_TEMP/relaxia-badging.txt"
+          head -1 "$RUNNER_TEMP/relaxia-badging.txt" > "$root/manifest-badging.txt"
+          grep -F "package: name='com.aistudio.layalilounge.x9m4kp' versionCode='91' versionName='11.7.50'" "$root/manifest-badging.txt"
+          rm "$RUNNER_TEMP/relaxia-badging.txt"
+          export CANDIDATE_DIR="$root"
+          python3 - <<'PY'
+          import pathlib,os,json,hashlib
+          root=pathlib.Path(os.environ['CANDIDATE_DIR'])
+          apk,=root.glob('*.apk')
+          info={'package':'com.aistudio.layalilounge.x9m4kp','version':'11.7.50','version_code':91,'revision':os.environ['GITHUB_SHA'],'api_origin':'https://relaxia-mobile-production.up.railway.app','api_gate':False,'website_gate':False,'status':'unsigned_review_only','signed':False,'certificate_sha256':None,'reason':'original_signer_unavailable','apk_name':apk.name,'apk_bytes':apk.stat().st_size,'apk_sha256':hashlib.sha256(apk.read_bytes()).hexdigest(),'recipient_fingerprint':'DD658F97BAE4D4FB7707B19668DC274ACB37F7D5'}
+          (root/'candidate-verification.json').write_text(json.dumps(info,indent=2)+'\n')
+          print('Verified unsigned review candidate not installable:',json.dumps(info))
+          PY
+      - name: Encrypt candidate solely to verified user-controlled public key
+        run: |
+          set -euo pipefail
+          umask 077
+          root="$RUNNER_TEMP/relaxia-private-candidate"
+          export GNUPGHOME="$(mktemp -d "$RUNNER_TEMP/relaxia-gnupg.XXXXXX")"
+          trap 'rm -rf "$GNUPGHOME"' EXIT
+          cat > "$GNUPGHOME/recipient.asc" <<'PGP'
+          -----BEGIN PGP PUBLIC KEY BLOCK-----
+          
+          mDMEazAhYhYJKwYBBAHaRw8BAQdAgyY2qTD6Dgzr4kHVnTSGkX9M1d3/iWVup/hp
+          TOcJM/S0HlJlbGF4aWEgQmFja3VwIDIwMjYxMjI2LTIzMTg0NYiuBBMWCgBWFiEE
+          3WWPl7rk1Pt3B7GWaNwnSss399UFAmswIWIbFIAAAAAABAAObWFudTIsMi41KzEu
+          MTEsMywyAhsDBQsJCAcCAiICBhUKCQgLAgMWAgECHgcCF4AACgkQaNwnSss399Uq
+          LQEAnyDNdbaie1mDhmiTcKDrch8RABRyR1A666jiIuWsbxMA/31aqX6m7mnxCv/h
+          4oI4lxj5tKcooUzJEm9Gb6/KezMNuDgEazAhYhIKKwYBBAGXVQEFAQEHQO4rDHS5
+          1KcN82Fk+XquF/wiiRHf5OoSz+NrG2eu5aNlAwEIB4iUBBgWCgA8FiEE3WWPl7rk
+          1Pt3B7GWaNwnSss399UFAmswIWIbFIAAAAAABAAObWFudTIsMi41KzEuMTEsMywy
+          AhsMAAoJEGjcJ0rLN/fV6eEBAL9FApC1Jw/EM+0deU0idB7LF58P0dtybXUPF5xH
+          6NVuAP9APZxzca5zQv5VgLaiMeTWnOvxV7QqOkI0sR2vFXUdCw==
+          =aLpU
+          -----END PGP PUBLIC KEY BLOCK-----
+          PGP
+          fpr="DD658F97BAE4D4FB7707B19668DC274ACB37F7D5"
+          subkey="8986143EB62E2E72"
+          gpg --batch --import "$GNUPGHOME/recipient.asc" >/dev/null 2>&1
+          actual="$(gpg --batch --with-colons --list-keys "$fpr" | awk -F: '$1=="fpr" {print $10;exit}')"
+          test "$actual" = "$fpr"
+          gpg --batch --with-colons --list-keys "$fpr" | awk -F: -v key="$subkey" -v now="$(date +%s)" '$1=="pub" {primary=($7=="" || $7==0 || $7>now)} $1=="sub" && $5==key && $12~/[eE]/ && ($7=="" || $7==0 || $7>now) {yes=1;print "Recipient encryption subkey unexpired, expiry:",($7=="" ? "none" : $7)} END{exit !(yes && primary)}'
+          tar -C "$root" -czf "$RUNNER_TEMP/relaxia-private-candidate.tar.gz" .
+          sha256sum "$RUNNER_TEMP/relaxia-private-candidate.tar.gz"
+          gpg --batch --yes --trust-model always --recipient "$fpr" --output "$RUNNER_TEMP/Relaxia-11.7.50-review-unsigned.tar.gz.gpg" --encrypt "$RUNNER_TEMP/relaxia-private-candidate.tar.gz"
+          test -s "$RUNNER_TEMP/Relaxia-11.7.50-review-unsigned.tar.gz.gpg"
+          packets="$(gpg --batch --list-only --list-packets "$RUNNER_TEMP/Relaxia-11.7.50-review-unsigned.tar.gz.gpg" 2>/dev/null || true)"
+          printf "%s\n" "$packets" | grep -i -F "keyid $subkey"
+          sha256sum "$RUNNER_TEMP/Relaxia-11.7.50-review-unsigned.tar.gz.gpg"
+          rm -rf "$root" "$RUNNER_TEMP/relaxia-private-candidate.tar.gz"
+      - name: Store encrypted review only, never plaintext APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: Relaxia-11.7.50-Integrated-UNSIGNED-encrypted-review
+          path: ${{ runner.temp }}/Relaxia-11.7.50-review-unsigned.tar.gz.gpg
+          if-no-files-found: error
+          retention-days: 7
+      - name: Remove transient release files
+        if: always()
+        run: |
+          rm -rf "$RUNNER_TEMP/relaxia-private-candidate" "$RUNNER_TEMP"/relaxia-gnupg.* "$RUNNER_TEMP/relaxia-private-candidate.tar.gz" "$RUNNER_TEMP/Relaxia-11.7.50-review-unsigned.tar.gz.gpg" app/build/outputs/apk/release
