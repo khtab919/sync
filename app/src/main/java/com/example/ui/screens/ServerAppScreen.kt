@@ -776,11 +776,22 @@ internal fun ServerAppScreenContent(baseUrl: String, testApi: LayaliApi? = null)
     var exoLocalDenied by remember(signedIn,sponsorAccountId,exoDenialKey) { mutableStateOf(exoPrefs.getBoolean(exoDenialKey,false)) }
     var exoBusy by remember(signedIn,sponsorAccountId) { mutableStateOf(false) }
     var exoError by remember(signedIn,sponsorAccountId) { mutableStateOf(false) }
+    val cmpState by ExoCmpConsent.state.collectAsState()
+    var cmpPending by remember(signedIn,sponsorAccountId) { mutableStateOf(false) }
+    val exoCmpCanServe=EXO_CMP_TRANSPORT_VERIFIED && cmpState.eligible
     val exoConsent=if(exoLocalDenied) false else exoConfig.consent
     val exoSession = remember(signedIn,sponsorAccountId) { ExoClickSession() }
     fun exoChoose(accepted:Boolean) {
         val session=api.token ?: return
         if(testApi!=null || sponsorAccountId<=0 || exoBusy) return
+        if(accepted && !cmpState.eligible) {
+            // No old terms or account age declaration is substituted for SDK consent.
+            val activity=context as? android.app.Activity ?: return
+            cmpPending=true
+            ExoCmpConsent.open(activity)
+            return
+        }
+        if(!accepted) cmpPending=false
         if(!accepted) {
             exoLocalDenied=true
             exoPrefs.edit().putBoolean(exoDenialKey,true).commit()
@@ -802,6 +813,12 @@ internal fun ServerAppScreenContent(baseUrl: String, testApi: LayaliApi? = null)
             } catch(e:CancellationException){throw e}
             catch(_:Exception){if(api.token==session){exoError=true;exoConfig=exoConfig.copy(enabled=false)}}
             finally { if(api.token==session) exoBusy=false }
+        }
+    }
+    LaunchedEffect(cmpPending,cmpState.eligible,exoBusy,foreground,signedIn,sponsorAccountId) {
+        if(cmpPending && cmpState.eligible && !exoBusy && foreground && signedIn && sponsorAccountId>0 && exoConfig.eligible) {
+            cmpPending=false
+            exoChoose(true)
         }
     }
     LaunchedEffect(screen,signedIn,sponsorAccountId,foreground) {
@@ -1415,8 +1432,8 @@ internal fun ServerAppScreenContent(baseUrl: String, testApi: LayaliApi? = null)
                 if (fullScreenReels) {
                     val reelRows = validRowsForReels
                     val campaigns = if (sponsorEligibleReels && !savedReels && directReel.isBlank() && (selectedReelId <= 0 || reelResumeId == selectedReelId)) reelSponsors else emptyList()
-                    val exoAfter = remember(reelRows,exoConfig,exoConsent,sponsorEligibleReels,savedReels,directReel,selectedReelId) {
-                        if(exoConfig.enabled && exoConsent==true && sponsorEligibleReels && !savedReels &&
+                    val exoAfter = remember(reelRows,exoConfig,exoConsent,exoCmpCanServe,sponsorEligibleReels,savedReels,directReel,selectedReelId) {
+                        if(exoCmpCanServe && exoConfig.enabled && exoConsent==true && sponsorEligibleReels && !savedReels &&
                             directReel.isBlank() && selectedReelId<=0 && reelRows.size>=exoConfig.minimum)
                             (exoConfig.every until reelRows.size step exoConfig.every).filter { exoEligibleReel(reelRows[it]) }.toSet()
                         else emptySet()
@@ -1588,7 +1605,7 @@ internal fun ServerAppScreenContent(baseUrl: String, testApi: LayaliApi? = null)
                                         onOwner={ photo.positiveServerId("owner_id")?.let { showCreator(it) } })
                                 }
                             }
-                            if(exoConfig.enabled && exoConsent==true && foreground && homePhotos.size>=4 && photoIndex==2) item(key="exo_native_home") {
+                            if(exoCmpCanServe && exoConfig.enabled && exoConsent==true && foreground && homePhotos.size>=4 && photoIndex==2) item(key="exo_native_home") {
                                 val visible by remember(mainListState) { derivedStateOf {
                                     mainListState.layoutInfo.visibleItemsInfo.any{ it.key=="exo_native_home" &&
                                         it.offset>=mainListState.layoutInfo.viewportStartOffset &&
