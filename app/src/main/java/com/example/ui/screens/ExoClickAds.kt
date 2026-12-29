@@ -70,8 +70,8 @@ internal fun exoEligibleReel(row: JSONObject): Boolean = row.positiveServerId("i
 internal const val EXO_NATIVE_PLACEMENT_ENDPOINT = "https://s.magsrv.com/v1/api.php"
 internal fun exoNativePlacementPayload(tcString: String?, userAgent: String): JSONObject? {
     val tc=tcString ?: return null
-    if(tc.length !in 10..16000 || !tc.matches(Regex("[A-Za-z0-9_-]+(?:\\\\.[A-Za-z0-9_-]+)+"))) return null
-    if(userAgent.isBlank() || userAgent.length>512 || userAgent.any{it=='\\r'||it=='\\n'}) return null
+    if(tc.length !in 10..16000 || !tc.matches(Regex("[A-Za-z0-9_-]+(?:\\.[A-Za-z0-9_-]+)+"))) return null
+    if(userAgent.isBlank() || userAgent.length>512 || userAgent.any{it=='\r'||it=='\n'}) return null
     return JSONObject().put("user",JSONObject()
         .put("ua",userAgent)
         .put("window_orientation","portrait")
@@ -83,7 +83,7 @@ internal fun exoNativePlacementPayload(tcString: String?, userAgent: String): JS
 }
 internal fun exoVastConsentCandidate(tcString:String?): String? {
     val tc=tcString ?: return null
-    if(tc.length !in 10..16000 || !tc.matches(Regex("[A-Za-z0-9_-]+(?:\\\\.[A-Za-z0-9_-]+)+"))) return null
+    if(tc.length !in 10..16000 || !tc.matches(Regex("[A-Za-z0-9_-]+(?:\\.[A-Za-z0-9_-]+)+"))) return null
     return EXO_VAST_TAG+"&gdpr=1&gdpr_consent="+tc
 }
 
