@@ -1,6 +1,7 @@
 import os, secrets, hashlib, uuid
 from contextlib import asynccontextmanager
-from fastapi import FastAPI, HTTPException, Header
+from fastapi import FastAPI, HTTPException, Header, Depends, Request
+from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 from psycopg_pool import ConnectionPool
 from psycopg.errors import UniqueViolation
@@ -50,7 +51,22 @@ def health():
         c.execute("SELECT 1")
     return {"status":"ok"}
 
-@app.post("/api/register",status_code=201)
+class RegistrationPaused(Exception):
+    pass
+
+def require_registration_open():
+    # Fail closed except an explicit deployment operator decision to reopen.
+    if os.environ.get("RELAXIA_REGISTRATION_PAUSED", "1") != "0":
+        raise RegistrationPaused()
+
+@app.exception_handler(RegistrationPaused)
+async def registration_paused_response(request: Request, exc: RegistrationPaused):
+    return JSONResponse(status_code=503, content={
+        "error": "registration_paused",
+        "message": "إنشاء حساب جديد متوقف مؤقتًا. يمكنك تسجيل الدخول إلى حسابك الحالي."
+    })
+
+@app.post("/api/register",status_code=201,dependencies=[Depends(require_registration_open)])
 def register(body: Registration):
     email=body.email.strip().lower()
     if email.count("@") != 1 or not all(email.split("@")):

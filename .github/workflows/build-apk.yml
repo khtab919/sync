@@ -12,6 +12,7 @@ permissions:
 
 jobs:
   build-apk:
+    if: github.ref != 'refs/heads/review/relaxia-secondary-registration-pause-20261229' && github.head_ref != 'review/relaxia-secondary-registration-pause-20261229'
     runs-on: ubuntu-latest
     steps:
       - name: Checkout Source Code

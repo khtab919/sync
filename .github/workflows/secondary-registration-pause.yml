@@ -1,0 +1,33 @@
+name: Secondary FastAPI registration-only pause
+on:
+  push:
+    branches: [review/relaxia-secondary-registration-pause-20261229]
+permissions:
+  contents: read
+jobs:
+  fixture-only:
+    runs-on: ubuntu-24.04
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: fixture
+          POSTGRES_PASSWORD: fixture-only-password
+          POSTGRES_DB: relaxia_secondary_fixture
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U fixture -d relaxia_secondary_fixture"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      DATABASE_URL: postgresql://fixture:fixture-only-password@localhost:5432/relaxia_secondary_fixture
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install -r railway-backend/requirements.txt httpx==0.28.1
+      - run: cd railway-backend && python -m unittest test_registration_pause -v
