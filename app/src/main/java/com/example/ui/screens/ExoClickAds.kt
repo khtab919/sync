@@ -63,6 +63,30 @@ internal fun exoEligibleReel(row: JSONObject): Boolean = row.positiveServerId("i
     row.opt("locked") == false && !row.optBoolean("owner_only") && row.optInt("price_cents",-1) == 0 &&
     secureSponsorUrl(row.optString("video_url")) != null
 
+// Documented ExoClick TCF transport. Actual network requests are gated independently
+// until the provider's native/VAST acceptance is proven on a device.
+// https://docs.exoclick.com/exoclick-docs/iab-tcf
+// https://docs.exoclick.com/api/ad-placement-api/ad-plac-request
+internal const val EXO_NATIVE_PLACEMENT_ENDPOINT = "https://s.magsrv.com/v1/api.php"
+internal fun exoNativePlacementPayload(tcString: String?, userAgent: String): JSONObject? {
+    val tc=tcString ?: return null
+    if(tc.length !in 10..16000 || !tc.matches(Regex("[A-Za-z0-9_-]+(?:\\\\.[A-Za-z0-9_-]+)+"))) return null
+    if(userAgent.isBlank() || userAgent.length>512 || userAgent.any{it=='\\r'||it=='\\n'}) return null
+    return JSONObject().put("user",JSONObject()
+        .put("ua",userAgent)
+        .put("window_orientation","portrait")
+        .put("gdpr",JSONObject().put("gdpr",1).put("consent",tc)))
+        .put("zones",org.json.JSONArray().put(JSONObject()
+            .put("id",EXO_HOME_ZONE)
+            .put("block_ad_types","101")
+            .put("custom_targeting",JSONObject().put("ex_av",2))))
+}
+internal fun exoVastConsentCandidate(tcString:String?): String? {
+    val tc=tcString ?: return null
+    if(tc.length !in 10..16000 || !tc.matches(Regex("[A-Za-z0-9_-]+(?:\\\\.[A-Za-z0-9_-]+)+"))) return null
+    return EXO_VAST_TAG+"&gdpr=1&gdpr_consent="+tc
+}
+
 // Official ExoClick SFW signal. This container contains no application session,
 // account ID, contact info or content URLs. No ad can load in fixture tests.
 internal fun exoHomeHtml() = """<!doctype html><html><head><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="referrer" content="no-referrer"></head>
