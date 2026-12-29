@@ -41,8 +41,8 @@ android {
     buildConfigField("boolean", "RELAXIA_API_DOMAIN_VERIFIED", apiDomainVerified.toString())
     buildConfigField("boolean", "RELAXIA_WEBSITE_VERIFIED", websiteVerified.toString())
 
-    versionCode = 87
-    versionName = "11.7.46"
+    versionCode = 90
+    versionName = "11.7.49"
     val revision = providers.environmentVariable("GITHUB_SHA").orElse("local").get().take(12)
     buildConfigField("String", "BUILD_REVISION", "\"$revision\"")
 
