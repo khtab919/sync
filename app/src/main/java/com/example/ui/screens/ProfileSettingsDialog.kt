@@ -107,8 +107,7 @@ fun ProfileSettingsDialog(
                 when (page) {
                     ProfileSettingsPage.HOME -> {
                         item {
-                            Text(
-                                "إعدادات واضحة ومنفصلة حتى لا تتزاحم الخيارات في صفحة الملف الشخصي.",
+                            Text(uiText(com.example.R.string.ui_profile_settings_explain),
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 style = MaterialTheme.typography.bodyMedium
                             )
@@ -122,7 +121,7 @@ fun ProfileSettingsDialog(
                     }
                     ProfileSettingsPage.CHAT -> {
                         item {
-                            Text("حددي مبلغاً ثابتاً لفتح المحادثة معك. يظهر السعر قبل محاولة المراسلة.", style = MaterialTheme.typography.bodyMedium)
+                            Text(uiText(com.example.R.string.ui_profile_chat_rate_explain), style = MaterialTheme.typography.bodyMedium)
                         }
                         item {
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
@@ -134,8 +133,8 @@ fun ProfileSettingsDialog(
                             OutlinedTextField(
                                 value = priceText,
                                 onValueChange = { priceText = it.filter(Char::isDigit).take(4) },
-                                label = { Text("سعر فتح الدردشة بالدولار") },
-                                supportingText = { Text("من 1 إلى 5000 دولار • مرة واحدة عند فتح المحادثة") },
+                                label = { Text(uiText(com.example.R.string.ui_profile_chat_usd)) },
+                                supportingText = { Text(uiText(com.example.R.string.ui_profile_chat_usd_range)) },
                                 isError = paidChat && (price == null || price !in 1..5000),
                                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                                 singleLine = true,
@@ -143,8 +142,7 @@ fun ProfileSettingsDialog(
                             )
                         }
                         item {
-                            Text(
-                                "يجب تأكيد الدفع من الخادم قبل فتح الرسائل. رفع صورة إيصال وحده لا يعني نجاح الدفع.",
+                            Text(uiText(com.example.R.string.ui_profile_chat_payment_notice),
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 style = MaterialTheme.typography.bodySmall
                             )
@@ -152,7 +150,7 @@ fun ProfileSettingsDialog(
                     }
                     ProfileSettingsPage.FRAMES -> {
                         item {
-                            Text("تتطور أشكال الإطارات مع المستوى: معدني، وردي، هندسي، نجمي، متوهج ثم ألماسي. الحركة مخصصة للعرض الكبير لتوفير البطارية.", style = MaterialTheme.typography.bodyMedium)
+                            Text(uiText(com.example.R.string.ui_profile_frames_explain), style = MaterialTheme.typography.bodyMedium)
                         }
                         items(AvatarFrameCatalog.frames, key = { it.id }) { frame ->
                             val unlocked = isAdmin || userProfile.level >= frame.minLevel

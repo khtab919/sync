@@ -161,7 +161,7 @@ internal fun StudioLocalMedia(raw:String,reel:Boolean,frame:Bitmap?,modifier:Mod
 internal fun StudioVideoPlayer(raw:String,start:Int,end:Int,modifier:Modifier=Modifier){
     var error by remember(raw){mutableStateOf(false)}
     var player by remember(raw){mutableStateOf<VideoView?>(null)}
-    if(error)Text("تعذّرت المعاينة. اختر فيديو MP4 صالحًا.",color=MaterialTheme.colorScheme.error)
+    if(error)Text(uiText(com.example.R.string.ui_studio_preview_error),color=MaterialTheme.colorScheme.error)
     AndroidView(factory={ctx->VideoView(ctx).apply{
         val controls=MediaController(ctx);controls.setAnchorView(this);setMediaController(controls)
         setOnPreparedListener{seekTo(start*1000);this@apply.start();controls.show()}

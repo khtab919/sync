@@ -156,14 +156,14 @@ internal fun CommerceScreen(api: LayaliApi, kind: String, back: () -> Unit) {
             if(busy) LuxuryLoadingStatus(uiText(com.example.R.string.ui_loading))
             if(note.isNotBlank()) Text(localizedAppNotice(note), color = MaterialTheme.colorScheme.primary)
             if(kind == "شحن الرصيد") {
-                Text("USDT · BEP20 فقط", style = MaterialTheme.typography.titleLarge)
-                Text("عروض الشحن: 25 USDT مع 4% رصيد إضافي، و50 مع 6%، و100 مع 8%. المكافأة تعتمد مع الدفع.")
-                Text("يُضاف الرصيد بعد تحقق الإدارة من التحويل الفعلي. صورة الإيصال وحدها لا تكفي للاعتماد. 1 USDT = 1 دولار رصيد داخلي.")
+                Text(uiText(com.example.R.string.ui_bep20_title), style = MaterialTheme.typography.titleLarge)
+                Text(uiText(com.example.R.string.ui_topup_offers))
+                Text(uiText(com.example.R.string.ui_topup_manual_notice))
                 ReferenceImage(info.optString("qr_url"), Modifier.fillMaxWidth().height(245.dp))
                 Text(info.optString("address"), style = MaterialTheme.typography.bodyMedium)
                 OutlinedButton(onClick = { (context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText("USDT BEP20", info.optString("address"))); note = "تم نسخ عنوان المحفظة." }, enabled = info.has("address")) { Text(uiText(com.example.R.string.ui_copy_address)) }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { listOf("10", "25", "50").forEach { p -> FilterChip(price == p, { price = p }, label = { Text("$p USDT") }) } }
-                OutlinedTextField(price, { price = it }, label = { Text("المبلغ المحوّل USDT") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(price, { price = it }, label = { Text(uiText(com.example.R.string.ui_usdt_amount_transferred)) }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.fillMaxWidth())
                 OutlinedTextField(tx, { tx = it.trim() }, label = { Text(uiText(com.example.R.string.ui_transaction_id)) }, modifier = Modifier.fillMaxWidth())
                 OutlinedButton(onClick = { picker.launch("image/*") }, enabled = !busy) { Text(if(receipt.isBlank()) uiText(com.example.R.string.ui_payment_proof) else uiText(com.example.R.string.ui_replace_receipt)) }
                 if(receiptUrl.isNotBlank()) ReferenceImage(receiptUrl, Modifier.fillMaxWidth().height(160.dp))
@@ -171,25 +171,25 @@ internal fun CommerceScreen(api: LayaliApi, kind: String, back: () -> Unit) {
                     val value = BigDecimal(price.trim()).movePointRight(2).intValueExact()
                     api.request("/api/topups", "POST", JSONObject().put("amount_cents", value).put("transaction_hash", tx).put("receipt_id", receipt))
                     receipt = ""; receiptUrl = ""; tx = ""; refresh(); note = "أُرسل طلب الشحن إلى الإدارة. لم يُعتمد الرصيد بعد."
-                } }, enabled = !busy && receipt.isNotBlank() && tx.isNotBlank(), modifier = Modifier.fillMaxWidth()) { Text("إرسال الدفع للتحقق") }
+                } }, enabled = !busy && receipt.isNotBlank() && tx.isNotBlank(), modifier = Modifier.fillMaxWidth()) { Text(uiText(com.example.R.string.ui_submit_payment_review)) }
             } else if(kind == "تفعيل البائع") {
-                Text("النشر متاح لجميع الحسابات النشطة دون تفعيل بائع. هذه الاستمارة اختيارية لطلب مراجعة وضع الحساب لدى الإدارة.")
-                OutlinedTextField(description, { description = it.take(1000) }, label = { Text("نوع المحتوى والخدمات التي تريد تقديمها") }, minLines = 5, modifier = Modifier.fillMaxWidth())
-                Button(onClick = { perform { api.request("/api/seller-requests", "POST", JSONObject().put("description", description)); description = ""; refresh(); note = "تم تقديم طلبك للمراجعة." } }, enabled = !busy && description.trim().length >= 10) { Text("تقديم طلب تفعيل البائع") }
+                Text(uiText(com.example.R.string.ui_seller_request_explain))
+                OutlinedTextField(description, { description = it.take(1000) }, label = { Text(uiText(com.example.R.string.ui_seller_content_kind)) }, minLines = 5, modifier = Modifier.fillMaxWidth())
+                Button(onClick = { perform { api.request("/api/seller-requests", "POST", JSONObject().put("description", description)); description = ""; refresh(); note = "تم تقديم طلبك للمراجعة." } }, enabled = !busy && description.trim().length >= 10) { Text(uiText(com.example.R.string.ui_seller_activation_request)) }
             } else {
                 RewardWheel(info.optJSONArray("prizes"), wheelRotation)
-                Text("لفة مدفوعة من الرصيد. راجع السعر واحتمالات الجوائز قبل التأكيد.")
+                Text(uiText(com.example.R.string.ui_wheel_payment_notice))
                 if(info.optBoolean("enabled")) {
                     Text("سعر اللفة: ${info.optLong("cost_cents")} كوين")
                     if(info.optBoolean("first_spin_guaranteed")) Text("أول لفة: جائزة ${info.optLong("first_reward_cents")} كوين مضمونة.")
                     if(info.optLong("price_step_cents") > 0L) Text("يزيد سعر اللفة ${info.optLong("price_step_cents")} كوين حتى ${info.optLong("maximum_cost_cents")} كوين.",style=MaterialTheme.typography.bodySmall)
                     else Text("سعر اللفة ثابت: ${info.optLong("cost_cents")} كوين.",style=MaterialTheme.typography.bodySmall)
                     if(info.optLong("grand_unlock_spend_cents") > 0L && !info.optBoolean("grand_unlocked")) Text("بعض الجوائز تُفتح بعد إنفاق ${info.optLong("grand_unlock_spend_cents")} كوين. إنفاقك: ${info.optLong("spent_cents")} كوين.",style=MaterialTheme.typography.bodySmall)
-                    TextButton({ showRules = !showRules }) { Text("القواعد والاحتمالات") }
+                    TextButton({ showRules = !showRules }) { Text(uiText(com.example.R.string.ui_wheel_rules)) }
                     val prizes = info.optJSONArray("prizes")
                     if(showRules && prizes != null) for(i in 0 until prizes.length()) { val p = prizes.getJSONObject(i); Text("${if(p.optLong("amount_cents")==0L) "بدون جائزة · حاول مجددًا" else "${p.optLong("amount_cents")} كوين"} · احتمال ${p.optString("chance_percent")}%") }
-                    Button(onClick = { confirmSpin = true }, enabled = !busy) { Text("لف العجلة — خصم من الرصيد") }
-                } else Text("العجلة غير مفعّلة حتى تحدد الإدارة سعر اللفة والجوائز واحتمالاتها.")
+                    Button(onClick = { confirmSpin = true }, enabled = !busy) { Text(uiText(com.example.R.string.ui_wheel_spin)) }
+                } else Text(uiText(com.example.R.string.ui_wheel_disabled))
             }
             if(!isWheel) {
                 Text(uiText(com.example.R.string.ui_my_orders), style = MaterialTheme.typography.titleLarge)
@@ -200,7 +200,7 @@ internal fun CommerceScreen(api: LayaliApi, kind: String, back: () -> Unit) {
                 } } }
             }
         }
-        if(confirmSpin) AlertDialog(onDismissRequest = { confirmSpin = false }, title = { Text("تأكيد اللفة المدفوعة") }, text = { Text(if(info.optBoolean("first_spin_guaranteed")) "سعر هذه اللفة ${info.optLong("cost_cents")} كوين وجائزتها المضمونة ${info.optLong("first_reward_cents")} كوين." else "سيُخصم ${info.optLong("cost_cents")} كوين من رصيدك. قد لا تحصل على جائزة؛ راجع احتمالات الجوائز قبل التأكيد.") }, confirmButton = { TextButton(onClick = { confirmSpin = false; perform {
+        if(confirmSpin) AlertDialog(onDismissRequest = { confirmSpin = false }, title = { Text(uiText(com.example.R.string.ui_wheel_confirm)) }, text = { Text(if(info.optBoolean("first_spin_guaranteed")) "سعر هذه اللفة ${info.optLong("cost_cents")} كوين وجائزتها المضمونة ${info.optLong("first_reward_cents")} كوين." else "سيُخصم ${info.optLong("cost_cents")} كوين من رصيدك. قد لا تحصل على جائزة؛ راجع احتمالات الجوائز قبل التأكيد.") }, confirmButton = { TextButton(onClick = { confirmSpin = false; perform {
             val result = api.request("/api/promotion/wheel", "POST", JSONObject().put("request_key", wheelKey).put("rules_version",2).put("config_version", info.optString("config_version")))
             val prizes = info.optJSONArray("prizes")
             var accumulated = 0f
@@ -215,7 +215,7 @@ internal fun CommerceScreen(api: LayaliApi, kind: String, back: () -> Unit) {
             wheelKey = java.util.UUID.randomUUID().toString()
             info = api.request("/api/promotion/wheel")
             note = if(result.optLong("prize_cents")==0L) "بدون جائزة · حاول مجددًا" else "الجائزة: ${result.optLong("prize_cents")} كوين · الرصيد: ${result.optLong("balance_cents")} كوين"
-        } }) { Text("تأكيد الخصم واللفة") } }, dismissButton = { TextButton({ confirmSpin = false }) { Text(uiText(com.example.R.string.ui_cancel)) } })
+        } }) { Text(uiText(com.example.R.string.ui_wheel_confirm_charge)) } }, dismissButton = { TextButton({ confirmSpin = false }) { Text(uiText(com.example.R.string.ui_cancel)) } })
     }
 }
 
@@ -434,10 +434,10 @@ private fun PublicationEditor(api:LayaliApi, mode:String, accountId:Int, returnT
                     range=a..b
                 },valueRange=0f..maximum,enabled=maximum>=2f)
                 Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){
-                    Text("البداية "+studioTime(range.start.toLong()))
-                    Text("النهاية "+studioTime(range.endInclusive.toLong()))
+                    Text(uiText(com.example.R.string.ui_trim_start_prefix)+studioTime(range.start.toLong()))
+                    Text(uiText(com.example.R.string.ui_trim_end_prefix)+studioTime(range.endInclusive.toLong()))
                 }
-                Text("المدة "+studioTime((range.endInclusive-range.start).toLong()),style=MaterialTheme.typography.bodyMedium)
+                Text(uiText(com.example.R.string.ui_trim_duration_prefix)+studioTime((range.endInclusive-range.start).toLong()),style=MaterialTheme.typography.bodyMedium)
                 TextButton({clipStart="";clipEnd="";reelJson="{}";reelUri=localSource;coverId="";legacyCoverUri="";trimDialog=false;saveDraft()}){
                     Text(uiText(com.example.R.string.ui_restore_video))
                 }
@@ -464,7 +464,7 @@ private fun PublicationEditor(api:LayaliApi, mode:String, accountId:Int, returnT
             Column(verticalArrangement=Arrangement.spacedBy(10.dp)){
                 StudioLocalMedia(localSource,true,chosenFrame,Modifier.fillMaxWidth().height(210.dp))
                 Slider(value=chosen,onValueChange={chosen=it},valueRange=a..b)
-                Text("الإطار المختار · "+studioTime(chosen.toLong()))
+                Text(uiText(com.example.R.string.ui_selected_frame_prefix)+studioTime(chosen.toLong()))
                 Text(uiText(com.example.R.string.ui_cover_restriction),style=MaterialTheme.typography.bodySmall)
             }
         },confirmButton={TextButton({
@@ -633,7 +633,7 @@ private fun PublicationEditor(api:LayaliApi, mode:String, accountId:Int, returnT
                 Modifier.fillMaxSize().safeDrawingPadding().imePadding()
                     .padding(horizontal = 12.dp)
             ) {
-                if(returnToRoom!=null) TextButton({saveDraft();returnToRoom()},enabled=!busy&&!importing,modifier=Modifier.heightIn(min=44.dp)){Text("↩ العودة إلى الغرفة الصوتية",fontSize=12.sp)}
+                if(returnToRoom!=null) TextButton({saveDraft();returnToRoom()},enabled=!busy&&!importing,modifier=Modifier.heightIn(min=44.dp)){Text(uiText(com.example.R.string.ui_back_audio_room),fontSize=12.sp)}
                 Row(Modifier.fillMaxWidth().heightIn(min=56.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(6.dp)){
                     IconButton({goBack()},enabled=!busy&&!importing){Icon(Icons.AutoMirrored.Rounded.ArrowBack, uiText(com.example.R.string.ui_back))}
                     Text(uiText(com.example.R.string.ui_create),Modifier.weight(1f),style=MaterialTheme.typography.titleLarge,fontWeight=FontWeight.Bold)
@@ -701,7 +701,7 @@ private fun PublicationEditor(api:LayaliApi, mode:String, accountId:Int, returnT
                                 OutlinedButton({coverDialog=true},enabled=fieldsEnabled,modifier=Modifier.weight(1f),contentPadding=PaddingValues(4.dp)){Text(uiText(com.example.R.string.ui_cover))}
                                 OutlinedButton({previewVideo=true},enabled=fieldsEnabled,modifier=Modifier.weight(1f),contentPadding=PaddingValues(4.dp)){Text(uiText(com.example.R.string.ui_preview))}
                             }
-                            if(clipStart.isNotBlank()||clipEnd.isNotBlank())Text("القص: "+studioTime(clipStart.toLongOrNull()?:0L)+" – "+studioTime(clipEnd.toLongOrNull()?.takeIf{it>0}?:mediaInfo!!.seconds),style=MaterialTheme.typography.bodySmall)
+                            if(clipStart.isNotBlank()||clipEnd.isNotBlank())Text(uiText(com.example.R.string.ui_trim_prefix)+studioTime(clipStart.toLongOrNull()?:0L)+" – "+studioTime(clipEnd.toLongOrNull()?.takeIf{it>0}?:mediaInfo!!.seconds),style=MaterialTheme.typography.bodySmall)
                             Text(if(legacyCoverUri.isNotBlank())"غلاف سابق محفوظ. اختر إطارًا جديدًا لتغييره." else "يُجهّز الفيديو والغلاف تلقائيًا عند النشر.",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }else{
@@ -1097,9 +1097,9 @@ internal fun SupportFloatingButton() {
     var open by remember { mutableStateOf(false) }
     val uri = LocalUriHandler.current
     FloatingActionButton(onClick = { open = true }) { Text(uiText(com.example.R.string.ui_support_short), Modifier.padding(horizontal = 12.dp)) }
-    if(open) AlertDialog(onDismissRequest = { open = false }, title = { Text("تواصل مع الدعم") }, text = { Text("اختر وسيلة التواصل. ستفتح المحادثة لتكتب رسالتك وترسلها بنفسك.") }, confirmButton = {
-        TextButton(onClick = { open = false; runCatching { uri.openUri("https://wa.me/201145781363") } }) { Text("واتساب") }
-    }, dismissButton = { TextButton(onClick = { open = false; runCatching { uri.openUri("https://t.me/RamaNUR") } }) { Text("تلجرام") } })
+    if(open) AlertDialog(onDismissRequest = { open = false }, title = { Text(uiText(com.example.R.string.ui_contact_support)) }, text = { Text(uiText(com.example.R.string.ui_support_channel_notice)) }, confirmButton = {
+        TextButton(onClick = { open = false; runCatching { uri.openUri("https://wa.me/201145781363") } }) { Text(uiText(com.example.R.string.ui_whatsapp)) }
+    }, dismissButton = { TextButton(onClick = { open = false; runCatching { uri.openUri("https://t.me/RamaNUR") } }) { Text(uiText(com.example.R.string.ui_telegram)) } })
 }
 
 

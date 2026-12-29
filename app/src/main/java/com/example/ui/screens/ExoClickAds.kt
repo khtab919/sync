@@ -70,10 +70,10 @@ internal fun ExoClickPrivacyChoice(consented: Boolean?, onChoice: (Boolean) -> U
     Surface(Modifier.fillMaxWidth().padding(horizontal=12.dp, vertical=4.dp), color=MaterialTheme.colorScheme.surfaceVariant, shape=MaterialTheme.shapes.medium) {
         Column(Modifier.padding(12.dp)) {
             if (consented == null) {
-                Text("الإعلانات الخارجية", style=MaterialTheme.typography.titleSmall)
-                Text("يمكن عرض إعلانات ExoClick العامة. قد يتلقى المزود معلومات الجهاز والاتصال لأغراض الإعلان؛ لا نرسل اسمك أو حسابك أو تاريخ ميلادك. يمكنك الرفض.")
-                Row { TextButton({ onChoice(true) }) { Text("السماح") }; TextButton({ onChoice(false) }) { Text("رفض") } }
-            } else TextButton({ onChoice(false) }) { Text("إيقاف الإعلانات الخارجية") }
+                Text(uiText(com.example.R.string.ui_external_ads), style=MaterialTheme.typography.titleSmall)
+                Text(uiText(com.example.R.string.ui_external_ad_consent))
+                Row { TextButton({ onChoice(true) }) { Text(uiText(com.example.R.string.ui_allow)) }; TextButton({ onChoice(false) }) { Text(uiText(com.example.R.string.ui_reject)) } }
+            } else TextButton({ onChoice(false) }) { Text(uiText(com.example.R.string.ui_external_ads_stop)) }
         }
     }
 }
@@ -90,7 +90,7 @@ internal fun ExoClickHomeAd() {
     }
     if (failed) return
     Column(Modifier.fillMaxWidth().padding(horizontal=12.dp)) {
-        Text("إعلان ممول", style=MaterialTheme.typography.labelMedium)
+        Text(uiText(com.example.R.string.ui_sponsored), style=MaterialTheme.typography.labelMedium)
         AndroidView(factory={ctx ->
             WebView(ctx).apply {
                 settings.javaScriptEnabled=true
@@ -168,7 +168,7 @@ internal fun ExoClickReelAd(contentUrl: String, onEnd: ()->Unit) {
         },modifier=Modifier.fillMaxSize(),onReset=null,onRelease={it.player=null},update={})
         // Label outside the ad controls; vertical swipe is always available.
         Surface(Modifier.align(Alignment.TopEnd).padding(top=72.dp,end=16.dp),color=Color(0xDD101C30),shape=MaterialTheme.shapes.medium){
-            Text("إعلان ممول",Modifier.padding(horizontal=12.dp,vertical=6.dp),color=Color.White)
+            Text(uiText(com.example.R.string.ui_sponsored),Modifier.padding(horizontal=12.dp,vertical=6.dp),color=Color.White)
         }
     }
 }

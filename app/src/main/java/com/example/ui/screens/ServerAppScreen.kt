@@ -1734,8 +1734,7 @@ internal fun ServerAppScreenContent(baseUrl: String, testApi: LayaliApi? = null)
                                         Column(Modifier.padding(8.dp).animateContentSize()) {
                                             if (profile.optBoolean("is_admin")) ReferenceRow(
                                                 Icons.Rounded.Settings, "لوحة الإدارة") { open("لوحة الإدارة") }
-                                            ReferenceRow(Icons.Rounded.Notifications,
-                                                "الإشعارات والاعتراضات") { open("التنبيهات") }
+                                            ReferenceRow(Icons.Rounded.Notifications, uiText(com.example.R.string.ui_notifications_appeals)) { open("التنبيهات") }
                                             ReferenceRow(Icons.Rounded.Lock, uiText(com.example.R.string.ui_account_security)) {
                                                 securityDialog = true
                                             }
@@ -1751,16 +1750,14 @@ internal fun ServerAppScreenContent(baseUrl: String, testApi: LayaliApi? = null)
                                                 Column {
                                                     ReferenceRow(Icons.Rounded.ShoppingBag, uiText(com.example.R.string.ui_my_activity),
                                                         "الحجوزات والبث وسجل العمليات") { open("نشاطي") }
-                                                    ReferenceRow(Icons.Rounded.Notifications,
-                                                        "إعدادات إشعارات الهاتف") {
+                                                    ReferenceRow(Icons.Rounded.Notifications, uiText(com.example.R.string.ui_phone_notification_settings)) {
                                                         context.startActivity(
                                                             Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS)
                                                                 .putExtra(android.provider.Settings.EXTRA_APP_PACKAGE,
                                                                     context.packageName)
                                                         )
                                                     }
-                                                    ReferenceRow(Icons.Rounded.Settings,
-                                                        "الإعدادات والمساعدة") { open("الإعدادات") }
+                                                    ReferenceRow(Icons.Rounded.Settings, uiText(com.example.R.string.ui_settings_help)) { open("الإعدادات") }
                                                     Text(uiText(com.example.R.string.ui_version_prefix) + com.example.BuildConfig.VERSION_NAME,
                                                         Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
                                                         style = MaterialTheme.typography.bodySmall,
@@ -1784,8 +1781,7 @@ internal fun ServerAppScreenContent(baseUrl: String, testApi: LayaliApi? = null)
                                 }
                             }
                             if(creatorContent.isEmpty()&&!loading)item{
-                                ReferenceEmpty(Icons.Rounded.Storefront,
-                                    "لا يوجد محتوى منشور بعد","ستظهر الصور والريلز والخدمات هنا.")
+                                ReferenceEmpty(Icons.Rounded.Storefront, uiText(com.example.R.string.ui_no_published_content),"ستظهر الصور والريلز والخدمات هنا.")
                             }
                             items(creatorContent.filter { it.positiveServerId("id") != null }.distinctBy { it.optString("kind") to it.positiveServerId("id") },key={it.optString("kind")+":"+it.optInt("id")}){content->
                                 Column(Modifier.fillMaxWidth().padding(horizontal=18.dp,vertical=5.dp)){
@@ -2157,13 +2153,11 @@ internal fun ServerAppScreenContent(baseUrl: String, testApi: LayaliApi? = null)
                         .padding(horizontal = 20.dp, vertical = 12.dp),
                     verticalArrangement = Arrangement.spacedBy(14.dp)
                 ) {
-                    Text(
-                        "إنشاء محتوى جديد",
+                    Text(uiText(com.example.R.string.ui_new_content),
                         style = MaterialTheme.typography.titleLarge,
                         fontWeight = FontWeight.Bold
                     )
-                    Text(
-                        "اختر ما تريد نشره في مجتمع Relaxia",
+                    Text(uiText(com.example.R.string.ui_choose_content),
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         style = MaterialTheme.typography.bodyMedium
                     )
@@ -2706,7 +2700,7 @@ private fun ReelItemView(
     if(unlockDialog)AlertDialog(
         onDismissRequest={unlockDialog=false},
         title={Text(uiText(com.example.R.string.ui_confirm_reel_unlock))},
-        text={Text("سيتم خصم "+row.optInt("price_cents")+" كوين لمشاهدة هذا الريلز مرة واحدة.")},
+        text={Text(uiText(com.example.R.string.ui_unlock_reel_charge,row.optInt("price_cents")))},
         confirmButton={TextButton(onClick={
             unlockDialog=false
             if(!unlockBusy){

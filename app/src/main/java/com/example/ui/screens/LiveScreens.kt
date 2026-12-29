@@ -294,7 +294,7 @@ private fun liveError(e:Exception)=when(e.message){
                     Text("ID: "+person.optString("public_id"))
                     RelaxiaLevelBadge(person.optInt("level"))
                     if(person.optInt("vip_tier")>0) Text("VIP "+person.optInt("vip_tier"))
-                    if(person.optBoolean("identity_verified")) Text("حساب موثّق")
+                    if(person.optBoolean("identity_verified")) Text(uiText(com.example.R.string.ui_verified_diacritic))
                     if(person.optString("bio").isNotBlank()) Text(person.optString("bio"))
                 } else if(memberError.isNotBlank()) Text(memberError) else CircularProgressIndicator()
             },
@@ -388,8 +388,7 @@ private fun liveError(e:Exception)=when(e.message){
                     items(filteredRooms, key = { it.getString("id") }) { row -> LiveBroadcastCard(row) { selected = row } }
                 }
                 item(key = "room_recording_notice") {
-                    Text(
-                        "لا يُسجَّل البث داخل Relaxia. لا يمكن منع التسجيل بأدوات خارجية.",
+                    Text(uiText(com.example.R.string.ui_live_recording_notice),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -1374,8 +1373,7 @@ private enum class HostSettingsPanel { Advanced, Paid, Invite }
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 IconButton(onClick = onClose) { Icon(Icons.Rounded.Close, uiText(com.example.R.string.ui_close_live_setup)) }
-                Text(
-                    "إعداد البث", Modifier.weight(1f), textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                Text(uiText(com.example.R.string.ui_live_setup), Modifier.weight(1f), textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                     style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold
                 )
                 Spacer(Modifier.width(48.dp))

@@ -55,7 +55,7 @@ private fun PlatformPageBar(title: String, refreshing: Boolean, back: () -> Unit
 internal fun PlatformListStatus(loading: Boolean, error: String, empty: Boolean, emptyText: String, retry: () -> Unit) {
     when {
         error.isNotBlank() -> ReferenceStatusBanner(error,error=true,actionLabel="إعادة المحاولة",onAction=retry,actionEnabled=!loading)
-        loading -> LuxuryLoadingStatus("جارٍ التحميل…")
+        loading -> LuxuryLoadingStatus(uiText(com.example.R.string.ui_loading_wait))
         empty -> Text(emptyText, Modifier.padding(vertical = 12.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }

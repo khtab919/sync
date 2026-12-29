@@ -105,7 +105,7 @@ internal fun CreatorContentCard(
                     Text(" "+item.optInt("price_cents")+" كوين")
                 }
                 if(mine)Box {
-                    IconButton(onClick={menu=true}){Icon(Icons.Rounded.MoreVert,"إدارة المنشور")}
+                    IconButton(onClick={menu=true}){Icon(Icons.Rounded.MoreVert, uiText(com.example.R.string.ui_manage_post))}
                     DropdownMenu(expanded=menu,onDismissRequest={menu=false}){
                         DropdownMenuItem(text={Text(uiText(com.example.R.string.ui_edit))},onClick={menu=false;editing=true})
                         DropdownMenuItem(text={Text(uiText(com.example.R.string.ui_delete))},onClick={menu=false;deletion=true})
@@ -139,7 +139,7 @@ internal fun CreatorContentCard(
                 locked->Button(onClick={purchase=true},enabled=!busy,
                     modifier=Modifier.fillMaxWidth(),
                     colors=ButtonDefaults.buttonColors(containerColor=Color(0xFF0F2342))){
-                    Text("فتح مقابل "+item.optInt("price_cents")+" كوين")
+                    Text(uiText(com.example.R.string.ui_unlock_prefix)+item.optInt("price_cents")+" كوين")
                 }
                 type=="reel"->OutlinedButton(onClick={onPlayReel(id)},
                     modifier=Modifier.fillMaxWidth()){Text(uiText(com.example.R.string.ui_play_reel))}
@@ -189,7 +189,7 @@ internal fun CreatorContentCard(
                         }
                     }
                 }
-                if(mine&&item.optInt("engagement_version")>=1)Text("منشورك · الإعجابات للعرض فقط",
+                if(mine&&item.optInt("engagement_version")>=1)Text(uiText(com.example.R.string.ui_own_post_notice),
                     Modifier.align(Alignment.End),style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
             }
             if(error.isNotBlank())Text(error,color=MaterialTheme.colorScheme.error)
@@ -198,7 +198,7 @@ internal fun CreatorContentCard(
     }
     if(purchase)AlertDialog(onDismissRequest={purchase=false},
         title={Text(uiText(com.example.R.string.ui_payment_confirm))},
-        text={Text("فتح المحتوى مقابل "+item.optInt("price_cents")+" كوين؟ سيتم الخصم مرة واحدة بعد موافقتك.")},
+        text={Text(uiText(com.example.R.string.ui_content_unlock_prefix)+item.optInt("price_cents")+" كوين؟ سيتم الخصم مرة واحدة بعد موافقتك.")},
         confirmButton={TextButton(onClick={purchase=false;perform{
             val result=api.request("/api/content/"+type+"/"+id+"/unlock","POST",
                 JSONObject().put("price_cents",item.optInt("price_cents"))
@@ -208,7 +208,7 @@ internal fun CreatorContentCard(
         dismissButton={TextButton(onClick={purchase=false}){Text(uiText(com.example.R.string.ui_cancel))}})
     if(deletion)AlertDialog(onDismissRequest={deletion=false},
         title={Text(uiText(com.example.R.string.ui_delete_post))},
-        text={Text("سيتوقف ظهور المنشور للزوار. المدفوعات السابقة تحتاج مراجعة مستقلة.")},
+        text={Text(uiText(com.example.R.string.ui_delete_post_financial_notice))},
         confirmButton={TextButton(onClick={deletion=false;perform{
             api.request(endpoint,"DELETE")
             onDeleted()

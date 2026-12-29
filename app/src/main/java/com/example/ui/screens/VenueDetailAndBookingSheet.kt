@@ -1053,7 +1053,7 @@ private fun AdminEditVenueSheet(
                         .weight(1f)
                         .height(48.dp)
                 ) {
-                    Text("إلغاء", fontWeight = FontWeight.Normal, maxLines = 1)
+                    Text(uiText(com.example.R.string.ui_cancel), fontWeight = FontWeight.Normal, maxLines = 1)
                 }
 
                 Button(
@@ -1071,7 +1071,7 @@ private fun AdminEditVenueSheet(
                         .height(48.dp)
                         .testTag("admin_save_venue_price_button")
                 ) {
-                    Text("حفظ السعر", fontWeight = FontWeight.Normal, maxLines = 1)
+                    Text(uiText(com.example.R.string.ui_save_price), fontWeight = FontWeight.Normal, maxLines = 1)
                 }
             }
             Spacer(modifier = Modifier.height(12.dp))
@@ -1115,7 +1115,7 @@ fun AddReviewDialog(
             OutlinedTextField(
                 value = authorName,
                 onValueChange = { authorName = it },
-                label = { Text("الاسم الكريم") },
+                label = { Text(uiText(com.example.R.string.ui_honor_name)) },
                 singleLine = true,
                 shape = RoundedCornerShape(16.dp),
                 modifier = Modifier
@@ -1126,7 +1126,7 @@ fun AddReviewDialog(
             OutlinedTextField(
                 value = comment,
                 onValueChange = { comment = it },
-                label = { Text("اكتب تجربتك") },
+                label = { Text(uiText(com.example.R.string.ui_review_experience)) },
                 minLines = 2,
                 shape = RoundedCornerShape(16.dp),
                 modifier = Modifier
@@ -1149,7 +1149,7 @@ fun AddReviewDialog(
                         .weight(1f)
                         .height(48.dp)
                 ) {
-                    Text("إلغاء", fontWeight = FontWeight.Normal, maxLines = 1)
+                    Text(uiText(com.example.R.string.ui_cancel), fontWeight = FontWeight.Normal, maxLines = 1)
                 }
 
                 Button(
@@ -1172,7 +1172,7 @@ fun AddReviewDialog(
                         .height(48.dp)
                         .testTag("submit_review_button")
                 ) {
-                    Text("نشر التقييم", fontWeight = FontWeight.Normal, maxLines = 1)
+                    Text(uiText(com.example.R.string.ui_publish_review), fontWeight = FontWeight.Normal, maxLines = 1)
                 }
             }
             Spacer(modifier = Modifier.height(12.dp))

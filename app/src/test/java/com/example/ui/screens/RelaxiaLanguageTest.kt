@@ -216,4 +216,26 @@ class RelaxiaLanguageTest {
         compose.onNodeWithText("Audio vorbereiten").assertIsEnabled().performClick()
         compose.runOnIdle { assertEquals(1, prepared) }
     }
+    @Test fun localizedAdConsentKeepsExplicitOptOutActionAndDoesNotLoadAds() {
+        var selected: Boolean? = null
+        compose.setContent {
+            CompositionLocalProvider(LocalRelaxiaLanguage provides "de") {
+                MyApplicationTheme(layoutDirection = LayoutDirection.Ltr) {
+                    ExoClickPrivacyChoice(null) { selected = it }
+                }
+            }
+        }
+        compose.onNodeWithText("Externe Werbung").assertExists()
+        compose.onNodeWithText("Ablehnen").performClick()
+        compose.runOnIdle { assertEquals(false, selected) }
+    }
+
+    @Test fun localizedInvoiceTimerRetainsExactDurationAndOfferPercentage() {
+        val localized = relaxiaLocalizedContext(compose.activity, "de")
+        assertEquals("Rechnungsgültigkeit: 02:03", localized.getString(R.string.ui_invoice_timer, 2, 3))
+        val offer = localized.getString(R.string.ui_topup_offers)
+        assertTrue(offer.contains("4 %"))
+        assertTrue(offer.contains("6 %"))
+        assertTrue(offer.contains("8 %"))
+    }
 }

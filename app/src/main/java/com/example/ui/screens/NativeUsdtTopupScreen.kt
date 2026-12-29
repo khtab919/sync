@@ -225,7 +225,7 @@ internal fun NativeUsdtTopupScreen(api: LayaliApi, initialQuote:String="", initi
                         Modifier.fillMaxWidth(), color = SoftText,
                         textAlign = TextAlign.Center
                     )
-                    Text("صلاحية الفاتورة: %02d:%02d".format(Locale.US, remaining / 60, remaining % 60),
+                    Text(uiText(com.example.R.string.ui_invoice_timer, remaining / 60, remaining % 60),
                         Modifier.fillMaxWidth(), textAlign = TextAlign.Center,
                         color = SoftText)
                     OutlinedButton(onClick = { runAction { verify() } },

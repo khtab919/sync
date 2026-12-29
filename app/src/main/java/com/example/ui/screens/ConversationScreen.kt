@@ -352,7 +352,7 @@ internal fun ConversationScreen(api: LayaliApi, peerId: Int, peerName: String, m
         Text(if(stagedCost>0)uiText(com.example.R.string.ui_charge_message_fmt, stagedCost)else"إرسال مرفق خاص إلى $actualPeer")
         if(isSeller && stagedKind in listOf("chat_image","chat_video")) {
             Text(uiText(com.example.R.string.ui_media_unlock_price))
-            OutlinedTextField(mediaPriceInput,{mediaPriceInput=it.filter{c->c.isDigit()}.take(7)},label={Text("رصيد")},singleLine=true)
+            OutlinedTextField(mediaPriceInput,{mediaPriceInput=it.filter{c->c.isDigit()}.take(7)},label={Text(uiText(com.example.R.string.ui_balance_short))},singleLine=true)
             Text(uiText(com.example.R.string.ui_attachment_price_confirm),style=MaterialTheme.typography.bodySmall)
         }
     }},confirmButton={TextButton(onClick={

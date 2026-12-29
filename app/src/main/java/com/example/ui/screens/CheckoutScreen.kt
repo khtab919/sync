@@ -463,7 +463,7 @@ fun CheckoutScreen(
                         OutlinedTextField(
                             value = notes,
                             onValueChange = { notes = it },
-                            label = { Text("ملاحظات خاصة للحجز (اختياري)") },
+                            label = { Text(uiText(com.example.R.string.ui_booking_notes_optional)) },
                             singleLine = true,
                             shape = RoundedCornerShape(18.dp),
                             modifier = Modifier.fillMaxWidth()
