@@ -116,47 +116,128 @@ internal fun ExoClickPrivacyChoice(consented: Boolean?, eligible:Boolean, busy:B
         }
     }
 }
+// Use the published Ad Placement API only for the Native image zone. A
+// response is not an impression: report only once after the image is visible.
+// Provider links must be HTTPS; no arbitrary HTML, account identifiers, or redirects.
+internal class ExoNativeCreative(val image:String, val click:String, val impression:String,
+    val title:String,val description:String,val brand:String)
+private fun exoVendorUrl(value:String, asset:Boolean=false):String? {
+    if(value.length !in 10..16000) return null
+    val uri=runCatching{java.net.URI(value)}.getOrNull() ?: return null
+    if(uri.scheme!="https" || uri.userInfo!=null || uri.fragment!=null || uri.port !in listOf(-1,443)) return null
+    val host=uri.host?.lowercase(java.util.Locale.ROOT) ?: return null
+    val domains=if(asset) listOf("magsrv.com","exosrv.com","exoclick.com","afcdn.net") else listOf("magsrv.com","exosrv.com","exoclick.com")
+    if(domains.none{host==it||host.endsWith("."+it)}) return null
+    return value
+}
+internal fun exoNativeCreative(response:JSONObject?):ExoNativeCreative? {
+    val zones=response?.optJSONArray("zones") ?: return null
+    if(zones.length()!=1) return null
+    val zone=zones.optJSONObject(0) ?: return null
+    if(zone.optInt("idzone")!=EXO_HOME_ZONE||zone.optString("type")!="native_ad") return null
+    val items=zone.optJSONObject("data")?.optJSONArray("ad_items") ?: return null
+    // Our single-card feed placement does not expose extra creatives or hidden impressions.
+    if(items.length()!=1) return null
+    val ad=items.optJSONObject(0) ?: return null
+    if(ad.optString("iframe_url").isNotBlank() && ad.optString("iframe_url")!="null") return null
+    val image=exoVendorUrl(ad.optString("image"),true) ?: return null
+    val click=exoVendorUrl(ad.optString("url")) ?: return null
+    val impression=exoVendorUrl(ad.optString("impression")) ?: return null
+    val title=ad.optString("title").trim().take(160)
+    val brand=ad.optString("brand").trim().take(100)
+    if(title.isBlank() || brand.isBlank()) return null
+    return ExoNativeCreative(image,click,impression,title,ad.optString("description").trim().take(300),brand)
+}
+private fun exoFetchNativeResponse(payload:JSONObject):JSONObject? {
+    if(!EXO_CMP_TRANSPORT_VERIFIED || ExoCmpConsent.currentConsentForExoClick()!=payload.optJSONObject("user")?.optJSONObject("gdpr")?.optString("consent")) return null
+    val conn=java.net.URL(EXO_NATIVE_PLACEMENT_ENDPOINT).openConnection() as javax.net.ssl.HttpsURLConnection
+    try {
+        conn.instanceFollowRedirects=false
+        conn.connectTimeout=7000;conn.readTimeout=9000
+        conn.requestMethod="POST";conn.doOutput=true
+        conn.setRequestProperty("Content-Type","application/json")
+        conn.setRequestProperty("Accept","application/json")
+        conn.setRequestProperty("Cache-Control","no-store")
+        conn.outputStream.use{it.write(payload.toString().toByteArray(Charsets.UTF_8))}
+        if(conn.responseCode !in 200..299) return null
+        return conn.inputStream.use{input ->
+            val output=java.io.ByteArrayOutputStream()
+            val buffer=ByteArray(8192)
+            while(true) {
+                val count=input.read(buffer)
+                if(count<0)break
+                if(output.size()+count>512*1024) return null
+                output.write(buffer,0,count)
+            }
+            JSONObject(output.toString("UTF-8"))
+        }
+    } finally { conn.disconnect() }
+}
+private fun exoReportDisplayed(ad:ExoNativeCreative, consent:String) {
+    if(!EXO_CMP_TRANSPORT_VERIFIED || ExoCmpConsent.currentConsentForExoClick()!=consent) return
+    val url=exoVendorUrl(ad.impression)?:return
+    val conn=java.net.URL(url).openConnection() as javax.net.ssl.HttpsURLConnection
+    try {
+        conn.instanceFollowRedirects=false
+        conn.connectTimeout=5000;conn.readTimeout=5000
+        conn.setRequestProperty("Cache-Control","no-store")
+        // A real fully visible rendered creative is the only caller; no retries.
+        conn.responseCode
+    } finally { conn.disconnect() }
+}
+
 @Composable
 internal fun ExoClickHomeAd() {
-    var failed by remember { mutableStateOf(false) }
-    var web by remember { mutableStateOf<WebView?>(null) }
-    LaunchedEffect(web) {
-        val current=web ?: return@LaunchedEffect
-        delay(10000)
-        current.evaluateJavascript("Boolean(document.querySelector('ins iframe, ins img, ins a'))") { result ->
-            if (web===current && result!="true") failed=true
+    // Both parent eligibility (signed-in, opted in, in view, cooldown) and the
+    // current CMP gate are independently required before any provider call.
+    if(!EXO_CMP_TRANSPORT_VERIFIED) return
+    val context=androidx.compose.ui.platform.LocalContext.current
+    val cmpState by ExoCmpConsent.state.collectAsState()
+    if(!cmpState.eligible || cmpState.showing) return
+    var creative by remember { mutableStateOf<ExoNativeCreative?>(null) }
+    var imageReady by remember { mutableStateOf(false) }
+    var reported by remember { mutableStateOf(false) }
+    val consent=remember(cmpState){ExoCmpConsent.currentConsentForExoClick()} ?: return
+    LaunchedEffect(consent) {
+        creative=null
+        imageReady=false
+        val ua=runCatching{WebSettings.getDefaultUserAgent(context)}.getOrNull() ?: return@LaunchedEffect
+        val payload=exoNativePlacementPayload(consent,ua) ?: return@LaunchedEffect
+        val result=kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            try { exoNativeCreative(exoFetchNativeResponse(payload)) }
+            catch(e:kotlinx.coroutines.CancellationException){throw e}
+            catch(_:Exception){null}
+        }
+        if(ExoCmpConsent.currentConsentForExoClick()==consent) creative=result
+    }
+    val ad=creative ?: return
+    // Parent composes this only while the whole slot is visible and foregrounded.
+    // The retained spacer is collapsed when there is no legitimate fill.
+    LaunchedEffect(ad,imageReady,consent) {
+        if(!imageReady||reported) return@LaunchedEffect
+        delay(1000)
+        if(ExoCmpConsent.currentConsentForExoClick()!=consent) return@LaunchedEffect
+        reported=true
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            try{exoReportDisplayed(ad,consent)}
+            catch(e:kotlinx.coroutines.CancellationException){throw e}
+            catch(_:Exception){}
         }
     }
-    if (failed) return
-    Column(Modifier.fillMaxWidth().padding(horizontal=12.dp)) {
-        Text("إعلان ممول", style=MaterialTheme.typography.labelMedium)
-        AndroidView(factory={ctx ->
-            WebView(ctx).apply {
-                settings.javaScriptEnabled=true
-                settings.domStorageEnabled=false
-                settings.allowFileAccess=false
-                settings.allowContentAccess=false
-                settings.javaScriptCanOpenWindowsAutomatically=false
-                settings.setSupportMultipleWindows(false)
-                settings.mixedContentMode=WebSettings.MIXED_CONTENT_NEVER_ALLOW
-                settings.cacheMode=WebSettings.LOAD_NO_CACHE
-                CookieManager.getInstance().setAcceptThirdPartyCookies(this,false)
-                webViewClient=object:WebViewClient(){
-                    override fun shouldOverrideUrlLoading(view:WebView,request:WebResourceRequest):Boolean {
-                        if (!request.isForMainFrame) return request.url.scheme!="https"
-                        val target=secureSponsorUrl(request.url.toString())
-                        if(request.hasGesture() && target!=null) runCatching{
-                            ctx.startActivity(Intent(Intent.ACTION_VIEW,Uri.parse(target)).addCategory(Intent.CATEGORY_BROWSABLE))
-                        }
-                        return true
-                    }
-                    override fun onReceivedError(view:WebView,request:WebResourceRequest,error:WebResourceError){ if(request.isForMainFrame) failed=true }
-                    override fun onRenderProcessGone(view:WebView,detail:RenderProcessGoneDetail):Boolean { failed=true; return true }
-                }
-                web=this
-                loadDataWithBaseURL(null,exoHomeHtml(),"text/html","UTF-8",null)
+    Column(Modifier.fillMaxWidth().padding(horizontal=12.dp,vertical=6.dp)) {
+        Text("إعلان ممول",style=MaterialTheme.typography.labelMedium)
+        coil.compose.AsyncImage(model=ad.image,contentDescription=ad.title,
+            modifier=Modifier.fillMaxWidth().height(180.dp),
+            contentScale=androidx.compose.ui.layout.ContentScale.Crop,
+            onSuccess={imageReady=true},onError={creative=null;imageReady=false})
+        Text(ad.title,style=MaterialTheme.typography.titleMedium)
+        Text(ad.description,style=MaterialTheme.typography.bodySmall)
+        Text(ad.brand,style=MaterialTheme.typography.labelSmall)
+        TextButton(enabled=imageReady,onClick={
+            if(ExoCmpConsent.currentConsentForExoClick()==consent) runCatching{
+                context.startActivity(Intent(Intent.ACTION_VIEW,Uri.parse(ad.click)).addCategory(Intent.CATEGORY_BROWSABLE))
             }
-        },modifier=Modifier.fillMaxWidth().height(245.dp),onReset=null,onRelease={view-> if(web===view) web=null;runCatching{view.stopLoading();view.destroy()} },update={})
+        }){Text("التفاصيل")}
     }
 }
 
@@ -165,6 +246,10 @@ internal fun ExoClickHomeAd() {
 @OptIn(markerClass = [UnstableApi::class])
 @Composable
 internal fun ExoClickReelAd(contentUrl: String, onEnd: ()->Unit) {
+    if(!EXO_CMP_TRANSPORT_VERIFIED) return
+    val cmpState by ExoCmpConsent.state.collectAsState()
+    val consent=remember(cmpState){ExoCmpConsent.currentConsentForExoClick()}
+    val vastTag=exoVastConsentCandidate(consent) ?: return
     val end by rememberUpdatedState(onEnd)
     var started by remember { mutableStateOf(false) }
     var finished by remember { mutableStateOf(false) }
@@ -199,7 +284,7 @@ internal fun ExoClickReelAd(contentUrl: String, onEnd: ()->Unit) {
                     override fun onPlayerError(error:PlaybackException) { finish() }
                 })
                 exo.setMediaItem(MediaItem.Builder().setUri(contentUrl)
-                    .setAdsConfiguration(MediaItem.AdsConfiguration.Builder(Uri.parse(EXO_VAST_TAG)).build()).build())
+                    .setAdsConfiguration(MediaItem.AdsConfiguration.Builder(Uri.parse(vastTag)).build()).build())
                 exo.volume=0f
                 exo.prepare()
                 exo.playWhenReady=true
