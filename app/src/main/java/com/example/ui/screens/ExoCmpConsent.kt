@@ -79,6 +79,14 @@ internal object ExoCmpConsent : ChoiceCmpCallback {
         mutable.value=ExoCmpSnapshot(ready,tc.isNotEmpty(),eligible,showing)
     }
 
+    // Read the actual vendor consent only at the point of preparing an eligible ad.
+    // Never retain or expose the string to the application backend.
+    @Synchronized internal fun currentConsentForExoClick(): String? {
+        refresh()
+        if (!mutable.value.eligible || showing) return null
+        return runCatching { prefs?.getString("IABTCF_TCString", null) }.getOrNull()
+    }
+
     override fun onCmpLoaded(info: PingReturn) { ready=info.cmpLoaded; showing=info.displayStatus?.name!="HIDDEN"; refresh() }
     override fun onCMPUIStatusChanged(status: DisplayInfo) { showing=status.displayStatus?.name!="HIDDEN"; refresh() }
     override fun onIABVendorConsentGiven(gdprData: GDPRData) { refresh() }
