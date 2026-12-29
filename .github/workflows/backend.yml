@@ -30,6 +30,8 @@ jobs:
       POSTGRES_DB: layali
       DB_HOST: localhost
       ALLOWED_HOSTS: localhost,testserver
+      # Existing registration fixture suite explicitly opts into normal registration.
+      RELAXIA_REGISTRATION_PAUSED: '0'
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5

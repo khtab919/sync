@@ -89,7 +89,7 @@ def endpoint(methods, authenticated=True):
                     if request.path!='/api/my-cases':security.check_operation(request)
                 return fn(request, *args, **kwargs)
             except ApiError as exc:
-                return JsonResponse({'error': exc.message}, status=exc.status)
+                return JsonResponse({'error': exc.message, 'message': 'إنشاء حساب جديد متوقف مؤقتًا. يمكنك تسجيل الدخول إلى حسابك الحالي.'} if exc.message == 'registration_paused' else {'error': exc.message}, status=exc.status)
             except (ValueError, TypeError, KeyError, ValidationError):
                 return JsonResponse({'error': 'invalid_input'}, status=400)
             except ObjectDoesNotExist:
@@ -128,8 +128,15 @@ def health(request):
         cursor.execute('SELECT 1')
     return JsonResponse({'status': 'ok', 'registration_version': 6, 'avatar_upload_version':1, 'identity_required': False, 'brand': 'Relaxia', 'mobile_admin_version': 2, 'commerce_version': 1, 'calls_version': 2, 'messaging_version': 3, 'message_requests_version':1, 'paid_chat_version':1, 'shop_version': 2, 'live_version':2, 'booking_payment_version':1, 'pagination_version':1, 'upload_version':3, 'push_version':1, 'account_version':1, 'build':'11.6', 'revision':__import__('os').environ.get('RELEASE_COMMIT','development')})
 
+def registration_paused():
+    from django.conf import settings
+    return getattr(settings, 'RELAXIA_REGISTRATION_PAUSED', True) is not False
+
+
 def create_registered_user(p):
     """Shared mobile/web account validation. Caller must issue its own scoped session."""
+    if registration_paused():
+        raise ApiError('registration_paused', 503)
     from .identity import normalize_email,email_matches,lock_registry
     gender=p.get('gender')
     if gender not in ('male','female'):raise ApiError('invalid_gender')

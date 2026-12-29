@@ -95,3 +95,44 @@ assert Reel.objects.filter(owner_id=p.user_id,caption="synthetic restored reel")
 assert not AdPrivacyConsent.objects.exists()
 print("PASS 0056 synthetic restore preserved existing account, wallet, message, service and reel; no users implicitly opted in.")
 PY
+
+# Exercise the emergency guard with its actual default, rather than the fixture
+# suite's reopen flag. This restored database is synthetic and isolated.
+env -u RELAXIA_REGISTRATION_PAUSED python backend/manage.py shell <<'PY'
+from django.db import connection
+from django.contrib.auth import get_user_model
+from django.conf import settings
+from django.test import Client
+from core.models import Profile,Wallet,SessionToken,AdPrivacyConsent
+assert connection.settings_dict["NAME"]=="relaxia_ci_backup_restore"
+assert settings.RELAXIA_REGISTRATION_PAUSED is True
+before=(get_user_model().objects.count(),Profile.objects.count(),Wallet.objects.count(),SessionToken.objects.count())
+payload={"display_name":"Pause restore fixture","gender":"female","email":"pause-restore@example.invalid","password":"Synthetic-Only!832","adult_confirmed":True,"accept_non_explicit_policy":True}
+response=Client().post("/api/register",payload,content_type="application/json",secure=True)
+assert response.status_code==503 and response.json()["error"]=="registration_paused"
+assert (get_user_model().objects.count(),Profile.objects.count(),Wallet.objects.count(),SessionToken.objects.count())==before
+assert not AdPrivacyConsent.objects.exists()
+print("PASS restored synthetic DB default registration pause; no new account/profile/wallet/session.")
+PY
+RELAXIA_REGISTRATION_PAUSED=0 python backend/manage.py shell <<'PY'
+from django.db import connection
+from django.contrib.auth import get_user_model
+from django.conf import settings
+from django.test import Client
+from core.models import Profile,Wallet,SessionToken,AdPrivacyConsent
+assert connection.settings_dict["NAME"]=="relaxia_ci_backup_restore"
+assert settings.RELAXIA_REGISTRATION_PAUSED is False
+before=(get_user_model().objects.count(),Profile.objects.count(),Wallet.objects.count(),SessionToken.objects.count())
+p=Profile.objects.get(public_id="61351")
+wallet=Wallet.objects.get(user_id=p.user_id)
+assert (wallet.balance_cents,wallet.reserved_cents,wallet.earned_coins)==(745,20,100)
+response=Client().post("/api/register",{"display_name":"Pause restore fixture","gender":"female","email":"pause-restore@example.invalid","password":"Synthetic-Only!832","adult_confirmed":True,"accept_non_explicit_policy":True},content_type="application/json",secure=True)
+assert response.status_code==201,response.content
+assert (get_user_model().objects.count(),Profile.objects.count(),Wallet.objects.count(),SessionToken.objects.count())==tuple(n+1 for n in before)
+new_user=get_user_model().objects.get(email="pause-restore@example.invalid")
+assert Wallet.objects.get(user=new_user).balance_cents==0
+wallet.refresh_from_db()
+assert (wallet.balance_cents,wallet.reserved_cents,wallet.earned_coins)==(745,20,100)
+assert not AdPrivacyConsent.objects.exists()
+print("PASS restored synthetic DB explicit reopen creates only fixture account/profile/wallet/session; original balances and consent unchanged.")
+PY

@@ -45,3 +45,6 @@ DEFAULT_FROM_EMAIL=os.environ.get('DEFAULT_FROM_EMAIL','')
 # Fail closed for paid chance-based features until documented legal and processor approval.
 # The setting only permits the existing administrative opt-in; it does not activate it.
 RELAXIA_PAID_WHEEL_POLICY_APPROVED = os.environ.get('RELAXIA_PAID_WHEEL_POLICY_APPROVED') == '1'
+
+# Emergency signup-only pause; fail closed unless explicitly reopened.
+RELAXIA_REGISTRATION_PAUSED = os.environ.get('RELAXIA_REGISTRATION_PAUSED', '1') != '0'
