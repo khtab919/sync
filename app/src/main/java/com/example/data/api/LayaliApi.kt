@@ -147,10 +147,11 @@ class LayaliApi internal constructor(private val baseUrl: String, private val se
 
     @Synchronized private fun invalidateSession(expected: String?) { if (token == expected) setSession(null) }
 
-    suspend fun request(path: String, method: String = "GET", body: JSONObject? = null): JSONObject = withContext(Dispatchers.IO) {
+    suspend fun request(path: String, method: String = "GET", body: JSONObject? = null, expectedToken: String? = null): JSONObject = withContext(Dispatchers.IO) {
         require(path.startsWith("/api/") || path == "/health/")
         fixtureRequest?.let { return@withContext it(path, method, body) }
         val requestToken = token
+        if(expectedToken!=null && requestToken!=expectedToken) throw ApiException("session_changed")
         val connection = URL(baseUrl.trimEnd('/') + path).openConnection() as HttpURLConnection
         try {
             connection.requestMethod = method

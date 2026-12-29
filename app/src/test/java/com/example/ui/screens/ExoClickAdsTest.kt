@@ -11,7 +11,7 @@ import org.robolectric.annotation.Config
 @Config(sdk=[35])
 class ExoClickAdsTest {
     private fun allowed()=JSONObject().put("enabled",true).put("provider","exoclick")
-        .put("age_verified",false).put("age_status","not_verified")
+        .put("age_verified",false).put("age_status","not_verified").put("eligible",true).put("consent",true).put("policy_version",EXO_CONSENT_VERSION)
         .put("home_zone",6154398).put("reels_zone",6154400)
     @Test fun flagsAndAgeFailClosed(){
         assertFalse(exoPolicy(null).enabled)
@@ -19,6 +19,11 @@ class ExoClickAdsTest {
         assertFalse(exoPolicy(allowed().put("home_zone",1)).enabled)
         assertFalse(exoPolicy(allowed().put("age_verified",true)).enabled)
         assertTrue(exoPolicy(allowed()).enabled)
+        assertFalse(exoPolicy(allowed().put("consent",false)).enabled)
+        assertFalse(exoPolicy(allowed().put("consent",JSONObject.NULL)).enabled)
+        assertFalse(exoPolicy(allowed().put("policy_version","old")).enabled)
+        assertFalse(exoPolicy(allowed().put("eligible",false)).enabled)
+        assertTrue(exoPolicy(allowed().put("enabled",false).put("consent",JSONObject.NULL)).eligible)
         assertEquals(6,exoPolicy(allowed().put("reels_every",1)).every)
         assertEquals(20,exoPolicy(allowed().put("reels_minimum",1)).minimum)
         assertEquals(120000L,exoPolicy(allowed().put("reels_cooldown_seconds",1)).cooldownMs)

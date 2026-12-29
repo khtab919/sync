@@ -771,12 +771,44 @@ internal fun ServerAppScreenContent(baseUrl: String, testApi: LayaliApi? = null)
     val fullScreenReels = screen == "ريلز" && validRowsForReels.isNotEmpty()
     val sponsorAccountId = profile.optInt("id")
     var exoConfig by remember(signedIn,sponsorAccountId) { mutableStateOf(ExoClickPolicy()) }
-    var exoConsent by remember(signedIn,sponsorAccountId) { mutableStateOf<Boolean?>(null) }
+    val exoPrefs=remember(api.storageScope) { context.getSharedPreferences("relaxia_ad_privacy",0) }
+    val exoDenialKey="local_denial:"+api.storageScope+":"+sponsorAccountId+":"+EXO_CONSENT_VERSION
+    var exoLocalDenied by remember(signedIn,sponsorAccountId,exoDenialKey) { mutableStateOf(exoPrefs.getBoolean(exoDenialKey,false)) }
+    var exoBusy by remember(signedIn,sponsorAccountId) { mutableStateOf(false) }
+    var exoError by remember(signedIn,sponsorAccountId) { mutableStateOf(false) }
+    val exoConsent=if(exoLocalDenied) false else exoConfig.consent
     val exoSession = remember(signedIn,sponsorAccountId) { ExoClickSession() }
+    fun exoChoose(accepted:Boolean) {
+        val session=api.token ?: return
+        if(testApi!=null || sponsorAccountId<=0 || exoBusy) return
+        if(!accepted) {
+            exoLocalDenied=true
+            exoPrefs.edit().putBoolean(exoDenialKey,true).commit()
+            exoConfig=exoConfig.copy(enabled=false)
+        }
+        exoBusy=true
+        exoError=false
+        scope.launch {
+            try {
+                val response=exoPolicy(api.request("/api/ads/exoclick/consent","POST",
+                    JSONObject().put("accepted",accepted).put("policy_version",EXO_CONSENT_VERSION),expectedToken=session))
+                if(api.token!=session) return@launch
+                if(response.consent!=accepted) { exoError=true; exoConfig=exoConfig.copy(enabled=false); return@launch }
+                exoConfig=response
+                if(accepted) {
+                    exoPrefs.edit().putBoolean(exoDenialKey,false).commit()
+                    exoLocalDenied=false
+                }
+            } catch(e:CancellationException){throw e}
+            catch(_:Exception){if(api.token==session){exoError=true;exoConfig=exoConfig.copy(enabled=false)}}
+            finally { if(api.token==session) exoBusy=false }
+        }
+    }
     LaunchedEffect(screen,signedIn,sponsorAccountId,foreground) {
         exoConfig=ExoClickPolicy()
-        if (testApi != null || !signedIn || sponsorAccountId<=0 || !foreground || screen !in listOf("تصفح","ريلز")) return@LaunchedEffect
-        try { exoConfig=exoPolicy(api.request("/api/ads/exoclick")) }
+        if (testApi != null || !signedIn || sponsorAccountId<=0 || !foreground || screen !in listOf("تصفح","ريلز","سياسة الخصوصية")) return@LaunchedEffect
+        val session=api.token ?: return@LaunchedEffect
+        try { val fresh=exoPolicy(api.request("/api/ads/exoclick",expectedToken=session));if(api.token==session && !exoBusy) exoConfig=fresh }
         catch(e:CancellationException){throw e} catch(_:Exception){exoConfig=ExoClickPolicy()}
     }
 
@@ -1530,8 +1562,8 @@ internal fun ServerAppScreenContent(baseUrl: String, testApi: LayaliApi? = null)
                                     onOpenAll={enterReels()}, following=followingOnly,
                                     loading=homeReelsLoading,unavailable=homeReelsFailed)
                             }
-                            if(exoConfig.enabled && foreground) item(key="exo_privacy") {
-                                ExoClickPrivacyChoice(exoConsent) { exoConsent=it }
+                            if(exoConfig.eligible && foreground) item(key="exo_privacy") {
+                                ExoClickPrivacyChoice(exoConsent,exoConfig.eligible,exoBusy,exoError,::exoChoose)
                             }
                             item(key = "home_feed_heading") {
                                 Row(Modifier.fillMaxWidth().padding(horizontal=12.dp,vertical=4.dp),verticalAlignment=Alignment.CenterVertically){
@@ -1910,6 +1942,7 @@ internal fun ServerAppScreenContent(baseUrl: String, testApi: LayaliApi? = null)
                             Text(if (screen == "من نحن") "Relaxia" else "خصوصيتك وحدودك أولًا", style = MaterialTheme.typography.headlineLarge)
                             Text(if (screen == "من نحن") "مساحة عربية للبالغين لاكتشاف صنّاع المحتوى وخدماتهم والتواصل معهم، بمحتوى غير صريح وواجهات هادئة وواضحة." else "تُحفظ بيانات حسابك ورسائلك وحجوزاتك على خادم Relaxia. يُمنع المحتوى الجنسي الصريح والعري والتحرش ومشاركة بيانات الآخرين دون إذن. الريلز متاحة للحسابات المسجلة، والخدمات تُراجع قبل ظهورها. لا تضع معلومات دفع حساسة داخل المحادثات.", style = MaterialTheme.typography.bodyLarge)
                             if (screen == "من نحن") OfficialWebsiteRow()
+                            else ExoClickPrivacyChoice(exoConsent,exoConfig.eligible,exoBusy,exoError,::exoChoose)
                         } }
                         "الحجوزات" -> {
                             if (rows.isEmpty() && !loading && contentError.isBlank()) item { ReferenceEmpty(Icons.Rounded.ShoppingBag, "لا توجد حجوزات بعد", "اكتشف الخدمات واختر ما يناسبك."); Box(Modifier.padding(horizontal = 24.dp)) { ReferencePrimary("استكشاف الخدمات") { tab = 2; back() } } }

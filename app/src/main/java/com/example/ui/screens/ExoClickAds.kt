@@ -14,6 +14,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -33,14 +34,19 @@ import org.json.JSONObject
 internal const val EXO_HOME_ZONE = 6154398
 internal const val EXO_REELS_ZONE = 6154400
 internal const val EXO_VAST_TAG = "https://s.magsrv.com/v1/vast.php?idzone=6154400&ex-av=2"
-internal data class ExoClickPolicy(val enabled: Boolean = false, val every: Int = 6, val minimum: Int = 20, val cooldownMs: Long = 120000)
+internal const val EXO_CONSENT_VERSION = "exoclick-2026-12-29-v1"
+internal data class ExoClickPolicy(val enabled: Boolean = false, val every: Int = 6, val minimum: Int = 20,
+    val cooldownMs: Long = 120000, val eligible: Boolean = false, val consent: Boolean? = null)
 internal fun exoPolicy(json: JSONObject?): ExoClickPolicy {
-    if (json?.opt("enabled") != true || json.optString("provider") != "exoclick" ||
-        json.opt("age_verified") != false || json.optString("age_status") != "not_verified" ||
-        json.optInt("home_zone") != EXO_HOME_ZONE || json.optInt("reels_zone") != EXO_REELS_ZONE) return ExoClickPolicy()
-    return ExoClickPolicy(true, json.optInt("reels_every",6).coerceIn(6,30),
+    if (json?.optString("provider") != "exoclick" || json.opt("age_verified") != false ||
+        json.optString("age_status") != "not_verified" || json.optString("policy_version") != EXO_CONSENT_VERSION) return ExoClickPolicy()
+    val eligible=json.opt("eligible")==true
+    val consent=json.opt("consent") as? Boolean
+    val enabled=eligible && consent==true && json.opt("enabled")==true &&
+        json.optInt("home_zone")==EXO_HOME_ZONE && json.optInt("reels_zone")==EXO_REELS_ZONE
+    return ExoClickPolicy(enabled, json.optInt("reels_every",6).coerceIn(6,30),
         json.optInt("reels_minimum",20).coerceAtLeast(20),
-        json.optLong("reels_cooldown_seconds",120).coerceIn(120,3600)*1000)
+        json.optLong("reels_cooldown_seconds",120).coerceIn(120,3600)*1000, eligible, consent)
 }
 internal class ExoClickSession {
     private val attempted = mutableSetOf<Int>()
@@ -65,15 +71,23 @@ internal fun exoHomeHtml() = """<!doctype html><html><head><meta name="viewport"
 <script>(AdProvider=window.AdProvider||[]).push({"serve":{}});</script></body></html>"""
 
 @Composable
-internal fun ExoClickPrivacyChoice(consented: Boolean?, onChoice: (Boolean) -> Unit) {
-    if (consented == false) return
+internal fun ExoClickPrivacyChoice(consented: Boolean?, eligible:Boolean, busy:Boolean, error:Boolean, onChoice: (Boolean) -> Unit) {
+    val uri=LocalUriHandler.current
     Surface(Modifier.fillMaxWidth().padding(horizontal=12.dp, vertical=4.dp), color=MaterialTheme.colorScheme.surfaceVariant, shape=MaterialTheme.shapes.medium) {
-        Column(Modifier.padding(12.dp)) {
-            if (consented == null) {
-                Text("الإعلانات الخارجية", style=MaterialTheme.typography.titleSmall)
-                Text("يمكن عرض إعلانات ExoClick العامة. قد يتلقى المزود معلومات الجهاز والاتصال لأغراض الإعلان؛ لا نرسل اسمك أو حسابك أو تاريخ ميلادك. يمكنك الرفض.")
-                Row { TextButton({ onChoice(true) }) { Text("السماح") }; TextButton({ onChoice(false) }) { Text("رفض") } }
-            } else TextButton({ onChoice(false) }) { Text("إيقاف الإعلانات الخارجية") }
+        Column(Modifier.padding(12.dp),verticalArrangement=Arrangement.spacedBy(4.dp)) {
+            Text("إعلانات ExoClick الخارجية", style=MaterialTheme.typography.titleSmall)
+            Text("قد يستخدم ExoClick وشركاؤه معلومات الجهاز والاتصال وعناوين الشبكة وتقنيات التخزين لعرض الإعلانات وقياسها وتخصيصها. لا نرسل اسم حسابك أو تاريخ ميلادك. الموافقة اختيارية ويمكنك تغييرها في الخصوصية.")
+            TextButton({uri.openUri("https://www.exoclick.com/privacy-policy/")}) { Text("سياسة خصوصية ExoClick") }
+            TextButton({uri.openUri("https://www.exoclick.com/cookies-policy/")}) { Text("ملفات التخزين وملفات تعريف الارتباط") }
+            if(!eligible) Text("الإعلانات غير متاحة لحسابك حاليًا.")
+            if (consented==true) Text("الاختيار: السماح")
+            if (consented==false) Text("الاختيار: الرفض")
+            if(error) Text("تعذّر حفظ الاختيار. الإعلانات متوقفة؛ أعد المحاولة.",color=MaterialTheme.colorScheme.error)
+            Row {
+                TextButton({onChoice(true)},enabled=!busy && eligible && consented!=true) { Text("السماح") }
+                TextButton({onChoice(false)},enabled=!busy && (consented!=false || error)) { Text("رفض / سحب الموافقة") }
+            }
+            if(busy) LinearProgressIndicator(Modifier.fillMaxWidth())
         }
     }
 }
