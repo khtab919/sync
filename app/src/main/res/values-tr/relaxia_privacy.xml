@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="privacy_title">Gizlilik ve veri koruma</string>
+    <string name="privacy_controls_intro">Engellenen hesapları, hesap güvenliğini, cihaz izinlerini ve bildirimleri yönetin.</string>
+    <string name="privacy_blocked_action">Engellenen hesapları yönet</string>
+    <string name="privacy_account_action">Hesap güvenliği ve silme</string>
+    <string name="privacy_report_action">İçerik veya hesap bildir</string>
+    <string name="privacy_permissions_action">Android izinlerini yönet</string>
+    <string name="privacy_support_action">Gizlilik konusunda destekle iletişime geç</string>
+    <string name="privacy_permissions_unavailable">Android ayarları açılamadı.</string>
+    <string name="privacy_ads_title">Üçüncü taraf reklamları</string>
+    <string name="privacy_ads_allowed">Bu oturum için reklamlara izin verildi.</string>
+    <string name="privacy_ads_not_allowed">Bu oturum için reklamlara izin verilmedi.</string>
+    <string name="privacy_ads_scope">Bu seçenek yalnızca mevcut oturumda üçüncü taraf reklamlarını durdurur. Kalıcı onay veya yaş doğrulaması değildir.</string>
+    <string name="privacy_ads_stop">Bu oturumda üçüncü taraf reklamlarını durdur</string>
+    <string name="privacy_data_title">Uygulamanın işlediği veriler</string>
+    <string name="privacy_data_body">Uygulama giriş ve profil bilgilerini, gönderileri, mesajları ve ekleri, etkileşimleri, rezervasyonları, hediyeleri ve finansal işlemleri işler. Kamera ve mikrofon izinleri aramalar, yayınlar ve seçtiğiniz özellikler için; bildirimler ise etkinliklerden haberdar olmanız için kullanılır. İzinleri cihaz ayarlarından yönetebilirsiniz.</string>
+    <string name="privacy_public_title">İçerik ve görünürlük</string>
+    <string name="privacy_public_body">Giriş yapan üyeler kendilerine açık içerikleri görebilir. Uygun yayın ayarlarını seçin ve istenmeyen hesapları engelleyin. Cinsel açıdan açık içerik, çıplaklık, taciz, dolandırıcılık ve başkalarının bilgilerinin izinsiz paylaşılması yasaktır. İçeriği inceleme için bildirebilirsiniz; her gönderinin yayın öncesi incelendiği garanti edilmez.</string>
+    <string name="privacy_providers_title">Hizmet sağlayıcıları</string>
+    <string name="privacy_providers_body">Uygulama sunucu barındırma için Railway, yayınlar ve aramalar için LiveKit, bildirimler ve eşitleme için Firebase kullanır. İşlemler için gerekli veriler seçtiğiniz ödeme sağlayıcısına gönderilebilir. Sohbetlerde kart bilgisi veya şifre paylaşmayın. ExoClick reklamları kullanılabilir olduğunda ve izin verdiğinizde reklam gösterimi ve ölçümü için gerekli bilgiler işlenebilir.</string>
+    <string name="privacy_age_title">Yaş ve kullanım politikası</string>
+    <string name="privacy_age_body">Uygulama 18 yaş ve üzerindeki yetişkinlere yöneliktir. Kayıt sırasında yaşın onaylanması kullanıcı beyanıdır; bağımsız yaş veya kimlik doğrulaması değildir.</string>
+    <string name="privacy_delete_title">Hesap silme ve saklama</string>
+    <string name="privacy_delete_body">Şifrenizi onayladıktan sonra Hesap Güvenliği bölümünden hesap silme talebinde bulunabilirsiniz. Önce bakiyeleri ve rezervasyonları tamamlamanız, aktif yayınları sonlandırmanız gerekir. Silme, genel profilinizi gizler ve oturumları sonlandırır; finansal işlemler, inceleme ve moderasyon için gerekli kayıtlar saklanır. Tüm kayıtların anında silinmesi taahhüt edilmez.</string>
+    <string name="privacy_rights_title">Sorular ve haklarınız</string>
+    <string name="privacy_rights_body">Profilinizi düzenleyebilir, engellemeleri ve cihaz izinlerini yönetebilirsiniz. Verileriniz hakkında soru sormak veya erişim, düzeltme ya da silme talep etmek için destek ile iletişime geçin. Ayrıntılı saklama süreleri henüz yayımlanmamıştır.</string>
+    <string name="privacy_about_description">Yetişkinlerin içerik üreticilerini ve hizmetleri keşfedebileceği, açık olmayan içeriklerle iletişim kurabileceği bir alan.</string>
+</resources>
