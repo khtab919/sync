@@ -770,6 +770,16 @@ internal fun ServerAppScreenContent(baseUrl: String, testApi: LayaliApi? = null)
     }
     val fullScreenReels = screen == "ريلز" && validRowsForReels.isNotEmpty()
     val sponsorAccountId = profile.optInt("id")
+    var exoConfig by remember(signedIn,sponsorAccountId) { mutableStateOf(ExoClickPolicy()) }
+    var exoConsent by remember(signedIn,sponsorAccountId) { mutableStateOf<Boolean?>(null) }
+    val exoSession = remember(signedIn,sponsorAccountId) { ExoClickSession() }
+    LaunchedEffect(screen,signedIn,sponsorAccountId,foreground) {
+        exoConfig=ExoClickPolicy()
+        if (testApi != null || !signedIn || sponsorAccountId<=0 || !foreground || screen !in listOf("تصفح","ريلز")) return@LaunchedEffect
+        try { exoConfig=exoPolicy(api.request("/api/ads/exoclick")) }
+        catch(e:CancellationException){throw e} catch(_:Exception){exoConfig=ExoClickPolicy()}
+    }
+
     var reelSponsors by remember(signedIn, sponsorAccountId) { mutableStateOf(emptyList<ReelSponsor>()) }
     var sponsorInterval by remember(signedIn, sponsorAccountId) { mutableIntStateOf(6) }
     LaunchedEffect(screen, signedIn, sponsorAccountId, sponsorEligibleReels, savedReels, directReel, foreground) {
@@ -1373,7 +1383,15 @@ internal fun ServerAppScreenContent(baseUrl: String, testApi: LayaliApi? = null)
                 if (fullScreenReels) {
                     val reelRows = validRowsForReels
                     val campaigns = if (sponsorEligibleReels && !savedReels && directReel.isBlank() && (selectedReelId <= 0 || reelResumeId == selectedReelId)) reelSponsors else emptyList()
-                    val slots = remember(reelRows.size, campaigns, sponsorInterval) { reelFeedSlots(reelRows.size, campaigns, sponsorInterval) }
+                    val exoAfter = remember(reelRows,exoConfig,exoConsent,sponsorEligibleReels,savedReels,directReel,selectedReelId) {
+                        if(exoConfig.enabled && exoConsent==true && sponsorEligibleReels && !savedReels &&
+                            directReel.isBlank() && selectedReelId<=0 && reelRows.size>=exoConfig.minimum)
+                            (exoConfig.every until reelRows.size step exoConfig.every).filter { exoEligibleReel(reelRows[it]) }.toSet()
+                        else emptySet()
+                    }
+                    val slots = remember(reelRows.size, campaigns, sponsorInterval,exoAfter) {
+                        reelFeedSlots(reelRows.size, if(exoAfter.isEmpty()) campaigns else emptyList(), sponsorInterval,exoAfter)
+                    }
                     val initialReelIndex = reelRows.indexOfFirst { it.positiveServerId("id") == selectedReelId }
                     val initialPage = slots.indexOf(ReelFeedSlot.Organic(initialReelIndex)).coerceAtLeast(0)
                     val pager = rememberPagerState(initialPage = initialPage, pageCount = { slots.size })
@@ -1391,6 +1409,7 @@ internal fun ServerAppScreenContent(baseUrl: String, testApi: LayaliApi? = null)
                     val organicIndex = when (val slot = slots.getOrNull(pager.currentPage)) {
                         is ReelFeedSlot.Organic -> slot.index
                         is ReelFeedSlot.Sponsored -> slot.after - 1
+                        is ReelFeedSlot.ExoClick -> slot.after - 1
                         null -> -1
                     }
                     LaunchedEffect(organicIndex,selectedReelId){
@@ -1412,10 +1431,29 @@ internal fun ServerAppScreenContent(baseUrl: String, testApi: LayaliApi? = null)
                             when (val slot = slots.getOrNull(pageIndex)) {
                                 is ReelFeedSlot.Organic -> "reel:" + (reelRows.getOrNull(slot.index)?.positiveServerId("id") ?: "missing-$pageIndex")
                                 is ReelFeedSlot.Sponsored -> "sponsor:${slot.after}:${slot.campaign.id}"
+                                is ReelFeedSlot.ExoClick -> "exoclick:${slot.after}"
                                 null -> "reel:empty:$pageIndex"
                             }
                         }, modifier = Modifier.fillMaxSize()) { index ->
                             val slot = slots.getOrNull(index) ?: return@VerticalPager
+                            if(slot is ReelFeedSlot.ExoClick) {
+                                val next = reelRows.getOrNull(slot.after)
+                                val nextId=next?.positiveServerId("id") ?: 0
+                                var admitted by remember(nextId) { mutableStateOf(false) }
+                                val visible=foreground && pager.settledPage==index && !pager.isScrollInProgress
+                                val adScope=rememberCoroutineScope()
+                                LaunchedEffect(visible, nextId) {
+                                    if(visible && next!=null && exoEligibleReel(next)) {
+                                        admitted=exoSession.takeReel(nextId, android.os.SystemClock.elapsedRealtime(),exoConfig.cooldownMs)
+                                        if(!admitted && pager.settledPage==index) pager.scrollToPage((index+1).coerceAtMost(slots.lastIndex))
+                                    } else admitted=false
+                                }
+                                if(visible && admitted && next!=null) ExoClickReelAd(next.optString("video_url")) {
+                                    admitted=false
+                                    adScope.launch { if(pager.settledPage==index && !pager.isScrollInProgress) pager.scrollToPage((index+1).coerceAtMost(slots.lastIndex)) }
+                                }
+                                return@VerticalPager
+                            }
                             if (slot is ReelFeedSlot.Sponsored) {
                                 ReelSponsorCard(slot.campaign)
                                 return@VerticalPager
@@ -1492,6 +1530,9 @@ internal fun ServerAppScreenContent(baseUrl: String, testApi: LayaliApi? = null)
                                     onOpenAll={enterReels()}, following=followingOnly,
                                     loading=homeReelsLoading,unavailable=homeReelsFailed)
                             }
+                            if(exoConfig.enabled && foreground) item(key="exo_privacy") {
+                                ExoClickPrivacyChoice(exoConsent) { exoConsent=it }
+                            }
                             item(key = "home_feed_heading") {
                                 Row(Modifier.fillMaxWidth().padding(horizontal=12.dp,vertical=4.dp),verticalAlignment=Alignment.CenterVertically){
                                     Text("المجتمع",style=MaterialTheme.typography.titleMedium,fontWeight=FontWeight.Bold)
@@ -1500,7 +1541,8 @@ internal fun ServerAppScreenContent(baseUrl: String, testApi: LayaliApi? = null)
                             if (homePhotos.isEmpty() && !homePhotosLoading && !homePhotosFailed && !loading && contentError.isBlank()) item(key = "home_empty") {
                                 CompactHomeEmpty { showCreationSheet = true }
                             }
-                            items(homePhotos,key={ "feed-photo-"+it.optInt("id") }) { photo ->
+                            homePhotos.forEachIndexed { photoIndex,photo ->
+                              item(key="feed-photo-"+photo.optInt("id")) {
                                 val id=photo.optInt("id")
                                 Column(Modifier.fillMaxWidth().padding(horizontal=10.dp)) {
                                     CreatorContentCard(api, photo,
@@ -1513,6 +1555,18 @@ internal fun ServerAppScreenContent(baseUrl: String, testApi: LayaliApi? = null)
                                         onOpenService={ offer->showService(offer) }, homePresentation=true, communityPhoto=true,
                                         onOwner={ photo.positiveServerId("owner_id")?.let { showCreator(it) } })
                                 }
+                            }
+                            if(exoConfig.enabled && exoConsent==true && foreground && homePhotos.size>=4 && photoIndex==2) item(key="exo_native_home") {
+                                val visible by remember(mainListState) { derivedStateOf {
+                                    mainListState.layoutInfo.visibleItemsInfo.any{ it.key=="exo_native_home" &&
+                                        it.offset>=mainListState.layoutInfo.viewportStartOffset &&
+                                        it.offset+it.size<=mainListState.layoutInfo.viewportEndOffset }
+                                }}
+                                var admitted by remember { mutableStateOf(false) }
+                                LaunchedEffect(visible) { if(visible) admitted=exoSession.takeHome() else admitted=false }
+                                if(admitted && visible) ExoClickHomeAd()
+                                else if(!exoSession.homeAttempted) Spacer(Modifier.height(280.dp))
+                            }
                             }
                             if (homePhotosFailed || homePhotosCursor.isNotBlank()) item(key="more-home-photos") {
                                 TextButton(enabled=!homePhotosLoading,onClick={
