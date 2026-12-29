@@ -171,11 +171,13 @@ class PaidWheelConfigurationAdmin(admin.ModelAdmin):
     def has_delete_permission(self, request, obj=None): return False
     def get_form(self, request, obj=None, **kwargs):
         base = super().get_form(request, obj, **kwargs)
-        from .commerce import wheel_settings
+        from .commerce import wheel_settings, paid_wheel_policy_approved
         class CheckedForm(base):
             def clean(self):
                 data = super().clean()
                 candidate = PaidWheelConfiguration(cost_cents=data.get('cost_cents') or 0, prizes=data.get('prizes') or [])
+                if data.get('enabled') and not paid_wheel_policy_approved():
+                    raise forms.ValidationError('ميزة الجوائز المدفوعة غير متاحة حاليًا.')
                 if data.get('enabled') and not wheel_settings(candidate)[0]:
                     raise forms.ValidationError('حدد سعرًا موجبًا وجوائز بصيغة amount_cents وweight قبل التفعيل.')
                 return data
