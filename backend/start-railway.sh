@@ -3,6 +3,9 @@ set -eu
 python manage.py collectstatic --noinput
 python fetch_live_sdk.py --verify-static
 test -w /app/media
+if [[ "${RELAXIA_MAINTENANCE_MODE:-0}" == "1" ]]; then
+  python manage.py announce_maintenance
+fi
 python manage.py process_reels --loop &
 worker=$!
 pids=("$worker")
