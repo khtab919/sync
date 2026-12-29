@@ -41,3 +41,6 @@ EMAIL_HOST_USER=os.environ.get('EMAIL_HOST_USER','')
 EMAIL_HOST_PASSWORD=os.environ.get('EMAIL_HOST_PASSWORD','')
 EMAIL_TIMEOUT=10
 DEFAULT_FROM_EMAIL=os.environ.get('DEFAULT_FROM_EMAIL','')
+
+# Emergency signup-only pause; fail closed unless explicitly reopened.
+RELAXIA_REGISTRATION_PAUSED = os.environ.get('RELAXIA_REGISTRATION_PAUSED', '1') != '0'

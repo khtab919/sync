@@ -130,6 +130,8 @@ def actor(request):
 
 
 def authenticate_form(request, signup=False):
+    if signup and views.registration_paused():
+        raise views.ApiError('registration_paused',503)
     limit(('signup' if signup else 'login')+':ip:'+str(request.META.get('REMOTE_ADDR','unknown')), 30)
     email=normalize_email(request.POST.get('email'))
     limit(('signup' if signup else 'login')+':email:'+email, 8)
@@ -266,7 +268,7 @@ def portal(request):
                 'adult_policy_required':'يلزم تأكيد السن وسياسة المحتوى.','password_mismatch':'كلمتا المرور غير متطابقتين.',
                 'invalid_password':'كلمة المرور لا تحقق الشروط.','password_too_common':'اختر كلمة مرور أقوى.'}.get(code,
                 'تعذر تسجيل الدخول. تحقق من البيانات.' if action=='login' else 'تعذر إنشاء الحساب. تحقق من البيانات أو حاول تسجيل الدخول.')
-            status=429 if code=='too_many_attempts' else 400
+            status=503 if code=='registration_paused' and views.registration_paused() else (429 if code=='too_many_attempts' else 400)
     context={'page':view,'error':error,'signup_enabled':signup_enabled(),'download':download_url(),'person':None}
     if user:
         tab=view if view in ('feed','reels','photos','live','profile','publish','messages','notifications','store','calls') else 'feed'

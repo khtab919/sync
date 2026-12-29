@@ -61,6 +61,17 @@ class WebPortalTests(TestCase):
             self.assertNotContains(self.get('/web/?view=signup'),'name="confirm_password"')
             self.assertEqual(get_user_model().objects.count(),2)
             self.assertNotIn(KEY,self.c.session)
+    @override_settings(RELAXIA_REGISTRATION_PAUSED=True)
+    def test_temporary_pause_web_signup_preserves_existing_login(self):
+        before=(get_user_model().objects.count(),Profile.objects.count(),Wallet.objects.count(),SessionToken.objects.count())
+        response=self.post({'action':'signup','email':'new@example.invalid'},'signup')
+        self.assertContains(response,'إنشاء الحساب غير متاح حالياً.',status_code=503)
+        self.assertEqual((get_user_model().objects.count(),Profile.objects.count(),Wallet.objects.count(),SessionToken.objects.count()),before)
+        self.assertEqual(self.signin().status_code,302)
+        self.assertContains(self.get('/web/?view=profile'),'Test Member')
+        self.assertEqual(self.post({'action':'logout'}).status_code,302)
+        self.assertEqual((get_user_model().objects.count(),Profile.objects.count(),Wallet.objects.count(),SessionToken.objects.count()),before)
+
     def test_05_feed_and_blocked_owner(self):
         Service.objects.create(owner=self.v,title='Public fixture',description='public',price_cents=10,approved=True)
         Service.objects.create(owner=self.v,title='Owner only fixture',description='private',price_cents=10,approved=True,owner_only=True)

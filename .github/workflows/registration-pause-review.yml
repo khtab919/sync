@@ -1,0 +1,40 @@
+name: Registration-only emergency pause verification
+on:
+  push:
+    branches: [review/relaxia-registration-temporary-pause-20261229]
+permissions:
+  contents: read
+jobs:
+  test:
+    # Playwright 1.56 supports Ubuntu 24.04; ubuntu-latest now resolves to 26.04.
+    runs-on: ubuntu-24.04
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: test-password
+          POSTGRES_USER: layali
+          POSTGRES_DB: layali
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U layali"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      DJANGO_SECRET_KEY: test-only-ci-key
+      POSTGRES_PASSWORD: test-password
+      POSTGRES_USER: layali
+      POSTGRES_DB: layali
+      DB_HOST: localhost
+      ALLOWED_HOSTS: localhost,testserver
+      # Existing registration fixture suite explicitly opts into normal registration.
+      RELAXIA_REGISTRATION_PAUSED: '0'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install -r backend/requirements.txt
+      - run: python backend/manage.py makemigrations --check --dry-run
+      - run: python backend/manage.py test core.test_registration_pause core.test_web_portal.WebPortalTests.test_temporary_pause_web_signup_preserves_existing_login --verbosity 2
