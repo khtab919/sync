@@ -32,3 +32,7 @@ urlpatterns += [
     path("api/people/<int:account_id>", follow_requests.people),
     path("api/follow-requests/<int:requester_id>", follow_requests.decide),
 ]
+
+# ExoClick placements: review-only, default disabled, no ad network call.
+from core import exoclick_ads
+urlpatterns += [path("api/ads/exoclick", exoclick_ads.policy)]
