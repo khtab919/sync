@@ -127,6 +127,9 @@ googleServices { missingGoogleServicesStrategy = MissingGoogleServicesStrategy.W
 // This makes it easy to add them back in the future if needed.
 dependencies {
   implementation("com.inmobi:inmobicmp:2.4.3") // TCF 2.3; not an ad-serving SDK
+  // InMobi CMP uses Android View dialogs; Compose Material3 does not provide Theme.Design.BottomSheetDialog.
+  implementation("com.google.android.material:material:1.13.0")
+  implementation("androidx.appcompat:appcompat:1.7.1")
   coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.5")
   if (nativeLivePoc) {
     add("debugImplementation", "io.livekit:livekit-android:2.32.0")
