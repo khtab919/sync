@@ -777,21 +777,32 @@ internal fun ServerAppScreenContent(baseUrl: String, testApi: LayaliApi? = null)
     var exoBusy by remember(signedIn,sponsorAccountId) { mutableStateOf(false) }
     var exoError by remember(signedIn,sponsorAccountId) { mutableStateOf(false) }
     val cmpState by ExoCmpConsent.state.collectAsState()
-    var cmpPending by remember(signedIn,sponsorAccountId) { mutableStateOf(false) }
-    val exoCmpCanServe=EXO_CMP_TRANSPORT_VERIFIED && cmpState.eligible
+    var cmpPending by remember(signedIn,sponsorAccountId) { mutableStateOf<String?>(null) }
+    val exoCmpCanServe=EXO_CMP_TRANSPORT_VERIFIED && cmpState.eligible && cmpPending==null
     val exoConsent=if(exoLocalDenied) false else exoConfig.consent
     val exoSession = remember(signedIn,sponsorAccountId) { ExoClickSession() }
+    fun exoManageCmp() {
+        val session=api.token ?: return
+        if(testApi!=null || sponsorAccountId<=0 || exoBusy || !exoConfig.eligible) return
+        var ctx:android.content.Context=context
+        while(ctx is android.content.ContextWrapper && ctx !is android.app.Activity) {
+            val next=ctx.baseContext
+            if(next===ctx) break
+            ctx=next
+        }
+        val activity=ctx as? android.app.Activity ?: run { exoError=true;return }
+        cmpPending=session
+        ExoCmpConsent.open(activity)
+    }
     fun exoChoose(accepted:Boolean) {
         val session=api.token ?: return
         if(testApi!=null || sponsorAccountId<=0 || exoBusy) return
         if(accepted && !cmpState.eligible) {
-            // No old terms or account age declaration is substituted for SDK consent.
-            val activity=context as? android.app.Activity ?: return
-            cmpPending=true
-            ExoCmpConsent.open(activity)
+            // No old terms or age declaration substitutes for the SDK choice.
+            exoManageCmp()
             return
         }
-        if(!accepted) cmpPending=false
+        if(!accepted) cmpPending=null
         if(!accepted) {
             exoLocalDenied=true
             exoPrefs.edit().putBoolean(exoDenialKey,true).commit()
@@ -815,10 +826,18 @@ internal fun ServerAppScreenContent(baseUrl: String, testApi: LayaliApi? = null)
             finally { if(api.token==session) exoBusy=false }
         }
     }
-    LaunchedEffect(cmpPending,cmpState.eligible,exoBusy,foreground,signedIn,sponsorAccountId) {
-        if(cmpPending && cmpState.eligible && !exoBusy && foreground && signedIn && sponsorAccountId>0 && exoConfig.eligible) {
-            cmpPending=false
-            exoChoose(true)
+    LaunchedEffect(cmpPending,cmpState,exoBusy,foreground,signedIn,sponsorAccountId) {
+        val pending=cmpPending ?: return@LaunchedEffect
+        if(api.token!=pending) { cmpPending=null;return@LaunchedEffect }
+        if(!cmpState.showing && cmpState.ready && !exoBusy && foreground && signedIn && sponsorAccountId>0 && exoConfig.eligible) {
+            kotlinx.coroutines.delay(250)
+            if(api.token!=pending || cmpPending!=pending) return@LaunchedEffect
+            val accepted=ExoCmpConsent.currentConsentForExoClick()!=null
+            cmpPending=null
+            exoChoose(accepted)
+        } else if(!cmpState.showing && !cmpState.ready) {
+            cmpPending=null
+            exoError=true
         }
     }
     LaunchedEffect(screen,signedIn,sponsorAccountId,foreground) {
@@ -1580,7 +1599,7 @@ internal fun ServerAppScreenContent(baseUrl: String, testApi: LayaliApi? = null)
                                     loading=homeReelsLoading,unavailable=homeReelsFailed)
                             }
                             if(exoConfig.eligible && foreground) item(key="exo_privacy") {
-                                ExoClickPrivacyChoice(exoConsent,exoConfig.eligible,exoBusy,exoError,::exoChoose)
+                                ExoClickPrivacyChoice(exoConsent,exoConfig.eligible,exoBusy,exoError,::exoChoose,::exoManageCmp)
                             }
                             item(key = "home_feed_heading") {
                                 Row(Modifier.fillMaxWidth().padding(horizontal=12.dp,vertical=4.dp),verticalAlignment=Alignment.CenterVertically){
@@ -1959,7 +1978,7 @@ internal fun ServerAppScreenContent(baseUrl: String, testApi: LayaliApi? = null)
                             Text(if (screen == "من نحن") "Relaxia" else "خصوصيتك وحدودك أولًا", style = MaterialTheme.typography.headlineLarge)
                             Text(if (screen == "من نحن") "مساحة عربية للبالغين لاكتشاف صنّاع المحتوى وخدماتهم والتواصل معهم، بمحتوى غير صريح وواجهات هادئة وواضحة." else "تُحفظ بيانات حسابك ورسائلك وحجوزاتك على خادم Relaxia. يُمنع المحتوى الجنسي الصريح والعري والتحرش ومشاركة بيانات الآخرين دون إذن. الريلز متاحة للحسابات المسجلة، والخدمات تُراجع قبل ظهورها. لا تضع معلومات دفع حساسة داخل المحادثات.", style = MaterialTheme.typography.bodyLarge)
                             if (screen == "من نحن") OfficialWebsiteRow()
-                            else ExoClickPrivacyChoice(exoConsent,exoConfig.eligible,exoBusy,exoError,::exoChoose)
+                            else ExoClickPrivacyChoice(exoConsent,exoConfig.eligible,exoBusy,exoError,::exoChoose,::exoManageCmp)
                         } }
                         "الحجوزات" -> {
                             if (rows.isEmpty() && !loading && contentError.isBlank()) item { ReferenceEmpty(Icons.Rounded.ShoppingBag, "لا توجد حجوزات بعد", "اكتشف الخدمات واختر ما يناسبك."); Box(Modifier.padding(horizontal = 24.dp)) { ReferencePrimary("استكشاف الخدمات") { tab = 2; back() } } }
