@@ -4,8 +4,8 @@ import os
 from django.contrib.auth import get_user_model
 from django.test import Client, TestCase, override_settings
 from django.utils import timezone
-from .exoclick_ads import can_offer_ads
-from .models import Profile
+from .exoclick_ads import can_offer_ads, POLICY_VERSION
+from .models import Profile, AdPrivacyConsent
 from .views import issue_token
 
 PATH = "/api/ads/exoclick"
@@ -35,8 +35,33 @@ class ExoClickAdsTests(TestCase):
             self.assertEqual(result.status_code, 200)
             self.assertEqual(result.json()["age_status"], "not_verified")
             self.assertIs(result.json()["age_verified"], False)
+            self.assertIs(result.json()["enabled"], False)
+            self.assertIsNone(result.json()["consent"])
+            result = self.client.post(PATH+"/consent", {"accepted": True, "policy_version": POLICY_VERSION}, content_type="application/json")
+            self.assertEqual(result.status_code, 200)
             self.assertEqual(result.json()["home_zone"],6154398)
             self.assertEqual(result.json()["reels_zone"],6154400)
             self.assertEqual(result.headers["Cache-Control"],"private, no-store")
     def test_read_only(self):
         self.assertEqual(self.client.post(PATH,{}).status_code,405)
+
+    def test_version_and_revocation_are_durable(self):
+        with patch.dict(os.environ, ON):
+            self.assertEqual(self.client.post(PATH+"/consent", {"accepted": "true", "policy_version": POLICY_VERSION}, content_type="application/json").status_code,400)
+            for choice in (True, True, False):
+                result=self.client.post(PATH+"/consent", {"accepted": choice, "policy_version": POLICY_VERSION}, content_type="application/json")
+                self.assertEqual(result.status_code,200)
+                self.assertIs(result.json()["enabled"],choice)
+            self.assertEqual(AdPrivacyConsent.objects.filter(user=self.user).count(),2)
+            self.assertIs(self.client.get(PATH).json()["consent"],False)
+        with patch.dict(os.environ, {}, clear=True):
+            result=self.client.post(PATH+"/consent", {"accepted": False, "policy_version": POLICY_VERSION}, content_type="application/json")
+            self.assertEqual(result.status_code,200)
+            self.assertIs(result.json()["enabled"],False)
+
+    def test_minor_cannot_accept(self):
+        self.profile.date_of_birth = date(2020,1,1)
+        self.profile.save(update_fields=["date_of_birth"])
+        with patch.dict(os.environ, ON):
+            self.assertEqual(self.client.post(PATH+"/consent", {"accepted": True, "policy_version": POLICY_VERSION}, content_type="application/json").status_code,403)
+            self.assertIs(self.client.get(PATH).json()["enabled"],False)

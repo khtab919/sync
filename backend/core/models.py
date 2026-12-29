@@ -761,3 +761,14 @@ class PaymentGatewayConfig(models.Model):
     enabled = models.BooleanField(default=False)
     updated_at = models.DateTimeField(auto_now=True)
     updated_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, null=True, editable=False)
+
+
+class AdPrivacyConsent(models.Model):
+    """Versioned, authenticated advertising decisions; no device IDs or DOB retained here."""
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
+    policy_version = models.CharField(max_length=32)
+    accepted = models.BooleanField()
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        indexes = [models.Index(fields=["user", "policy_version", "-id"], name="ad_consent_user_policy_idx")]

@@ -35,4 +35,4 @@ urlpatterns += [
 
 # ExoClick placements: review-only, default disabled, no ad network call.
 from core import exoclick_ads
-urlpatterns += [path("api/ads/exoclick", exoclick_ads.policy)]
+urlpatterns += [path("api/ads/exoclick", exoclick_ads.policy), path("api/ads/exoclick/consent", exoclick_ads.consent)]
