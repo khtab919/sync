@@ -23,3 +23,7 @@ urlpatterns += [path("web/",web_portal.portal,name="relaxia-web"),
     path("web/session-room/",web_full.room,name="relaxia-web-room")]
 
 urlpatterns += [path("api/messages/<int:peer_id>/request", views.message_request_decision), path("api/message-requests/count",views.message_request_count)]
+
+# ExoClick authenticated config only; no schema change or server-side ad request.
+from core import exoclick_ads
+urlpatterns += [path("api/ads/exoclick", exoclick_ads.policy)]
