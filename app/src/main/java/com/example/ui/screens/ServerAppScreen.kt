@@ -217,6 +217,7 @@ internal fun ServerAppScreenContent(baseUrl: String, testApi: LayaliApi? = null)
     var recentTransactions by remember(withdrawalAccountId) { mutableStateOf<List<JSONObject>>(emptyList()) }
     var recentTransactionsError by remember(withdrawalAccountId) { mutableStateOf(false) }
     var unreadNotifications by remember(signedIn,profile.optInt("id")) { mutableIntStateOf(0) }
+    var peopleTarget by remember(signedIn,profile.optInt("id")) { mutableStateOf<Pair<Int,String>?>(null) }
     var requestKey by rememberSaveable(withdrawalAccountId) { mutableStateOf(UUID.randomUUID().toString()) }
     var reportKind by rememberSaveable { mutableStateOf("service") }
     var reportId by rememberSaveable { mutableStateOf("") }
@@ -1235,6 +1236,10 @@ internal fun ServerAppScreenContent(baseUrl: String, testApi: LayaliApi? = null)
             }
             return@MyApplicationTheme
         }
+        peopleTarget?.let { (id, kind) ->
+            FollowPeopleDialog(api,id,kind,onDismiss={peopleTarget=null;revision++},
+                onProfile={personId->peopleTarget=null;showCreator(personId)})
+        }
         Scaffold(
             contentWindowInsets = WindowInsets.safeDrawing,
             floatingActionButtonPosition = FabPosition.Start,
@@ -1628,12 +1633,13 @@ internal fun ServerAppScreenContent(baseUrl: String, testApi: LayaliApi? = null)
                             }
                             item { ProfileHero(person, own, { if (own) open("الإعدادات") else back() }, { if (own) editProfile() else startChat(person.optInt("id"), person.publicAccountName()) }, {
                                 if (own) open("إطاراتي") else perform {
-                                    creator = api.request("/api/creators/${person.optInt("id")}/follow", "POST", JSONObject().put("enabled", !person.optBoolean("following")))
+                                    creator = api.request("/api/creators/${person.optInt("id")}/follow", "POST", JSONObject().put("enabled", !person.optBoolean("following")&&!person.optBoolean("follow_pending")))
                                     creators = creators.map { if (it.optInt("id") == creator.optInt("id")) creator else it }
                                 }
                             }, onBlock = if (own) null else ({ showBlockConfirmation = true }),
                                 onReport = if (own) null else ({ showReportConfirmation = true }),
-                                followEnabled = !submitting && person.optInt("id")>0 && person.has("following")) }
+                                followEnabled = !submitting && person.optInt("id")>0 && person.has("following"),
+                                onPeople={kind->peopleTarget=person.optInt("id") to kind}) }
                             if (own) item { Box(Modifier.padding(horizontal = 20.dp, vertical = 8.dp)) { WalletSummary(if(walletAccountId == profile.optInt("id") && wallet.has("available_cents")) wallet.optLong("available_cents") else null, walletLoading, walletError, { buyCredits() }, { open("المحفظة") }, { revision++ }) } }
                             item { Box(Modifier.padding(horizontal = 20.dp)) { ReferenceCard {
                                 ReferenceRow(Icons.Rounded.ChatBubbleOutline, if (own) "سعر التحدث معي" else "سعر المحادثة", if (person.optInt("chat_price_cents") == 0) "محادثة مجانية" else "${usd(person.optLong("chat_price_cents"))} · تتطلب التحقق من الدفع") { if (own) editProfile() else startChat(person.optInt("id"), person.publicAccountName()) }
@@ -1945,6 +1951,21 @@ internal fun ServerAppScreenContent(baseUrl: String, testApi: LayaliApi? = null)
                             }
                         }
                         "الإشعارات" -> {
+                            item(key="follow_requests_entry") {
+                                OutlinedCard(onClick={peopleTarget=profile.optInt("id") to "requests"},
+                                    modifier=Modifier.fillMaxWidth().padding(horizontal=18.dp),
+                                    shape=MaterialTheme.shapes.large) {
+                                    Row(Modifier.fillMaxWidth().padding(16.dp),verticalAlignment=Alignment.CenterVertically,
+                                        horizontalArrangement=Arrangement.spacedBy(12.dp)) {
+                                        Icon(Icons.Rounded.PersonAdd,null,tint=MaterialTheme.colorScheme.primary)
+                                        Column(Modifier.weight(1f)) {
+                                            Text("طلبات المتابعة",style=MaterialTheme.typography.titleMedium,fontWeight=FontWeight.Bold)
+                                            Text("قبول الطلبات أو رفضها",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+                                        }
+                                        Icon(Icons.Rounded.ChevronLeft,"فتح الطلبات")
+                                    }
+                                }
+                            }
                             if(notificationRows.isEmpty() && notificationLoaded && !loading && contentError.isBlank()) item {
                                 ReferenceEmpty(Icons.Rounded.NotificationsNone, "لا توجد إشعارات",
                                     "ستظهر هنا إشعاراتك ودعوات البث.")
@@ -1969,6 +1990,8 @@ internal fun ServerAppScreenContent(baseUrl: String, testApi: LayaliApi? = null)
                                         }
                                     }
                                     when (row.optString("kind")) {
+                                        "follow_request" -> TextButton(onClick={peopleTarget=profile.optInt("id") to "requests"}) { Text("مراجعة الطلب") }
+                                        "follow_accepted" -> target.toIntOrNull()?.let { id -> TextButton(onClick={showCreator(id)}) { Text("عرض الملف الشخصي") } }
                                         "follow" -> if(actor!=null){
                                             val id=actor.optInt("user_id")
                                             Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
@@ -2237,7 +2260,8 @@ internal fun ProfileHero(
     person: JSONObject, own: Boolean,
     settings: () -> Unit, editOrChat: () -> Unit, frameOrFollow: () -> Unit,
     onBlock: (() -> Unit)? = null, onReport: (() -> Unit)? = null,
-    followEnabled:Boolean = true
+    followEnabled:Boolean = true,
+    onPeople: ((String)->Unit)? = null
 ) {
     val context = LocalContext.current
     val colors = MaterialTheme.colorScheme
@@ -2335,7 +2359,10 @@ internal fun ProfileHero(
                     "أتابع" to "following_count"
                 ).forEach { (label, field) ->
                     Column(
-                        Modifier.weight(1f),
+                        Modifier.weight(1f).then(
+                            if(onPeople!=null && field in setOf("followers_count","following_count"))
+                                Modifier.clickable { onPeople?.invoke(if(field=="followers_count")"followers" else "following") }
+                            else Modifier),
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.spacedBy(2.dp)
                     ) {
@@ -2367,7 +2394,7 @@ internal fun ProfileHero(
                     null, Modifier.size(18.dp))
                 Spacer(Modifier.width(6.dp))
                 Text(if (own) "إطاراتي" else if (person.optBoolean("following"))
-                    "تتابعه" else "متابعة", fontSize = 13.sp, maxLines = 1)
+                    "تتابعه" else if(person.optBoolean("follow_pending")) "إلغاء الطلب" else "متابعة", fontSize = 13.sp, maxLines = 1)
             }
         }
         if (own && person.has("xp_points")) {
@@ -3144,6 +3171,10 @@ private fun friendlyError(code: String?): String = when (code) {
     "protected_username" -> "اسم مستخدم المالك محجوز ولا يمكن تغييره."
     "invalid_email" -> "البريد الإلكتروني إلزامي. أدخل عنوانًا صحيحًا مثل name@example.com."
     "invalid_input" -> "إحدى البيانات غير صحيحة. راجع الحقول ثم حاول مجددًا."
+    "app_update_required" -> "يلزم تثبيت أحدث إصدار من Relaxia للمتابعة."
+    "content_policy_rejected" -> "لم يُنشر المحتوى لأنه لا يتوافق مع سياسة المجتمع."
+    "content_review_unavailable" -> "فحص المحتوى غير متاح مؤقتًا. لم يُنشر المحتوى؛ حاول لاحقًا."
+    "moderation_upload_required" -> "يرجى رفع الصورة داخل Relaxia حتى يمكن فحصها قبل النشر."
     "server_update_required" -> "يلزم تحديث خادم Relaxia لتفعيل الاسم والبريد الإلزاميين والميزات الجديدة."
     "server_unavailable" -> "الخادم غير متاح الآن. حاول بعد قليل؛ لا تغيّر كلمة المرور."
     "adult_policy_required" -> "فعّل تأكيد 18+ والموافقة على ضوابط المحتوى."

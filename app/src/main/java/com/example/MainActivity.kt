@@ -47,7 +47,7 @@ class MainActivity : ComponentActivity() {
                         )
                     }
                     val readyOrigin = selectedOrigin
-                    if (readyOrigin != null) ServerAppScreen(readyOrigin)
+                    if (readyOrigin != null) com.example.ui.screens.AndroidReleaseGate(readyOrigin) { ServerAppScreen(readyOrigin) }
                     else Surface(Modifier.fillMaxSize()) {
                         Column(Modifier.safeDrawingPadding().padding(24.dp)) {
                             Text("Relaxia", style = MaterialTheme.typography.headlineLarge)

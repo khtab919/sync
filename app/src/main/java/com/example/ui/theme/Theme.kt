@@ -54,14 +54,14 @@ private val ReferenceDark = darkColorScheme(
 object RelaxiaLayout {
     val pageInset=18.dp
     val rowInset=12.dp
-    val gap=10.dp
+    val gap=12.dp
     val tightGap=6.dp
     val controlMin=48.dp
-    val cardElevation=1.dp
+    val cardElevation=2.dp
     val fieldRadius=16.dp
-    val rowRadius=14.dp
+    val rowRadius=18.dp
 }
-val LayaliShapes=Shapes(extraSmall=RoundedCornerShape(10.dp),small=RoundedCornerShape(14.dp),medium=RoundedCornerShape(20.dp),large=RoundedCornerShape(26.dp),extraLarge=RoundedCornerShape(32.dp))
+val LayaliShapes=Shapes(extraSmall=RoundedCornerShape(10.dp),small=RoundedCornerShape(14.dp),medium=RoundedCornerShape(22.dp),large=RoundedCornerShape(28.dp),extraLarge=RoundedCornerShape(32.dp))
 @Composable
 fun MyApplicationTheme(isSoftRoseLightTheme:Boolean=true,darkTheme:Boolean=false,content: @Composable () -> Unit){
  CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl){MaterialTheme(colorScheme=if(darkTheme)ReferenceDark else ReferenceLight,typography=Typography,shapes=LayaliShapes,content=content)}

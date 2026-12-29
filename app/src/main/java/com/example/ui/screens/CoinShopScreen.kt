@@ -248,6 +248,8 @@ internal fun CoinShopScreen(api:LayaliApi, back:()->Unit) {
     var invoiceUrl by rememberSaveable{mutableStateOf("")}
     var checkoutUrl by rememberSaveable{mutableStateOf("")}
     var checkoutProvider by rememberSaveable{mutableStateOf("")}
+    var directQuote by rememberSaveable{mutableStateOf("")}
+    var directPayment by rememberSaveable{mutableStateOf("")}
     var info by remember{mutableStateOf(JSONObject())}
     var balance by remember{mutableStateOf<Long?>(null)}
     var rows by remember{mutableStateOf<List<JSONObject>>(emptyList())}
@@ -301,6 +303,10 @@ internal fun CoinShopScreen(api:LayaliApi, back:()->Unit) {
     LaunchedEffect(quoteText, submittedId, showOrders) { scrollState.scrollTo(0) }
 
     val showSelection=!showOrders && quote==null && submittedId.isBlank()
+    if(directPayment.isNotBlank()){
+        NativeUsdtTopupScreen(api,initialQuote=directQuote,initialPayment=directPayment){directQuote="";directPayment="";perform{reload()}}
+        return
+    }
     if(checkoutUrl.isNotBlank()){
         PaymentCheckoutScreen(url=checkoutUrl,provider=checkoutProvider,
             onClose={checkoutUrl=""},
@@ -453,12 +459,12 @@ internal fun CoinShopScreen(api:LayaliApi, back:()->Unit) {
                     contentColor=MaterialTheme.colorScheme.onPrimaryContainer,shape=RoundedCornerShape(24.dp)){
                     Column(Modifier.fillMaxWidth().padding(16.dp),verticalArrangement=Arrangement.spacedBy(5.dp)){
                         Text("${java.text.NumberFormat.getIntegerInstance(java.util.Locale.US).format(selected)} كوين",style=MaterialTheme.typography.headlineSmall,fontWeight=FontWeight.Bold)
-                        Text("الباقة المختارة: $selected كوين",style=MaterialTheme.typography.bodySmall)
+                        Text("المبلغ النهائي يظهر قبل التأكيد",style=MaterialTheme.typography.bodySmall)
                         if((chosen?.bonusPoints?:0)>0)Text("+${chosen?.bonusPoints} نقطة ترويجية إضافية",color=MaterialTheme.colorScheme.primary)
                     }
                 }
-                Text("الدفع اليدوي",style=MaterialTheme.typography.titleMedium,fontWeight=FontWeight.Bold)
-                methods.forEach { option ->
+                Text("طرق الدفع المتاحة",style=MaterialTheme.typography.titleMedium,fontWeight=FontWeight.Bold)
+                methods.sortedByDescending { it.enabled }.forEach { option ->
                     OutlinedCard(onClick = {
                         perform {
                             val selectedQuote = api.request("/api/topup-quotes", "POST", JSONObject()
@@ -494,10 +500,27 @@ internal fun CoinShopScreen(api:LayaliApi, back:()->Unit) {
                 if (busy) CircularProgressIndicator()
                 else TextButton(onClick = { perform { reload() } }) { Text("تحديث طرق الدفع") }
                 HorizontalDivider()
-                Text("بوابات الدفع الإلكتروني",style=MaterialTheme.typography.titleMedium,fontWeight=FontWeight.Bold)
-                listOf("فيزا / ماستركارد" to Icons.Rounded.CreditCard, "العملات الرقمية" to Icons.Rounded.Payments).forEach { (label, icon) ->
-                    OutlinedCard(modifier=Modifier.fillMaxWidth(),shape=RoundedCornerShape(22.dp),
-                        colors=CardDefaults.outlinedCardColors(containerColor=MaterialTheme.colorScheme.surfaceVariant)) {
+                Text("الدفع الإلكتروني",style=MaterialTheme.typography.titleMedium,fontWeight=FontWeight.Bold)
+                listOf("فيزا / ماستركارد" to Icons.Rounded.CreditCard, "USDT · TRC20" to Icons.Rounded.Payments).forEach { (label, icon) ->
+                    val stripe=icon==Icons.Rounded.CreditCard
+                    val available=info.optBoolean(if(stripe)"stripe_enabled" else "nowpayments_enabled")
+                    OutlinedCard(onClick={
+                        perform{
+                            val q=api.request("/api/topup-quotes","POST",JSONObject().put("method",if(stripe)"stripe" else "nowpayments").put("amount_cents",selected))
+                            if(stripe){
+                                val payment=api.request("/api/stripe/checkout","POST",JSONObject().put("quote_id",q.getString("id")))
+                                val url=payment.getString("checkout_url")
+                                require(android.net.Uri.parse(url).scheme=="https"&&android.net.Uri.parse(url).host=="checkout.stripe.com")
+                                quoteText=q.toString();invoiceUrl=url;checkoutProvider="stripe";checkoutUrl=url
+                            }else{
+                                val payment=api.request("/api/nowpayments/direct","POST",JSONObject().put("quote_id",q.getString("id")))
+                                require(payment.optString("pay_currency")=="usdttrc20"&&payment.optString("pay_amount").isNotBlank()&&payment.optString("pay_address").startsWith("T"))
+                                directQuote=q.toString();directPayment=payment.toString()
+                            }
+                            showPaymentSheet=false
+                        }
+                    },enabled=available&&!busy,modifier=Modifier.fillMaxWidth(),shape=RoundedCornerShape(22.dp),
+                        colors=CardDefaults.outlinedCardColors(containerColor=MaterialTheme.colorScheme.surface,disabledContainerColor=MaterialTheme.colorScheme.surfaceVariant)) {
                         Row(Modifier.fillMaxWidth().heightIn(min=64.dp).padding(12.dp),
                             horizontalArrangement=Arrangement.spacedBy(12.dp),verticalAlignment=Alignment.CenterVertically) {
                             Surface(shape=RoundedCornerShape(14.dp),color=MaterialTheme.colorScheme.surface) {
@@ -505,7 +528,7 @@ internal fun CoinShopScreen(api:LayaliApi, back:()->Unit) {
                             }
                             Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(3.dp)) {
                                 Text(label,style=MaterialTheme.typography.titleSmall,color=MaterialTheme.colorScheme.onSurface)
-                                Text("غير متاح حاليًا",style=MaterialTheme.typography.labelMedium,color=MaterialTheme.colorScheme.onSurfaceVariant)
+                                Text(if(available)"متاح · تأكيد آمن عبر البوابة" else "غير متاح حاليًا",style=MaterialTheme.typography.labelMedium,color=MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                         }
                     }

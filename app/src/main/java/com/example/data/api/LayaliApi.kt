@@ -17,6 +17,7 @@ internal class ApiException(val code: String) : Exception(code)
 internal fun httpApiErrorCode(path: String, status: Int, serverCode: String?): String =
     when {
         status == 503 && path == "/api/calls" && serverCode == "calls_setup_required" -> "calls_setup_required"
+        status == 503 && serverCode == "content_review_unavailable" -> "content_review_unavailable"
         status >= 500 -> "server_unavailable"
         else -> serverCode ?: "server_error_$status"
     }
@@ -154,9 +155,10 @@ class LayaliApi internal constructor(private val baseUrl: String, private val se
         try {
             connection.requestMethod = method
             connection.connectTimeout = 15000
-            connection.readTimeout = if (path == "/api/upload" || path.startsWith("/api/uploads")) 90000 else 15000
+            connection.readTimeout = if (path == "/api/upload" || path.startsWith("/api/uploads") || path in setOf("/api/reels","/api/services","/api/paid-posts","/api/me") && method != "GET") 90000 else 15000
             connection.instanceFollowRedirects = false
             connection.setRequestProperty("Accept", "application/json")
+            connection.setRequestProperty("X-Relaxia-Version-Code", com.example.BuildConfig.VERSION_CODE.toString())
             requestToken?.let { connection.setRequestProperty("Authorization", "Bearer $it") }
             if (body != null) {
                 connection.doOutput = true

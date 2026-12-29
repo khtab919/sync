@@ -10,6 +10,8 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.background
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -131,6 +133,8 @@ private fun liveError(e:Exception)=when(e.message){
     var pendingHostRoom by remember { mutableStateOf("") }
     val resumableHostRoom = pendingHostRoom.ifBlank { ownRoomId }
     var roomPassword by remember{mutableStateOf("")}
+    var switchTarget by remember { mutableStateOf<JSONObject?>(null) }
+
     // A home card deep-links into this actual broadcast, with the existing
     // paid-room confirmation intact. Do not auto-charge or create a room.
     var homeSelectionHandled by remember(initialRoomId){ mutableStateOf(false) }
@@ -151,6 +155,13 @@ private fun liveError(e:Exception)=when(e.message){
         roomPassword=""
         activeId=row.getString("id");selected=null
     }}
+    LaunchedEffect(switchTarget,active) {
+        val next=switchTarget
+        if(next!=null && active==null){
+            switchTarget=null
+            enter(next)
+        }
+    }
     suspend fun resumeHostRoom(roomId: String) {
         try {
             val ticket = api.request("/api/live/$roomId/admission", "POST", JSONObject())
@@ -205,6 +216,15 @@ private fun liveError(e:Exception)=when(e.message){
     }
     active?.let{room->
         val broadcastId=activeId
+        // Only unrestricted free video rooms may be opened by a gesture.
+        // Paid/password/invite-only rooms keep the original confirmation flow.
+        val browseRooms=rows.filter { r->
+            r.optString("mode")=="video" && !r.optBoolean("private") &&
+            !r.optBoolean("password_protected") && !r.optBoolean("invite_only") &&
+            !r.optBoolean("owner") && r.optLong("price_cents")==0L
+        }
+        val canSwipe=!room.optBoolean("owner")&&room.optString("mode")=="video"&&
+            !minimized&&browseRooms.any{it.optString("id")!=broadcastId}
         var memberId by remember(broadcastId){mutableIntStateOf(0)}
         var member by remember(memberId){mutableStateOf<JSONObject?>(null)}
         var memberError by remember(memberId){mutableStateOf("")}
@@ -228,6 +248,16 @@ private fun liveError(e:Exception)=when(e.message){
                 onMinimize=onMinimize,
                 onMicStatus=onMicStatus,
                 onRoomMessage=onRoomMessage,
+                onBrowse=if(canSwipe) ({ direction:Int ->
+                    if(!busy&&switchTarget==null){
+                        val index=browseRooms.indexOfFirst{it.optString("id")==broadcastId}
+                        val next=if(index<0) browseRooms.firstOrNull() else
+                            browseRooms.getOrNull((index+direction+browseRooms.size)%browseRooms.size)
+                        if(next!=null&&next.optString("id")!=broadcastId){
+                            selected=null;roomPassword="";switchTarget=next;active=null
+                        }
+                    }
+                }) else null,
                 retry={
                     if(broadcastId.isNotBlank() && !busy){
                         // Unmount the existing WebView before opening a new one so its
@@ -482,7 +512,7 @@ internal fun roomAudioDocumentAllowed(scheme:String?,authority:String?,mime:Stri
         !authority.startsWith("$ownPackage.")&&mime?.startsWith("audio/")==true&&
         size!=null&&size in 1L..ROOM_AUDIO_MAX_BYTES&&granted
 
-@Composable internal fun LiveRoomView(baseUrl:String,bootstrap:JSONObject,api:LayaliApi,profile:((Int)->Unit)?=null,retry:()->Unit,finish:()->Unit,onTopup:()->Unit={},minimized:Boolean=false,onMinimize:(String)->Unit={},onMicStatus:(String)->Unit={},onRoomMessage:(Int,String)->Unit={_,_->}){
+@Composable internal fun LiveRoomView(baseUrl:String,bootstrap:JSONObject,api:LayaliApi,profile:((Int)->Unit)?=null,retry:()->Unit,finish:()->Unit,onTopup:()->Unit={},minimized:Boolean=false,onMinimize:(String)->Unit={},onMicStatus:(String)->Unit={},onRoomMessage:(Int,String)->Unit={_,_->},onBrowse:((Int)->Unit)?=null){
     val transportTheme=if(MaterialTheme.colorScheme.background.luminance()<.25f)"dark"else"light"
     val context=LocalContext.current;val lifecycle=LocalLifecycleOwner.current.lifecycle;val owner=bootstrap.optBoolean("owner");val audioOnly=bootstrap.optString("mode")=="audio"
     val roomId=android.net.Uri.parse(bootstrap.optString("url")).pathSegments.dropLast(1).lastOrNull().orEmpty()
@@ -832,6 +862,22 @@ internal fun roomAudioDocumentAllowed(scheme:String?,authority:String?,mime:Stri
                 if(owner&&!granted)TextButton({requestedMode=if(audioOnly)"audio"else"video";permission.launch(if(audioOnly)arrayOf(Manifest.permission.RECORD_AUDIO)else arrayOf(Manifest.permission.RECORD_AUDIO,Manifest.permission.CAMERA))}){Text("إعادة طلب الأذونات")}
                 Button(onClick=retry){Text("إعادة الدخول بتذكرة جديدة")}
                 OutlinedButton(onClick={requestExit()}){Text("إنهاء والعودة إلى الغرف",color=Color.White)}
+            }
+        }
+        if(granted&&error.isBlank()&&pageReady&&onBrowse!=null&&!keyboardVisible){
+            var dragTotal by remember { mutableFloatStateOf(0f) }
+            val threshold=with(LocalDensity.current){64.dp.toPx()}
+            val browseAction by rememberUpdatedState(onBrowse)
+            Row(Modifier.fillMaxWidth().background(Color(0xFF152D54))
+                .pointerInput(roomId,threshold){detectVerticalDragGestures(
+                    onDragStart={dragTotal=0f},
+                    onDragEnd={if(kotlin.math.abs(dragTotal)>=threshold)browseAction?.invoke(if(dragTotal<0)1 else -1);dragTotal=0f},
+                    onDragCancel={dragTotal=0f}
+                ){change,amount->change.consume();dragTotal+=amount}}
+                .padding(horizontal=12.dp),verticalAlignment=Alignment.CenterVertically){
+                IconButton(onClick={onBrowse?.invoke(-1)}){Icon(Icons.Rounded.KeyboardArrowDown,"البث السابق")}
+                Text("مرّر للتنقل بين البثوث المجانية",Modifier.weight(1f),style=MaterialTheme.typography.labelMedium)
+                IconButton(onClick={onBrowse?.invoke(1)}){Icon(Icons.Rounded.KeyboardArrowUp,"البث التالي")}
             }
         }
         if(granted&&error.isBlank())Box(Modifier.fillMaxSize()){
