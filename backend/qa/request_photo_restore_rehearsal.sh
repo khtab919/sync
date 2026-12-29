@@ -79,3 +79,19 @@ assert Service.objects.get(owner_id=p.user_id,title="synthetic restored service"
 assert Reel.objects.get(owner_id=p.user_id,caption="synthetic restored reel").booking_service_id is None
 print("PASS 0053 synthetic restore preserved account, balance, message, old service and ordinary reel.")
 PY
+
+# Exercise the only additional schema on the restored production-baseline fixture.
+python backend/manage.py migrate core 0056_ad_privacy_consent --noinput >/dev/null
+python backend/manage.py shell <<'PY'
+from django.db import connection
+from core.models import Profile,Wallet,Message,Service,Reel,AdPrivacyConsent
+assert connection.settings_dict["NAME"]=="relaxia_ci_backup_restore"
+p=Profile.objects.get(public_id="61351")
+w=Wallet.objects.get(user_id=p.user_id)
+assert (w.balance_cents,w.reserved_cents,w.earned_coins)==(745,20,100)
+assert Message.objects.get(sender_id=p.user_id).body=="synthetic restored message"
+assert Service.objects.filter(owner_id=p.user_id,title="synthetic restored service").exists()
+assert Reel.objects.filter(owner_id=p.user_id,caption="synthetic restored reel").exists()
+assert not AdPrivacyConsent.objects.exists()
+print("PASS 0056 synthetic restore preserved existing account, wallet, message, service and reel; no users implicitly opted in.")
+PY

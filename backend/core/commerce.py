@@ -8,6 +8,7 @@ import secrets
 import uuid
 from datetime import timedelta
 from django.core import signing
+from django.conf import settings as django_settings
 from django.core.files.base import ContentFile
 from django.db import transaction
 from django.db.models import Sum, Case, When, Value, IntegerField
@@ -439,6 +440,11 @@ def message_json(request, row):
     return {'id': row.pk, 'sender_id': row.sender_id, 'recipient_id': row.recipient_id, 'body': 'حُذفت هذه الرسالة' if row.deleted_at else row.body, 'deleted':bool(row.deleted_at), 'reply_to':row.reply_to_id, 'reply_preview':(row.reply_to.body[:100] if row.reply_to and not row.reply_to.deleted_at else '') if row.reply_to_id else '', 'created_at': row.created_at, 'attachment_url': grant_url(request, row.attachment) if row.attachment_id and unlocked else '', 'media_price_cents':row.media_price_cents, 'media_locked':bool(not row.deleted_at and not unlocked), 'attachment_mime': row.attachment.mime if row.attachment_id and not row.deleted_at else '', 'client_key': str(row.client_key) if row.client_key else '', 'delivered_at': row.delivered_at, 'read_at': row.read_at, 'recipient_name': public_name(row.recipient), 'sender_name': public_name(row.sender), 'call_url': '', 'call_id': str(row.call_id) if row.call_id else '', 'call_mode': row.call.mode if row.call_id else '', 'call_status': row.call.status if row.call_id else ''}
 
 
+def paid_wheel_policy_approved():
+    # A database configuration or ordinary admin request cannot override this deployment gate.
+    return getattr(django_settings, 'RELAXIA_PAID_WHEEL_POLICY_APPROVED', False) is True
+
+
 def wheel_settings(config):
     import hashlib,json
     prizes=config.prizes
@@ -466,7 +472,8 @@ def wheel_offer(config,user):
     today=PaidSpin.objects.filter(created_at__gte=start)
     remaining=max(0,config.daily_limit-today.filter(user=user).count())
     affordable=bool(total and (today.aggregate(v=Sum('prize_cents'))['v'] or 0)+max(p['amount_cents'] for p in prizes)<=config.daily_budget_cents and config.bankroll_cents+cost>=max(p['amount_cents'] for p in prizes))
-    return {'daily_limit':config.daily_limit,'remaining_daily':remaining,'enabled':bool(config.enabled and valid and total and remaining and affordable), 'cost_cents':cost,'config_version':quote_version,'first_spin_guaranteed':first,'first_reward_cents':config.first_reward_cents,'spin_count':count,'spent_cents':spent,'grand_unlocked':grand,'grand_unlock_spend_cents':config.grand_unlock_spend_cents,'price_step_cents':config.price_step_cents,'maximum_cost_cents':config.maximum_cost_cents,'prizes':[dict(p,chance_percent=format(p['weight']*100/total,'.8f')) for p in prizes] if total else []}
+    policy_approved=paid_wheel_policy_approved()
+    return {'daily_limit':config.daily_limit,'remaining_daily':remaining,'policy_blocked':not policy_approved,'enabled':bool(policy_approved and config.enabled and valid and total and remaining and affordable), 'cost_cents':cost,'config_version':quote_version,'first_spin_guaranteed':first,'first_reward_cents':config.first_reward_cents,'spin_count':count,'spent_cents':spent,'grand_unlocked':grand,'grand_unlock_spend_cents':config.grand_unlock_spend_cents,'price_step_cents':config.price_step_cents,'maximum_cost_cents':config.maximum_cost_cents,'prizes':[dict(p,chance_percent=format(p['weight']*100/total,'.8f')) for p in prizes] if total else []}
 
 
 @endpoint(['GET','POST'])
@@ -482,6 +489,8 @@ def paid_wheel(request):
         if previous:
             wallet=Wallet.objects.get(user=request.actor)
             return JsonResponse({'prize_cents':previous.prize_cents,'balance_cents':wallet.balance_cents,'replayed':True})
+        # Preserve an idempotent read of an existing spin, but reject all new spins before touching a wallet.
+        if not paid_wheel_policy_approved():raise ApiError('wheel_unavailable',409)
         offer=wheel_offer(config,request.actor)
         if not offer['enabled']:raise ApiError('wheel_unavailable',409)
         start=timezone.now().replace(hour=0,minute=0,second=0,microsecond=0)
@@ -517,6 +526,8 @@ def wheel_configuration(request):
             p = request.payload
             if type(p.get('enabled')) is not bool or type(p.get('cost_cents')) is not int or type(p.get('bankroll_cents')) is not int or not 0 <= p['bankroll_cents'] <= 100000000:
                 raise ApiError('invalid_wheel_configuration')
+            if p['enabled'] and not paid_wheel_policy_approved():
+                raise ApiError('wheel_unavailable',409)
             if p.get('expected_bankroll_cents') != config.bankroll_cents:
                 raise ApiError('wheel_configuration_changed', 409)
             config.enabled, config.cost_cents, config.prizes = p['enabled'], p['cost_cents'], p.get('prizes')
@@ -531,7 +542,7 @@ def wheel_configuration(request):
             config.save()
             import json
             audit(request.actor, config, json.dumps({'before': previous_settings, 'after': {'enabled': config.enabled, 'cost_cents': config.cost_cents, 'prizes': config.prizes, 'bankroll_cents': config.bankroll_cents}}))
-    return JsonResponse({'enabled': config.enabled, 'cost_cents': config.cost_cents, 'prizes': config.prizes, 'bankroll_cents': config.bankroll_cents,'price_step_cents':config.price_step_cents,'maximum_cost_cents':config.maximum_cost_cents,'first_reward_cents':config.first_reward_cents,'grand_unlock_spend_cents':config.grand_unlock_spend_cents})
+    return JsonResponse({'enabled': config.enabled, 'effective_enabled': bool(config.enabled and paid_wheel_policy_approved()), 'policy_blocked': not paid_wheel_policy_approved(), 'cost_cents': config.cost_cents, 'prizes': config.prizes, 'bankroll_cents': config.bankroll_cents,'price_step_cents':config.price_step_cents,'maximum_cost_cents':config.maximum_cost_cents,'first_reward_cents':config.first_reward_cents,'grand_unlock_spend_cents':config.grand_unlock_spend_cents})
 
 
 # Caller holds both account locks and the message lock inside transaction.atomic().

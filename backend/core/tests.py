@@ -810,6 +810,48 @@ class CommerceTests(TestCase):
         self.assertEqual(info['address'], '0xc35797768180752b67743d791f79f812bb0972d1')
         self.assertEqual(self.client.get('/api/payment-qr').status_code, 200)
 
+    @override_settings(RELAXIA_PAID_WHEEL_POLICY_APPROVED=False)
+    def test_paid_wheel_policy_gate_denies_new_spins_and_keeps_existing_results(self):
+        from .models import PaidWheelConfiguration, PaidSpin
+        config = PaidWheelConfiguration.objects.get(pk=1)
+        config.enabled = True
+        config.first_reward_cents = 0
+        config.price_step_cents = 0
+        config.cost_cents = 100
+        config.maximum_cost_cents = 100
+        config.prizes = [{'amount_cents': 50, 'weight': 1}]
+        config.bankroll_cents = 10000
+        config.save()
+        # Synthetic existing state, not a new spin.
+        Wallet.objects.filter(user=self.user).update(balance_cents=500, earned_coins=200, reserved_cents=25)
+        previous_key = uuid.uuid4()
+        PaidSpin.objects.create(user=self.user, request_key=previous_key, cost_cents=100, prize_cents=50, prizes_snapshot={})
+        offer = self.call('/api/promotion/wheel').json()
+        self.assertFalse(offer['enabled'])
+        self.assertTrue(offer['policy_blocked'])
+        new_spin = {'rules_version': 2, 'request_key': str(uuid.uuid4()), 'config_version': offer['config_version']}
+        denied = self.call('/api/promotion/wheel', new_spin)
+        self.assertEqual(denied.status_code, 409)
+        self.assertEqual(denied.json()['error'], 'wheel_unavailable')
+        previous = self.call('/api/promotion/wheel', dict(new_spin, request_key=str(previous_key)))
+        self.assertEqual(previous.status_code, 200)
+        self.assertTrue(previous.json()['replayed'])
+        self.assertEqual(previous.json()['prize_cents'], 50)
+        administrative = self.call('/api/admin/wheel', token=self.admin_token).json()
+        self.assertTrue(administrative['policy_blocked'])
+        self.assertFalse(administrative['effective_enabled'])
+        denied_enable = self.call('/api/admin/wheel', {'enabled': True, 'cost_cents': 100, 'bankroll_cents': 10000, 'expected_bankroll_cents': 10000, 'prizes': config.prizes}, token=self.admin_token)
+        self.assertEqual(denied_enable.status_code, 409)
+        self.assertEqual(denied_enable.json()['error'], 'wheel_unavailable')
+        self.assertEqual(PaidSpin.objects.filter(user=self.user).count(), 1)
+        self.assertEqual(PaidSpin.objects.get(user=self.user, request_key=previous_key).prize_cents, 50)
+        wallet = Wallet.objects.get(user=self.user)
+        self.assertEqual((wallet.balance_cents, wallet.earned_coins, wallet.reserved_cents), (500, 200, 25))
+        config.refresh_from_db()
+        self.assertTrue(config.enabled)
+        self.assertEqual(config.bankroll_cents, 10000)
+
+    @override_settings(RELAXIA_PAID_WHEEL_POLICY_APPROVED=True)
     def test_paid_wheel_disabled_until_configured_and_retry_does_not_charge_twice(self):
         from .models import PaidWheelConfiguration, PaidSpin
         self.assertFalse(self.call('/api/promotion/wheel').json()['enabled'])
@@ -858,6 +900,7 @@ class CommerceConcurrencyTests(TransactionTestCase):
         self.assertEqual(codes, [200, 200])
         self.assertEqual(Wallet.objects.get(user=self.user).balance_cents, 1000)
 
+    @override_settings(RELAXIA_PAID_WHEEL_POLICY_APPROVED=True)
     def test_concurrent_spin_retry_charges_once(self):
         from .models import PaidWheelConfiguration, PaidSpin
         from .commerce import wheel_offer
@@ -1049,6 +1092,7 @@ class NewFundingAndWheelTests(CommerceTests):
         self.assertEqual(TopUp.objects.get(pk=paid.json()['id']).method,'shamcash')
         self.assertEqual(Wallet.objects.get(user=self.user).balance_cents,0)
 
+    @override_settings(RELAXIA_PAID_WHEEL_POLICY_APPROVED=True)
     def test_wheel_65_coins_fixed_cost_and_published_probabilities(self):
         from .models import PaidWheelConfiguration, PaidSpin
         config = PaidWheelConfiguration.objects.get(pk=1)

@@ -41,3 +41,7 @@ EMAIL_HOST_USER=os.environ.get('EMAIL_HOST_USER','')
 EMAIL_HOST_PASSWORD=os.environ.get('EMAIL_HOST_PASSWORD','')
 EMAIL_TIMEOUT=10
 DEFAULT_FROM_EMAIL=os.environ.get('DEFAULT_FROM_EMAIL','')
+
+# Fail closed for paid chance-based features until documented legal and processor approval.
+# The setting only permits the existing administrative opt-in; it does not activate it.
+RELAXIA_PAID_WHEEL_POLICY_APPROVED = os.environ.get('RELAXIA_PAID_WHEEL_POLICY_APPROVED') == '1'
