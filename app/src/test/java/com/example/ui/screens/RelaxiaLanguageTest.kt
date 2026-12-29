@@ -2,7 +2,6 @@ package com.example.ui.screens
 
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.*
-import androidx.compose.foundation.layout.Column
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.unit.LayoutDirection
@@ -97,32 +96,55 @@ class RelaxiaLanguageTest {
         compose.onNodeWithText("Markt").performClick()
         compose.waitUntil(10_000) { compose.onAllNodesWithText("Markt").fetchSemanticsNodes().size >= 2 }
     }
-    @Test fun nativeHomeLiveWalletAndChatControlsAreLocalizedWithoutChangingActions() {
+    @Test fun nativeHomeFabUsesLocalizedAccessibilityAndPreservesAction() {
         var liveOpen = 0
+        compose.setContent {
+            CompositionLocalProvider(LocalRelaxiaLanguage provides "tr") {
+                MyApplicationTheme(layoutDirection = LayoutDirection.Ltr) {
+                    HomeStartBroadcastButton { liveOpen++ }
+                }
+            }
+        }
+        compose.onNodeWithTag("home-live-fab").assert(hasContentDescription("Canlı yayın başlat")).performClick()
+        compose.runOnIdle { assertEquals(1, liveOpen) }
+    }
+
+    @Test fun liveFilterDisplaysLocalizedTextButSendsStableBackendKey() {
         var filter = ""
-        var giftOpen = 0
+        compose.setContent {
+            CompositionLocalProvider(LocalRelaxiaLanguage provides "tr") {
+                MyApplicationTheme(layoutDirection = LayoutDirection.Ltr) {
+                    LiveLobbyFilters(filter) { filter = it }
+                }
+            }
+        }
+        compose.onNodeWithText("Ücretsiz").performClick()
+        compose.runOnIdle { assertEquals("free", filter) }
+    }
+
+    @Test fun walletBuyActionUsesLocalizedLabel() {
         var buyOpen = 0
         compose.setContent {
             CompositionLocalProvider(LocalRelaxiaLanguage provides "tr") {
                 MyApplicationTheme(layoutDirection = LayoutDirection.Ltr) {
-                    Column {
-                        HomeStartBroadcastButton { liveOpen++ }
-                        LiveLobbyFilters(filter) { filter = it }
-                        WalletSummary(1200L, false, "", { buyOpen++ }, {}, {})
-                        ChatComposerWithActions("", {}, false, {}, {}, gift = { giftOpen++ }, send = {})
-                    }
+                    WalletSummary(1200L, false, "", { buyOpen++ }, {}, {})
                 }
             }
         }
-        compose.onNodeWithText("Canlı yayın başlat").performClick()
-        compose.onNodeWithText("Ücretsiz").performClick()
         compose.onNodeWithText("Bakiye mağazası").performClick()
-        compose.onNodeWithContentDescription("Hediye gönder").performClick()
-        compose.runOnIdle {
-            assertEquals(1, liveOpen)
-            assertEquals("free", filter)
-            assertEquals(1, buyOpen)
-            assertEquals(1, giftOpen)
+        compose.runOnIdle { assertEquals(1, buyOpen) }
+    }
+
+    @Test fun chatGiftActionUsesLocalizedAccessibilityLabel() {
+        var giftOpen = 0
+        compose.setContent {
+            CompositionLocalProvider(LocalRelaxiaLanguage provides "tr") {
+                MyApplicationTheme(layoutDirection = LayoutDirection.Ltr) {
+                    ChatComposerWithActions("", {}, false, {}, {}, gift = { giftOpen++ }, send = {})
+                }
+            }
         }
+        compose.onNodeWithContentDescription("Hediye gönder").performClick()
+        compose.runOnIdle { assertEquals(1, giftOpen) }
     }
 }
