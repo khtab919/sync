@@ -1076,7 +1076,7 @@ internal fun roomAudioDocumentAllowed(scheme:String?,authority:String?,mime:Stri
                                 contentAlignment=Alignment.Center
                             ){
                                 Image(painter=painterResource(R.drawable.relaxia_logo),
-                                    contentDescription="Relaxia",
+                                    contentDescription=uiText(R.string.ui_logo),
                                     modifier=Modifier.size(78.dp).clip(RoundedCornerShape(22.dp)))
                             }
                             CircularProgressIndicator(

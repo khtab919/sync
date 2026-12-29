@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="brand_home_for_you">Für dich</string>
+    <string name="brand_home_following">Gefolgt</string>
+    <string name="brand_home_explore">Entdecken</string>
+</resources>

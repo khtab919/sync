@@ -1,0 +1,7 @@
+# Relaxia brand assets — blue and white only
+
+Original flowing R, redesigned from the approved visual direction. No gold or champagne in the new identity. Royal Navy #0A237A; Cobalt #1645C1; White #FFFFFF; supporting blue-white highlights #D6E6FF and #80B0FF. Mark is a non-mirrored geometric ribbon, usable in both reading directions. The proper brand name stays Relaxia; surrounding UI uses the selected app language.
+
+Assets: transparent white/blue mark SVGs, app icon SVG, reusable decorative 1100×500 brand cover. Use the white mark on navy/cobalt and blue mark on white or light surfaces. Do not recolor it gold. Asset shapes match Android VectorDrawable geometry; system adaptive foreground uses a safe 70% scale and v33 themed monochrome variant. The notification icon is monochrome. No raster artwork or external visual dependency needed for native UI.
+
+On-device native placements: launcher/adaptive icon, Android 12+ platform splash, connecting screen, auth cover, home header, settings and about, existing live/loading/coin stamp/logo locations. Existing functional level, gifts and coin colors remain unchanged. All business behaviors, package, accounts, data routes, payments, withdrawal layouts, media/ad eligibility and registration controls are unmodified. No production or website publication in this review; exported SVG cover is a design deliverable for later authorized website changes.

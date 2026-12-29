@@ -1292,7 +1292,7 @@ internal fun ServerAppScreenContent(baseUrl: String, testApi: LayaliApi? = null)
                         onSupport={open("الدعم وخدمة العملاء")},following=followingOnly,onFollowing={followingOnly=it})
                 } else if (screen != "حسابي" && screen != "صفحة المذيعة" && !fullScreenReels) TopAppBar(
                     title = {
-                        if (screen == "تصفح") Text("Relaxia", fontSize = 23.sp, fontWeight = FontWeight.Bold)
+                        if (screen == "تصفح") RelaxiaBrandLockup(markSize=32.dp,wordSize=20.sp)
                         else Text(if (screen == "محادثة") peerName.ifBlank { uiText(R.string.ui_chat) } else localizedRouteTitle(screen), fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     },
                     navigationIcon = { if (page.isNotBlank()) IconButton(onClick = { back() }) { Icon(if(relaxiaLayoutDirection(uiLanguage)==androidx.compose.ui.unit.LayoutDirection.Rtl) Icons.Rounded.ArrowForward else Icons.Rounded.ArrowBack, uiText(R.string.ui_back)) } },
@@ -1898,6 +1898,7 @@ internal fun ServerAppScreenContent(baseUrl: String, testApi: LayaliApi? = null)
                             ReferenceRow(Icons.Rounded.Casino, uiText(com.example.R.string.ui_wheel_name)){open("يا نصيب")}
                         } }
                         "الإعدادات" -> item { FormColumn {
+                            RelaxiaBrandLockup(markSize=42.dp,wordSize=22.sp)
                             RelaxiaLanguageSelector { changeLanguage(it) }
                             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) { Text(uiText(R.string.ui_dark_mode), Modifier.weight(1f)); Switch(dark, { dark = it; prefs.edit().putBoolean("dark", it).apply() }) }
                             ReferenceRow(Icons.Rounded.SupportAgent,uiText(R.string.ui_support)){message="";open("الدعم وخدمة العملاء")}
@@ -1911,7 +1912,7 @@ internal fun ServerAppScreenContent(baseUrl: String, testApi: LayaliApi? = null)
                         } }
                         "من نحن", "سياسة الخصوصية" -> item { FormColumn {
                             if (screen == "من نحن") {
-                                Text("Relaxia", style = MaterialTheme.typography.headlineLarge)
+                                RelaxiaBrandLockup(markSize=60.dp,wordSize=28.sp)
                                 Text(uiText(R.string.privacy_about_description),style=MaterialTheme.typography.bodyLarge)
                                 OfficialWebsiteRow()
                             } else {
@@ -2499,13 +2500,7 @@ internal fun ReferenceLogin(register: Boolean, busy: Boolean, notice: String, us
     val ready=!busy && validEmail && password.isNotBlank() && (!register||(username.trim().length>=2&&password.length>=8&&adultConfirmed&&gender in listOf("male","female")))
     Surface(Modifier.fillMaxSize(),color=MaterialTheme.colorScheme.background){
         LazyColumn(Modifier.fillMaxSize().imePadding(),contentPadding=PaddingValues(bottom=24.dp),verticalArrangement=Arrangement.spacedBy(RelaxiaLayout.gap)){
-            item{Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(bottomStart=28.dp,bottomEnd=28.dp))
-                .background(Brush.linearGradient(listOf(WisalInk, Color(0xFF213F88))))
-                .statusBarsPadding().padding(horizontal=20.dp,vertical=14.dp),verticalArrangement=Arrangement.spacedBy(6.dp)){
-                Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){Image(painterResource(R.drawable.relaxia_logo),uiText(R.string.ui_logo),Modifier.size(48.dp).clip(RoundedCornerShape(18.dp)));Spacer(Modifier.weight(1f));Text("18+",color=Color.White.copy(alpha=.8f))}
-                Text("Relaxia",color=Color.White,fontSize=30.sp,fontWeight=FontWeight.Bold)
-                Text(uiText(R.string.ui_tagline),color=Color.White.copy(alpha=.85f),fontSize=16.sp)
-            }}
+            item{RelaxiaBrandCover()}
             item{Column(Modifier.fillMaxWidth().padding(horizontal=RelaxiaLayout.pageInset),verticalArrangement=Arrangement.spacedBy(RelaxiaLayout.gap)){
                 onLanguageChange?.let { RelaxiaLanguageSelector(it) }
                 Text(if(register)uiText(R.string.ui_register_title)else uiText(R.string.ui_login_title),style=MaterialTheme.typography.headlineMedium,fontWeight=FontWeight.Bold)

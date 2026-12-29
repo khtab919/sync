@@ -12,6 +12,7 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.example.data.api.selectRelaxiaApiOrigin
 import com.example.ui.screens.ServerAppScreen
 import com.example.ui.screens.LocalRelaxiaLanguage
@@ -55,16 +56,11 @@ class MainActivity : ComponentActivity() {
                     }
                     val readyOrigin = selectedOrigin
                     if (readyOrigin != null) com.example.ui.screens.AndroidReleaseGate(readyOrigin) { ServerAppScreen(readyOrigin) }
-                    else Surface(Modifier.fillMaxSize()) {
-                        Column(Modifier.safeDrawingPadding().padding(24.dp)) {
-                            Text("Relaxia", style = MaterialTheme.typography.headlineLarge)
-                            Text(uiText(R.string.ui_server_connecting))
-                        }
-                    }
+                    else com.example.ui.screens.RelaxiaBrandWaiting(uiText(R.string.ui_server_connecting))
                 } else {
                     Surface(Modifier.fillMaxSize()) {
                         Column(Modifier.safeDrawingPadding().padding(24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                            Text("Relaxia", style = MaterialTheme.typography.headlineLarge)
+                            com.example.ui.screens.RelaxiaBrandLockup(markSize=60.dp,wordSize=28.sp)
                             Text(uiText(R.string.ui_server_setup), style = MaterialTheme.typography.titleLarge)
                             Text(uiText(R.string.ui_server_setup_notice))
                         }

@@ -24,6 +24,7 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import org.json.JSONObject
+import com.example.R
 
 /** Real account, notification and route state; home launchers are provided by the main scaffold. */
 @Composable
@@ -35,9 +36,9 @@ internal fun RoyalHomeHeader(
 ) {
     val colors=MaterialTheme.colorScheme
     var menu by remember { mutableStateOf(false) }
-    Surface(color=colors.surface) {
+    Surface(color=RelaxiaBrandNavy,contentColor=RelaxiaBrandWhite) {
         Column(Modifier.fillMaxWidth().statusBarsPadding()) {
-            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+            CompositionLocalProvider(LocalLayoutDirection provides relaxiaLayoutDirection(LocalRelaxiaLanguage.current)) {
             BoxWithConstraints(Modifier.fillMaxWidth()) {
             val wide=maxWidth>=390.dp
             val scale=LocalDensity.current.fontScale
@@ -47,43 +48,46 @@ internal fun RoyalHomeHeader(
                 verticalAlignment=Alignment.CenterVertically) {
                 BadgedBox(badge={if(unread>0) Badge{Text(if(unread>99)"99+" else unread.toString())}}){
                     IconButton(onClick=onNotices,modifier=Modifier.size(controlSize)){
-                        Icon(Icons.Rounded.Notifications,"الإشعارات",tint=colors.primary)
+                        Icon(Icons.Rounded.Notifications,uiText(R.string.ui_notifications),tint=RelaxiaBrandWhite)
                     }
                 }
                 Box {
                     IconButton(onClick={menu=true},modifier=Modifier.size(controlSize)){
-                        Icon(Icons.Rounded.MoreVert,"خيارات التصفح",tint=colors.primary)
+                        Icon(Icons.Rounded.MoreVert,uiText(R.string.ui_browsing_options),tint=RelaxiaBrandWhite)
                     }
                     DropdownMenu(menu,{menu=false}) {
-                        DropdownMenuItem(text={Text(if(following)"لك" else "أتابعهم")},onClick={menu=false;onFollowing(!following)})
-                        DropdownMenuItem(text={Text("ابدأ بث")},leadingIcon={Icon(Icons.Rounded.Sensors,null)},onClick={menu=false;onBroadcast()})
-                        DropdownMenuItem(text={Text("إنشاء محتوى")},onClick={menu=false;onCreate()})
-                        DropdownMenuItem(text={Text("المحفظة والرصيد")},onClick={menu=false;onWallet()})
-                        DropdownMenuItem(text={Text("المحفوظات")},onClick={menu=false;onSaved()})
-                        DropdownMenuItem(text={Text("تحديث المحتوى")},onClick={menu=false;onRefresh()})
-                        DropdownMenuItem(text={Text("الدعم والمساعدة")},onClick={menu=false;onSupport()})
+                        DropdownMenuItem(text={Text(uiText(if(following)R.string.brand_home_for_you else R.string.brand_home_following))},onClick={menu=false;onFollowing(!following)})
+                        DropdownMenuItem(text={Text(uiText(R.string.ui_start_live))},leadingIcon={Icon(Icons.Rounded.Sensors,null)},onClick={menu=false;onBroadcast()})
+                        DropdownMenuItem(text={Text(uiText(R.string.ui_create))},onClick={menu=false;onCreate()})
+                        DropdownMenuItem(text={Text(uiText(R.string.ui_wallet_balance_title))},onClick={menu=false;onWallet()})
+                        DropdownMenuItem(text={Text(uiText(R.string.ui_saved))},onClick={menu=false;onSaved()})
+                        DropdownMenuItem(text={Text(uiText(R.string.ui_refresh_content))},onClick={menu=false;onRefresh()})
+                        DropdownMenuItem(text={Text(uiText(R.string.ui_support_help))},onClick={menu=false;onSupport()})
                     }
                 }
-                Row(verticalAlignment=Alignment.CenterVertically,modifier=Modifier.weight(1f),horizontalArrangement=Arrangement.spacedBy(3.dp)) {
-                    Text("Relaxia",fontSize=if(roomy)20.sp else 16.sp,fontWeight=FontWeight.ExtraBold,color=colors.onBackground,maxLines=1,overflow=TextOverflow.Ellipsis)
+                Box(Modifier.weight(1f).testTag("relaxia-home-brand")) {
+                    val showWordmark=scale<=1.2f && maxWidth>=360.dp
+                    RelaxiaBrandLockup(onNavy=true,markSize=if(roomy)26.dp else 22.dp,
+                        wordSize=if(roomy)15.sp else 13.sp,showWordmark=showWordmark)
                 }
-                Surface(onClick=onExplore,shape=RoundedCornerShape(20.dp),color=colors.primaryContainer,
-                    modifier=Modifier.widthIn(min=56.dp).heightIn(min=48.dp)){
+                Surface(onClick=onExplore,shape=RoundedCornerShape(20.dp),color=RelaxiaBrandWhite,contentColor=RelaxiaBrandNavy,
+                    modifier=Modifier.widthIn(min=56.dp,max=92.dp).heightIn(min=48.dp)){
                     Row(Modifier.padding(horizontal=5.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(2.dp)){
-                        Text("استكشف",fontSize=if(roomy)13.sp else 11.sp,fontWeight=FontWeight.Bold,maxLines=1,color=colors.onPrimaryContainer)
+                        Text(uiText(R.string.brand_home_explore),fontSize=if(roomy)13.sp else 11.sp,fontWeight=FontWeight.Bold,maxLines=1,overflow=TextOverflow.Ellipsis,color=RelaxiaBrandNavy)
                     }
                 }
                 Spacer(Modifier.width(3.dp))
-                val name=profile.publicAccountName().ifBlank{"حسابي"}
-                Row(Modifier.width(if(roomy)96.dp else 78.dp).heightIn(min=48.dp).clickable(onClick=onProfile).semantics{contentDescription="حسابي: $name"}.padding(start=4.dp),
+                val myAccount=uiText(R.string.ui_my_account)
+                val name=profile.publicAccountName().ifBlank{myAccount}
+                Row(Modifier.width(if(roomy)96.dp else 78.dp).heightIn(min=48.dp).clickable(onClick=onProfile).semantics{contentDescription="$myAccount: $name"}.padding(start=4.dp),
                     verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(3.dp)) {
-                    Text(name,Modifier.weight(1f),fontSize=11.sp,fontWeight=FontWeight.SemiBold,maxLines=1,overflow=TextOverflow.Ellipsis)
+                    Text(name,Modifier.weight(1f),fontSize=11.sp,fontWeight=FontWeight.SemiBold,color=RelaxiaBrandWhite,maxLines=1,overflow=TextOverflow.Ellipsis)
                     ReferenceAvatar(name,profile.optInt("selected_frame"),30,profile.optString("avatar_url"))
                 }
             }
             }
             }
-            HorizontalDivider(color=colors.surfaceVariant)
+            HorizontalDivider(color=RelaxiaBrandWhite.copy(alpha=.20f))
         }
     }
 }

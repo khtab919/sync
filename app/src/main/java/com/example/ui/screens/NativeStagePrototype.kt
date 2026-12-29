@@ -336,7 +336,7 @@ internal fun NativeStagePrototype(
                 Text(label, color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
             }
         }
-        Image(painterResource(R.drawable.relaxia_logo), "Relaxia", Modifier.size(19.dp).clip(RoundedCornerShape(5.dp)))
+        Image(painterResource(R.drawable.relaxia_logo), uiText(R.string.ui_logo), Modifier.size(19.dp).clip(RoundedCornerShape(5.dp)))
         val error = state.error?.trim().orEmpty()
         if (error.isNotEmpty()) Text(error, Modifier.weight(1f), color = Pale, fontSize = 11.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
         else Spacer(Modifier.weight(1f))

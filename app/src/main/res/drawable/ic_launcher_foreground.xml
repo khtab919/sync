@@ -1,2 +1,8 @@
-<inset xmlns:android="http://schemas.android.com/apk/res/android"
-    android:inset="16.67%" android:drawable="@drawable/relaxia_logo" />
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108" android:autoMirrored="false">
+    <group android:pivotX="54" android:pivotY="54" android:scaleX="0.7" android:scaleY="0.7" android:translateX="-4.9">
+        <path android:fillColor="#FFFFFF" android:pathData="M20,84 L34,27 Q36,20 44,20 L64,20 C81,20 91,30 91,43 C91,56 82,65 70,69 C62,71 58,69 53,66 L59,53 C70,53 77,49 77,42 C77,36 72,33 64,33 L46,33 L32,74 Q29,83 20,84 Z"/>
+        <path android:fillColor="#D6E6FF" android:pathData="M34,27 Q36,20 44,20 L64,20 C72,20 77,22 82,25 C69,28 54,25 46,33 Q38,38 34,47 Z"/>
+        <path android:fillColor="#FFFFFF" android:pathData="M18,85 C33,68 43,58 56,59 C72,60 79,77 92,77 C97,77 102,75 106,71 C100,83 88,89 76,83 C66,78 60,71 51,71 C37,71 30,84 18,85 Z"/>
+    </group>
+</vector>

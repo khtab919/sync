@@ -47,7 +47,7 @@ internal fun AndroidReleaseGate(origin: String, content: @Composable () -> Unit)
         Column(Modifier.fillMaxSize().safeDrawingPadding().padding(28.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center) {
-            Image(painterResource(R.drawable.relaxia_logo), "Relaxia", Modifier.size(100.dp))
+            RelaxiaBrandMark(Modifier.size(100.dp))
             Spacer(Modifier.height(28.dp))
             if (!checked) {
                 CircularProgressIndicator()

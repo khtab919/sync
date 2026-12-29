@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="brand_home_for_you">आपके लिए</string>
+    <string name="brand_home_following">फ़ॉलो किए गए</string>
+    <string name="brand_home_explore">खोजें</string>
+</resources>
