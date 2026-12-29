@@ -40,7 +40,8 @@ class StudioUxReviewTest {
         }
         val target = compose.onNodeWithTag("studio-media-dropzone")
         target.assertIsDisplayed().assertIsEnabled().assertHasClickAction()
-        assertTrue(target.getUnclippedBoundsInRoot().height >= 48.dp)
+        val panelBounds=target.getUnclippedBoundsInRoot()
+        assertTrue(panelBounds.bottom-panelBounds.top >= 48.dp)
         target.performClick()
         compose.runOnIdle {
             assertEquals(1,picks)
@@ -75,7 +76,8 @@ class StudioUxReviewTest {
         }
         val toggle=compose.onNodeWithTag("publication-toggle")
         toggle.assertIsOff().assertIsEnabled().assertHasClickAction()
-        assertTrue(toggle.getUnclippedBoundsInRoot().height >= 48.dp)
+        val toggleBounds=toggle.getUnclippedBoundsInRoot()
+        assertTrue(toggleBounds.bottom-toggleBounds.top >= 48.dp)
         toggle.performClick()
         toggle.assertIsOn()
         compose.runOnIdle {
