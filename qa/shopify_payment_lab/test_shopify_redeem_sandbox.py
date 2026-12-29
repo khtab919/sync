@@ -226,5 +226,40 @@ class RedeemTests(unittest.TestCase):
         with sqlite3.connect(self.path) as db:
             self.assertEqual(db.execute("SELECT status,ciphertext FROM outbox WHERE order_id=2").fetchone(),("held",None))
 
+    def test_concurrent_distinct_paid_deliveries_single_claim_and_outbox(self):
+        with ThreadPoolExecutor(max_workers=6) as pool:
+            results=list(pool.map(lambda i:self.ingest(delivery=f"test-raced-delivery-{i}"),range(6)))
+        self.assertEqual(sum(item is True for item in results),1)
+        with sqlite3.connect(self.path) as db:
+            self.assertEqual(db.execute("SELECT COUNT(*) FROM claims").fetchone()[0],1)
+            self.assertEqual(db.execute("SELECT COUNT(*) FROM outbox").fetchone()[0],1)
+            self.assertEqual(db.execute("SELECT COUNT(*) FROM deliveries").fetchone()[0],6)
+        self.assert_no_credits()
+
+    def test_refund_redeem_race_serializes_to_one_consistent_outcome(self):
+        code=self.send()
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            redemption=pool.submit(self.lab.redeem,self.quote.account,code)
+            hold=pool.submit(self.ingest,replace(self.truth,review_state="refund_pending"),topic="refunds/create",delivery="test-raced-refund")
+            credited=redemption.result()
+            hold.result()
+        self.assertEqual(self.lab.purchased_units(self.quote.account),500 if credited else 0)
+        self.assertFalse(self.lab.redeem(self.quote.account,code))
+        with sqlite3.connect(self.path) as db:
+            self.assertEqual(db.execute("SELECT reason,credited FROM review_queue").fetchone(),("refund_pending",int(credited)))
+            self.assertEqual(db.execute("SELECT status,ciphertext FROM outbox").fetchone(),("held",None))
+
+    def test_tampered_encrypted_outbox_never_delivers_plaintext(self):
+        from cryptography.exceptions import InvalidTag
+        self.assertIs(self.ingest(),True)
+        with sqlite3.connect(self.path) as db:
+            ciphertext=db.execute("SELECT ciphertext FROM outbox").fetchone()[0]
+            modified=bytes([ciphertext[0]^1])+ciphertext[1:]
+            db.execute("UPDATE outbox SET ciphertext=?",(modified,))
+        with self.assertRaises(InvalidTag):
+            self.lab.simulate_delivery(1,"test-contact-owner")
+        self.assertEqual(self.lab.order_status(1,"test-contact-owner"),{"delivery_status":"queued","attempts":0})
+        self.assert_no_credits()
+
 if __name__=="__main__":
     unittest.main()
