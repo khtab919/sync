@@ -82,7 +82,7 @@ import org.json.JSONObject
 import java.util.UUID
 
 private val destinations = listOf("تصفح", "ريلز", "العرض", "دردشة", "حسابي")
-private val destinationLabels = listOf("الرئيسية", "الريلز", "السوق", "الرسائل", "حسابي")
+private val destinationLabels = listOf(R.string.ui_home, R.string.ui_reels, R.string.ui_market, R.string.ui_messages, R.string.ui_my_account)
 private val destinationIcons = listOf(Icons.Rounded.Home, Icons.Rounded.SmartDisplay, Icons.Rounded.Storefront, Icons.Rounded.ChatBubbleOutline, Icons.Rounded.PersonOutline)
 
 @OptIn(ExperimentalMaterial3Api::class, androidx.compose.foundation.ExperimentalFoundationApi::class)
@@ -99,6 +99,11 @@ internal fun ServerAppScreenContent(baseUrl: String, testApi: LayaliApi? = null)
         LocalDensity.current.fontScale >= 1.3f) 1 else 2
     val prefs = remember { context.getSharedPreferences("layali_appearance", 0) }
     var dark by rememberSaveable { mutableStateOf(prefs.getBoolean("dark", false)) }
+    var uiLanguage by rememberSaveable { mutableStateOf(supportedRelaxiaLanguage(prefs.getString("language", "ar"))) }
+    fun changeLanguage(value: String) {
+        uiLanguage = supportedRelaxiaLanguage(value)
+        prefs.edit().putString("language", uiLanguage).apply()
+    }
     val api = remember(baseUrl, testApi) { testApi ?: LayaliApi(baseUrl, SecureSessionStore(context.applicationContext, relaxiaStorageScope(baseUrl.trimEnd('/')))) }
     val scope = rememberCoroutineScope()
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -1090,7 +1095,8 @@ internal fun ServerAppScreenContent(baseUrl: String, testApi: LayaliApi? = null)
         runCatching { tone?.play() }
         onDispose { runCatching { tone?.stop() } }
     }
-    MyApplicationTheme(darkTheme = dark) {
+    CompositionLocalProvider(LocalRelaxiaLanguage provides uiLanguage) {
+    MyApplicationTheme(darkTheme = dark, layoutDirection = if (uiLanguage == "ar") androidx.compose.ui.unit.LayoutDirection.Rtl else androidx.compose.ui.unit.LayoutDirection.Ltr) {
         if (restoring) {
             Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
                 Column(Modifier.safeDrawingPadding().padding(28.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
@@ -1165,7 +1171,7 @@ internal fun ServerAppScreenContent(baseUrl: String, testApi: LayaliApi? = null)
                     password = ""; signedIn = true; tab = 0
                     page = if (profile.optBoolean("is_admin")) "لوحة الإدارة" else ""
                     if (!api.sessionSaved) notice = "تم الدخول. تعذّر حفظ الجلسة على هذا الجهاز، وقد تحتاج للدخول مجددًا عند إغلاق التطبيق."
-                } }, gender=gender, onGender={gender=it},onForgot={securityDialog=true})
+                } }, gender=gender, onGender={gender=it},onForgot={securityDialog=true},onLanguageChange={changeLanguage(it)})
             return@MyApplicationTheme
         }
         if (signedIn && profile.optBoolean("account_restricted")) {
@@ -1269,7 +1275,7 @@ internal fun ServerAppScreenContent(baseUrl: String, testApi: LayaliApi? = null)
                             modifier = Modifier.size(48.dp), shape = CircleShape,
                             containerColor = MaterialTheme.colorScheme.primary,
                             contentColor = MaterialTheme.colorScheme.onPrimary
-                        ) { Icon(Icons.Rounded.Edit, "إنشاء محتوى") }
+                        ) { Icon(Icons.Rounded.Edit, uiText(R.string.ui_create)) }
                     }
                 }
             },
@@ -1286,9 +1292,9 @@ internal fun ServerAppScreenContent(baseUrl: String, testApi: LayaliApi? = null)
                 } else if (screen != "حسابي" && screen != "صفحة المذيعة" && !fullScreenReels) TopAppBar(
                     title = {
                         if (screen == "تصفح") Text("Relaxia", fontSize = 23.sp, fontWeight = FontWeight.Bold)
-                        else Text(if (screen == "محادثة") peerName.ifBlank { "محادثة" } else if(screen=="العرض") "السوق" else if(screen=="دردشة") "الرسائل" else screen, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        else Text(if (screen == "محادثة") peerName.ifBlank { uiText(R.string.ui_chat) } else localizedRouteTitle(screen), fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     },
-                    navigationIcon = { if (page.isNotBlank()) IconButton(onClick = { back() }) { Icon(Icons.Rounded.ArrowForward, "رجوع") } },
+                    navigationIcon = { if (page.isNotBlank()) IconButton(onClick = { back() }) { Icon(if(uiLanguage=="ar") Icons.Rounded.ArrowForward else Icons.Rounded.ArrowBack, uiText(R.string.ui_back)) } },
                     colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background),
                     actions = {
                         if (screen in listOf("العرض", "دردشة")) IconButton(onClick={buyCredits()}){RelaxiaCoin(Modifier.size(25.dp).semantics { contentDescription = "الرصيد" })}
@@ -1299,18 +1305,18 @@ internal fun ServerAppScreenContent(baseUrl: String, testApi: LayaliApi? = null)
                                 }
                             }) {
                                 IconButton(onClick = { open("الإشعارات") }) {
-                                    Icon(Icons.Rounded.Notifications, "الإشعارات")
+                                    Icon(Icons.Rounded.Notifications, uiText(R.string.ui_notifications))
                                 }
                             }
                         }
                     when (screen) {
                             "تصفح" -> HomeToolbarActions({showCreationSheet=true},{buyCredits()},{open("المحفوظات")},{revision++},{open("الدعم وخدمة العملاء")})
                             "العرض" -> {
-                                IconButton(onClick = { open("الحجوزات") }) { Icon(Icons.Rounded.ShoppingBag, "حجوزاتي") }
+                                IconButton(onClick = { open("الحجوزات") }) { Icon(Icons.Rounded.ShoppingBag, uiText(R.string.ui_my_bookings)) }
                             }
                         }
                         if ((screen in destinations && screen != "تصفح") || screen in listOf("المحفوظات", "الحجوزات", "المحفظة", "الإشعارات", "محادثة", "الدعم وخدمة العملاء"))
-                            IconButton(enabled = !loading, onClick = { revision++ }) { Icon(Icons.Rounded.Refresh, "تحديث") }
+                            IconButton(enabled = !loading, onClick = { revision++ }) { Icon(Icons.Rounded.Refresh, uiText(R.string.ui_refresh)) }
                     }
                 )
             },
@@ -1348,14 +1354,14 @@ internal fun ServerAppScreenContent(baseUrl: String, testApi: LayaliApi? = null)
                                     notice = ""
                                 },
                                 icon = {
-                                    Icon(destinationIcons[index], destinationLabels[index],
+                                    Icon(destinationIcons[index], uiText(destinationLabels[index]),
                                         Modifier.size(21.dp).graphicsLayer {
                                             scaleX = iconScale
                                             scaleY = iconScale
                                         })
                                 },
                                 label = {
-                                    Text(destinationLabels[index], fontSize = 11.sp,
+                                    Text(uiText(destinationLabels[index]), fontSize = 11.sp,
                                         fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
                                         maxLines = 1)
                                 },
@@ -1374,12 +1380,12 @@ internal fun ServerAppScreenContent(baseUrl: String, testApi: LayaliApi? = null)
             }
         ) { padding ->
             Column(Modifier.fillMaxSize().padding(padding)) {
-                if (submitting) LuxuryLoadingStatus("جارٍ تنفيذ الطلب")
+                if (submitting) LuxuryLoadingStatus(uiText(R.string.ui_submitting))
                 if(screen !in setOf("حسابي","صفحة المذيعة")&&(notice.isNotBlank()||contentError.isNotBlank()))
                     ReferenceStatusBanner(notice.ifBlank{contentError},error=notice.isBlank()&&contentError.isNotBlank(),
                         modifier=Modifier.padding(horizontal=RelaxiaLayout.pageInset,vertical=4.dp),
                         actionLabel=if(contentError.isNotBlank())"إعادة المحاولة"else null,onAction={revision++},actionEnabled=!loading)
-                if(searchLoading)LuxuryLoadingStatus("جارٍ البحث")
+                if(searchLoading)LuxuryLoadingStatus(uiText(R.string.ui_searching))
                 if (fullScreenReels) {
                     val reelRows = validRowsForReels
                     val campaigns = if (sponsorEligibleReels && !savedReels && directReel.isBlank() && (selectedReelId <= 0 || reelResumeId == selectedReelId)) reelSponsors else emptyList()
@@ -1896,15 +1902,16 @@ internal fun ServerAppScreenContent(baseUrl: String, testApi: LayaliApi? = null)
                             ReferenceRow(Icons.Rounded.Casino,"يا نصيب"){open("يا نصيب")}
                         } }
                         "الإعدادات" -> item { FormColumn {
-                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) { Text("الوضع الليلي", Modifier.weight(1f)); Switch(dark, { dark = it; prefs.edit().putBoolean("dark", it).apply() }) }
-                            ReferenceRow(Icons.Rounded.SupportAgent,"الدعم وخدمة العملاء"){message="";open("الدعم وخدمة العملاء")}
-                            ReferenceRow(Icons.Rounded.Block,"الحسابات المحظورة"){open("الحسابات المحظورة")}
-                            ReferenceRow(Icons.Rounded.Info,"من نحن"){open("من نحن")}
+                            RelaxiaLanguageSelector { changeLanguage(it) }
+                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) { Text(uiText(R.string.ui_dark_mode), Modifier.weight(1f)); Switch(dark, { dark = it; prefs.edit().putBoolean("dark", it).apply() }) }
+                            ReferenceRow(Icons.Rounded.SupportAgent,uiText(R.string.ui_support)){message="";open("الدعم وخدمة العملاء")}
+                            ReferenceRow(Icons.Rounded.Block,uiText(R.string.ui_blocked)){open("الحسابات المحظورة")}
+                            ReferenceRow(Icons.Rounded.Info,uiText(R.string.ui_about)){open("من نحن")}
                             OfficialWebsiteRow()
-                            ReferenceRow(Icons.Rounded.PersonOutline, "تعديل الملف الشخصي") { editProfile() }
-                            ReferenceRow(Icons.Rounded.Shield, "الخصوصية وضوابط المحتوى") { open("سياسة الخصوصية") }
-                            ReferenceRow(Icons.Rounded.Flag, "إرسال بلاغ") { open("إرسال بلاغ") }
-                            ReferenceRow(Icons.Rounded.Logout, "تسجيل الخروج") { perform { api.request("/api/logout", "POST", JSONObject().put("push_token",context.getSharedPreferences("relaxia_push",0).getString("token",""))); signedIn = false; reelProfileReturn = null; reelResumeId = 0; reelResumeMs = 0L; services = emptyList(); creators = emptyList(); rows = emptyList(); profile = JSONObject(); page = "" } }
+                            ReferenceRow(Icons.Rounded.PersonOutline, uiText(R.string.ui_edit_profile)) { editProfile() }
+                            ReferenceRow(Icons.Rounded.Shield, uiText(R.string.ui_privacy)) { open("سياسة الخصوصية") }
+                            ReferenceRow(Icons.Rounded.Flag, uiText(R.string.ui_report)) { open("إرسال بلاغ") }
+                            ReferenceRow(Icons.Rounded.Logout, uiText(R.string.ui_logout)) { perform { api.request("/api/logout", "POST", JSONObject().put("push_token",context.getSharedPreferences("relaxia_push",0).getString("token",""))); signedIn = false; reelProfileReturn = null; reelResumeId = 0; reelResumeMs = 0L; services = emptyList(); creators = emptyList(); rows = emptyList(); profile = JSONObject(); page = "" } }
                         } }
                         "من نحن", "سياسة الخصوصية" -> item { FormColumn {
                             Text(if (screen == "من نحن") "Relaxia" else "خصوصيتك وحدودك أولًا", style = MaterialTheme.typography.headlineLarge)
@@ -2256,6 +2263,7 @@ internal fun ServerAppScreenContent(baseUrl: String, testApi: LayaliApi? = null)
             }
         }
     }
+    }
 }
 
 @Composable
@@ -2333,7 +2341,7 @@ internal fun ProfileHero(
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             if (!own) IconButton(onClick = settings) { Icon(Icons.Rounded.ArrowForward, "رجوع") }
             Text(
-                if (own) "الملف الشخصي" else "حساب المستخدم",
+                uiText(if (own) R.string.ui_profile else R.string.ui_user_account),
                 Modifier.weight(1f),
                 style = MaterialTheme.typography.titleLarge,
                 fontWeight = FontWeight.Bold
@@ -2471,7 +2479,7 @@ internal fun ProfileHero(
 }
 
 @Composable
-internal fun ReferenceLogin(register: Boolean, busy: Boolean, notice: String, username: String, password: String, email: String, adultConfirmed: Boolean, onUsername: (String) -> Unit, onPassword: (String) -> Unit, onEmail: (String) -> Unit, onAdultConfirmed: (Boolean) -> Unit, toggle: () -> Unit, submit: () -> Unit, gender:String="", onGender:(String)->Unit={},onForgot:()->Unit={}) {
+internal fun ReferenceLogin(register: Boolean, busy: Boolean, notice: String, username: String, password: String, email: String, adultConfirmed: Boolean, onUsername: (String) -> Unit, onPassword: (String) -> Unit, onEmail: (String) -> Unit, onAdultConfirmed: (Boolean) -> Unit, toggle: () -> Unit, submit: () -> Unit, gender:String="", onGender:(String)->Unit={},onForgot:()->Unit={},onLanguageChange:((String)->Unit)?=null) {
     var showPassword by remember { mutableStateOf(false) }
     // The same email/password form serves all users. The server decides role;
     // administrator-only verification happens after successful sign-in.
@@ -2482,13 +2490,14 @@ internal fun ReferenceLogin(register: Boolean, busy: Boolean, notice: String, us
             item{Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(bottomStart=28.dp,bottomEnd=28.dp))
                 .background(Brush.linearGradient(listOf(WisalInk, Color(0xFF213F88))))
                 .statusBarsPadding().padding(horizontal=20.dp,vertical=14.dp),verticalArrangement=Arrangement.spacedBy(6.dp)){
-                Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){Image(painterResource(R.drawable.relaxia_logo),"شعار Relaxia",Modifier.size(48.dp).clip(RoundedCornerShape(18.dp)));Spacer(Modifier.weight(1f));Text("18+",color=Color.White.copy(alpha=.8f))}
+                Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){Image(painterResource(R.drawable.relaxia_logo),uiText(R.string.ui_logo),Modifier.size(48.dp).clip(RoundedCornerShape(18.dp)));Spacer(Modifier.weight(1f));Text("18+",color=Color.White.copy(alpha=.8f))}
                 Text("Relaxia",color=Color.White,fontSize=30.sp,fontWeight=FontWeight.Bold)
-                Text("لحظات أقرب، بطريقتك.",color=Color.White.copy(alpha=.85f),fontSize=16.sp)
+                Text(uiText(R.string.ui_tagline),color=Color.White.copy(alpha=.85f),fontSize=16.sp)
             }}
             item{Column(Modifier.fillMaxWidth().padding(horizontal=RelaxiaLayout.pageInset),verticalArrangement=Arrangement.spacedBy(RelaxiaLayout.gap)){
-                Text(if(register)"مساحتك تبدأ هنا"else"أهلًا بعودتك",style=MaterialTheme.typography.headlineMedium,fontWeight=FontWeight.Bold)
-                Text(if(register)"أنشئ حسابك بخطوات بسيطة."else"ادخل ببريدك الإلكتروني وكلمة المرور.",color=MaterialTheme.colorScheme.onSurfaceVariant)
+                onLanguageChange?.let { RelaxiaLanguageSelector(it) }
+                Text(if(register)uiText(R.string.ui_register_title)else uiText(R.string.ui_login_title),style=MaterialTheme.typography.headlineMedium,fontWeight=FontWeight.Bold)
+                Text(if(register)uiText(R.string.ui_register_desc)else uiText(R.string.ui_login_desc),color=MaterialTheme.colorScheme.onSurfaceVariant)
                 if (register) {
                     val completed = listOf(
                         username.trim().length >= 2,
@@ -2501,23 +2510,23 @@ internal fun ReferenceLogin(register: Boolean, busy: Boolean, notice: String, us
                         progress = { completed / 5f },
                         modifier = Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(16.dp))
                     )
-                    Text("اكتمال بيانات التسجيل: ${completed} من 5",
+                    Text(uiText(R.string.ui_progress, completed),
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 if(notice.isNotBlank())ReferenceStatusBanner(notice)
-                if(register)OutlinedTextField(username,onUsername,label={Text("الاسم الظاهر")},modifier=Modifier.fillMaxWidth(),singleLine=true,shape=RoundedCornerShape(RelaxiaLayout.fieldRadius),enabled=!busy,keyboardOptions=KeyboardOptions(imeAction=ImeAction.Next))
-                OutlinedTextField(email,onEmail,label={Text("البريد الإلكتروني")},modifier=Modifier.fillMaxWidth(),singleLine=true,shape=RoundedCornerShape(RelaxiaLayout.fieldRadius),enabled=!busy,keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Email,imeAction=ImeAction.Next))
-                OutlinedTextField(password,onPassword,label={Text("كلمة المرور")},visualTransformation=if(showPassword)VisualTransformation.None else PasswordVisualTransformation(),trailingIcon={IconButton({showPassword=!showPassword}){Icon(if(showPassword)Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,if(showPassword)"إخفاء كلمة المرور"else"إظهار كلمة المرور")}},modifier=Modifier.fillMaxWidth(),singleLine=true,shape=RoundedCornerShape(RelaxiaLayout.fieldRadius),enabled=!busy,keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Password,imeAction=ImeAction.Done),keyboardActions=KeyboardActions(onDone={if(ready)submit()}))
+                if(register)OutlinedTextField(username,onUsername,label={Text(uiText(R.string.ui_display_name))},modifier=Modifier.fillMaxWidth(),singleLine=true,shape=RoundedCornerShape(RelaxiaLayout.fieldRadius),enabled=!busy,keyboardOptions=KeyboardOptions(imeAction=ImeAction.Next))
+                OutlinedTextField(email,onEmail,label={Text(uiText(R.string.ui_email))},modifier=Modifier.fillMaxWidth(),singleLine=true,shape=RoundedCornerShape(RelaxiaLayout.fieldRadius),enabled=!busy,keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Email,imeAction=ImeAction.Next))
+                OutlinedTextField(password,onPassword,label={Text(uiText(R.string.ui_password))},visualTransformation=if(showPassword)VisualTransformation.None else PasswordVisualTransformation(),trailingIcon={IconButton({showPassword=!showPassword}){Icon(if(showPassword)Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,if(showPassword)uiText(R.string.ui_hide_password)else uiText(R.string.ui_show_password))}},modifier=Modifier.fillMaxWidth(),singleLine=true,shape=RoundedCornerShape(RelaxiaLayout.fieldRadius),enabled=!busy,keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Password,imeAction=ImeAction.Done),keyboardActions=KeyboardActions(onDone={if(ready)submit()}))
                 if(register){
                     GenderChoice(gender,onGender)
-                    Text("8 خانات أو أكثر. يظهر اسمك ورقم حسابك العام فقط.",style=MaterialTheme.typography.bodyMedium,color=MaterialTheme.colorScheme.onSurfaceVariant)
-                    Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){Checkbox(adultConfirmed,onAdultConfirmed);Text("أؤكد أن عمري 18 عامًا أو أكثر وأوافق على ضوابط المحتوى غير الصريح.",Modifier.weight(1f),style=MaterialTheme.typography.bodyMedium)}
+                    Text(uiText(R.string.ui_password_hint),style=MaterialTheme.typography.bodyMedium,color=MaterialTheme.colorScheme.onSurfaceVariant)
+                    Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){Checkbox(adultConfirmed,onAdultConfirmed);Text(uiText(R.string.ui_age_confirmation),Modifier.weight(1f),style=MaterialTheme.typography.bodyMedium)}
                 }
-                if(busy)LuxuryLoadingStatus(if(register)"جارٍ إنشاء الحساب…"else"جارٍ تسجيل الدخول…")
-                if(!register)TextButton(onClick=onForgot,enabled=!busy){Text("نسيت كلمة المرور؟")}
-                ReferencePrimary(if(register)"إنشاء حساب"else"دخول",ready){submit()}
-                TextButton(toggle,enabled=!busy,modifier=Modifier.align(Alignment.CenterHorizontally)){Text(if(register)"لديك حساب؟ تسجيل الدخول"else"جديد هنا؟ أنشئ حسابًا")}
+                if(busy)LuxuryLoadingStatus(if(register)uiText(R.string.ui_creating_account)else uiText(R.string.ui_signing_in))
+                if(!register)TextButton(onClick=onForgot,enabled=!busy){Text(uiText(R.string.ui_forgot))}
+                ReferencePrimary(if(register)uiText(R.string.ui_create_account)else uiText(R.string.ui_sign_in),ready){submit()}
+                TextButton(toggle,enabled=!busy,modifier=Modifier.align(Alignment.CenterHorizontally)){Text(if(register)uiText(R.string.ui_existing_account)else uiText(R.string.ui_new_account))}
             }}
         }
     }
@@ -2540,7 +2549,7 @@ internal fun officialWebsiteIntent(verified: Boolean = com.example.BuildConfig.R
 @Composable
 internal fun OfficialWebsiteRow(onOpen: ((Intent) -> Unit)? = null) {
     val context = LocalContext.current
-    ReferenceRow(Icons.Rounded.Language, "الموقع الرسمي", officialWebsiteHost()) {
+    ReferenceRow(Icons.Rounded.Language, uiText(R.string.ui_official_website), officialWebsiteHost()) {
         try {
             val intent = officialWebsiteIntent()
             if (onOpen == null) context.startActivity(intent) else onOpen(intent)
@@ -2954,7 +2963,7 @@ private fun ReelItemView(
                         refreshing = true
                         retryKey++
                     }
-                }) { Text("إعادة المحاولة") }
+                }) { Text(uiText(R.string.ui_retry)) }
             }
         } else if(active && !locked && (refreshing || buffering)) {
             CircularProgressIndicator(
@@ -3262,10 +3271,10 @@ internal fun genderLabel(value:String)=when(value){"male"->"ذكر";"female"->"�
 @Composable
 internal fun GenderChoice(value: String, onChange: (String) -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text("الجنس")
+        Text(uiText(R.string.ui_gender))
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             listOf("male", "female").forEach { choice ->
-                FilterChip(selected = value == choice, onClick = { onChange(choice) }, label = { Text(genderLabel(choice)) })
+                FilterChip(selected = value == choice, onClick = { onChange(choice) }, label = { Text(uiText(if (choice == "male") R.string.ui_male else R.string.ui_female)) })
             }
         }
     }
