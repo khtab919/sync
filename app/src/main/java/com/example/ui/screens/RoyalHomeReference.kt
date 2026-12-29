@@ -43,6 +43,7 @@ internal fun RoyalHomeHeader(
             val wide=maxWidth>=390.dp
             val scale=LocalDensity.current.fontScale
             val roomy=wide&&scale<=1.2f
+            val showWordmark=scale<=1.2f && maxWidth>=360.dp
             val controlSize=48.dp
             Row(Modifier.fillMaxWidth().heightIn(min=50.dp).padding(horizontal=4.dp).testTag("royal-home-header"),
                 verticalAlignment=Alignment.CenterVertically) {
@@ -66,7 +67,6 @@ internal fun RoyalHomeHeader(
                     }
                 }
                 Box(Modifier.weight(1f).testTag("relaxia-home-brand")) {
-                    val showWordmark=scale<=1.2f && maxWidth>=360.dp
                     RelaxiaBrandLockup(onNavy=true,markSize=if(roomy)26.dp else 22.dp,
                         wordSize=if(roomy)15.sp else 13.sp,showWordmark=showWordmark)
                 }
