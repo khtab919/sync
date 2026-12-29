@@ -34,7 +34,7 @@ internal fun PublicationComments(
     api:LayaliApi,kind:String,id:Int,count:Long?=null,onCount:(Long)->Unit={},stacked:Boolean=false,darkOverlay:Boolean=false
 ){
     var open by remember(kind,id){mutableStateOf(false)}
-    TextButton({open=true},modifier=Modifier.heightIn(min=48.dp),
+    TextButton({open=true},modifier=Modifier.heightIn(min=48.dp).testTag("publication-comment-trigger"),
         colors=if(darkOverlay)ButtonDefaults.textButtonColors(contentColor=Color.White) else ButtonDefaults.textButtonColors(),
         contentPadding=PaddingValues(horizontal=2.dp)){
         if(stacked)Column(horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(2.dp)){
