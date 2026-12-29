@@ -26,6 +26,8 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import java.io.File
+import android.view.View
 import kotlin.math.max
 import kotlin.math.min
 
@@ -34,6 +36,18 @@ import kotlin.math.min
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class RelaxiaBrandTest {
     @get:Rule val compose=createAndroidComposeRule<ComponentActivity>()
+
+    private fun preview(name:String) {
+        compose.runOnIdle {
+            val view=compose.activity.findViewById<View>(android.R.id.content)
+            val bitmap=Bitmap.createBitmap(view.width,view.height,Bitmap.Config.ARGB_8888)
+            view.draw(Canvas(bitmap))
+            val output=File("build/brand-previews/"+name+".png")
+            output.parentFile?.mkdirs()
+            output.outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG,100,it) }
+            bitmap.recycle()
+        }
+    }
 
     private fun render(res:Int,size:Int):Bitmap {
         val drawable=checkNotNull(compose.activity.getDrawable(res))
@@ -102,6 +116,7 @@ class RelaxiaBrandTest {
         val notice=compose.onNodeWithContentDescription(noticeLabel).assertIsDisplayed()
         val bounds=notice.getUnclippedBoundsInRoot()
         assertTrue("reading direction must govern control order",if(rtl)bounds.left>=brand.right else bounds.right<=brand.left)
+        preview(if(rtl)"synthetic-home-header-rtl-320" else "synthetic-home-header-ltr-320")
         notice.performClick()
         compose.onNodeWithText(exploreLabel).assertIsDisplayed().performClick()
         compose.onNodeWithContentDescription(profileLabel,substring=true).assertIsDisplayed().performClick()
@@ -130,6 +145,7 @@ class RelaxiaBrandTest {
         compose.onNodeWithTag("relaxia-auth-cover").assertIsDisplayed()
         compose.onNodeWithText("Relaxia").assertIsDisplayed()
         compose.onNodeWithText("Nähere Momente, auf deine Art.").assertIsDisplayed()
+        preview("synthetic-auth-german-320")
         compose.onNodeWithText("E-Mail-Adresse").performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("Passwort").performScrollTo().assertIsDisplayed()
         compose.runOnIdle { assertEquals(0,submitted) }
