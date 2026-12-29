@@ -4,7 +4,7 @@ from django.db import transaction
 from django.db.models import Q
 from django.http import JsonResponse
 from .views import endpoint, ApiError, User, text, amount
-from .models import Profile, Wallet, SessionToken, Service, Reel, BalanceAdjustment
+from .models import Profile, Wallet, SessionToken, Service, Reel, PaidPost, BalanceAdjustment
 
 
 def require_admin(request):
@@ -122,13 +122,25 @@ def moderation(request):
     if request.method == 'POST':
         kind = request.payload.get('kind')
         approved = request.payload.get('approved')
-        if kind not in ('service', 'reel') or type(approved) is not bool:
+        if kind not in ('service', 'reel', 'photo') or type(approved) is not bool:
             raise ApiError('invalid_action')
-        model = Service if kind == 'service' else Reel
+        model = {'service': Service, 'reel': Reel, 'photo': PaidPost}[kind]
         with transaction.atomic():
             obj = model.objects.select_for_update().filter(pk=amount(request.payload, 'id')).first()
             if not obj:
                 raise ApiError('content_unavailable', 404)
+            if kind == 'photo':
+                # Only remove confirmed, publicly visible photos. No access to private drafts,
+                # no implicit republishing of a previously hidden or owner-deleted photo.
+                if obj.owner_only or not obj.active or not obj.owner.is_active:
+                    raise ApiError('content_unavailable', 404)
+                action = request.payload.get('action')
+                if approved or action not in (None, 'hide', 'remove'):
+                    raise ApiError('invalid_action')
+                obj.active = False
+                obj.save(update_fields=['active'])
+                audit(request.actor, obj, 'hidden public photo' if action != 'remove' else 'removed public photo from publication')
+                return JsonResponse({'removed': True} if action == 'remove' else {'hidden': True})
             if request.payload.get("action") == "remove":
                 obj.active = False
                 obj.approved = False
@@ -143,8 +155,15 @@ def moderation(request):
             audit(request.actor, obj, 'approved' if approved else 'hidden')
     services = Service.objects.filter(active=True).exclude(category='كورس').select_related('owner').order_by('approved', '-id')[:100]
     reels = Reel.objects.filter(active=True).select_related('owner').order_by('approved', '-id')[:100]
+    if request.GET.get('kind') == 'photo':
+        photos = PaidPost.objects.filter(active=True, owner_only=False, owner__is_active=True).select_related('owner', 'preview').order_by('-id')[:100]
+        response = JsonResponse({'items': [dict(id=o.pk, kind='photo', title='صورة #' + str(o.pk), owner_id=o.owner_id, approved=True, url=request.build_absolute_uri(f'/api/media/{o.preview_id}')) for o in photos]})
+        response['Cache-Control'] = 'private, no-store'
+        return response
     from .commerce import grant_url
-    return JsonResponse({'items': [dict(id=o.pk, kind='service', title=o.title, owner=o.owner.username, approved=o.approved, url=grant_url(request, o.image) if o.image_id else o.image_url) for o in services] + [dict(id=o.pk, kind='reel', title='ريلز #' + str(o.pk), owner=o.owner.username, approved=o.approved, url=grant_url(request, o.media) if o.media_id else o.video_url) for o in reels]})
+    response = JsonResponse({'items': [dict(id=o.pk, kind='service', title=o.title, owner=o.owner.username, approved=o.approved, url=grant_url(request, o.image) if o.image_id else o.image_url) for o in services] + [dict(id=o.pk, kind='reel', title='ريلز #' + str(o.pk), owner=o.owner.username, approved=o.approved, url=grant_url(request, o.media) if o.media_id else o.video_url) for o in reels]})
+    response['Cache-Control'] = 'private, no-store'
+    return response
 
 
 def redacted(data,request):

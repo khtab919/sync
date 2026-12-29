@@ -641,6 +641,43 @@ class MobileAdministrationTests(TestCase):
             obj.refresh_from_db()
             self.assertFalse(obj.approved)
 
+    def test_public_photo_moderation_is_scoped_audited_and_non_destructive(self):
+        from .models import PaidPost, UploadedMedia
+        from django.contrib.admin.models import LogEntry
+        def make_photo(**kwargs):
+            media=UploadedMedia.objects.create(owner=self.user,purpose='paid_photo',file='synthetic-original.jpg',mime='image/jpeg',size=1)
+            preview=UploadedMedia.objects.create(owner=self.user,purpose='paid_preview',file='synthetic-preview.jpg',mime='image/jpeg',size=1)
+            return PaidPost.objects.create(owner=self.user,media=media,preview=preview,price_cents=100,**kwargs)
+        public=make_photo()
+        private=make_photo(owner_only=True,active=False)
+        other=make_photo()
+        endpoint='/api/admin/moderation'
+        self.assertNotIn('photo',{row['kind'] for row in self.call(endpoint).json()['items']})
+        rows=self.call(endpoint+'?kind=photo').json()['items']
+        self.assertEqual({row['id'] for row in rows},{public.pk,other.pk})
+        row=next(row for row in rows if row['id']==public.pk)
+        self.assertIn(str(public.preview_id),row['url'])
+        self.assertNotIn(str(public.media_id),row['url'])
+        data={'kind':'photo','id':public.pk,'approved':False,'action':'hide'}
+        self.assertEqual(self.call(endpoint,data,token=self.user_token).status_code,403)
+        self.assertEqual(self.call(endpoint,dict(data,approved='false')).status_code,400)
+        self.assertEqual(self.call(endpoint,dict(data,id=private.pk)).status_code,404)
+        self.assertEqual(self.call(endpoint,dict(data,approved=True)).status_code,400)
+        wallet_before=Wallet.objects.get(user=self.user).balance_cents
+        self.assertEqual(self.call(endpoint,data).json(),{'hidden':True})
+        public.refresh_from_db()
+        self.assertFalse(public.active)
+        self.assertEqual(self.call(endpoint,dict(data,approved=True)).status_code,404)
+        self.assertEqual(self.call(endpoint,dict(data,id=other.pk,action='remove')).json(),{'removed':True})
+        private.refresh_from_db()
+        self.assertTrue(private.owner_only)
+        self.assertFalse(private.active)
+        self.assertEqual(PaidPost.objects.count(),3)
+        self.assertEqual(UploadedMedia.objects.filter(owner=self.user).count(),6)
+        self.assertTrue(get_user_model().objects.get(pk=self.user.pk).is_active)
+        self.assertEqual(Wallet.objects.get(user=self.user).balance_cents,wallet_before)
+        self.assertTrue(LogEntry.objects.filter(user=self.admin, object_id=str(public.pk), change_message__contains='hidden public photo').exists())
+
     def test_console_created_admin_can_login_without_existing_profile(self):
         Profile.objects.filter(user=self.admin).delete()
         Wallet.objects.filter(user=self.admin).delete()
