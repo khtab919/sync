@@ -17,7 +17,7 @@
         ]
       },
       {
-        "source": "/download-11745.js",
+        "source": "/download-11746.js",
         "headers": [
           {
             "key": "Cache-Control",
@@ -51,7 +51,7 @@
     "redirects": [
       {
         "source": "/latest.apk",
-        "destination": "https://raw.githubusercontent.com/khtab919/sync/relaxia-download/Relaxia-11.7.45.apk",
+        "destination": "https://raw.githubusercontent.com/khtab919/sync/relaxia-download/Relaxia-11.7.46.apk",
         "type": 302
       }
     ]

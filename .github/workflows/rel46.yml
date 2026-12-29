@@ -1,7 +1,7 @@
 name: Publish signed Relaxia download
 on:
   push:
-    branches: [publish/relaxia-11745]
+    branches: [publish/relaxia-11746-final]
 permissions:
   contents: write
 jobs:
@@ -14,28 +14,31 @@ jobs:
         run: |
           set -euo pipefail
           out=$(mktemp -d)
-          cat distribution/parts/apk.* > "$out/Relaxia-11.7.45.apk"
-          echo "ae6ae0446ddc6051764621071190a1435deba4ffd05232bbf20baed2167210be  $out/Relaxia-11.7.45.apk" | sha256sum -c -
-          (cd distribution/web45 && zip -qr "$out/Relaxia-Spark-11.7.45.zip" .)
-          (cd "$out" && sha256sum *.apk *.zip > SHA256SUMS-11.7.45)
+          cat distribution/parts/apk.* > "$out/Relaxia-11.7.46.apk"
+          echo "03cdbcfab1583d4364f06cab185605e7a370d1ba8317d9b6e085d7018f2d255f  $out/Relaxia-11.7.46.apk" | sha256sum -c -
+          signer=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)
+          "$signer" verify --verbose --print-certs "$out/Relaxia-11.7.46.apk" | tee "$RUNNER_TEMP/signature"
+          grep -F 'certificate SHA-256 digest: 879960ff8f429775285cba8be567a5a1a6f6b5d94d83e264bd67115bd9b9d89c' "$RUNNER_TEMP/signature"
+          (cd distribution/web46 && zip -qr "$out/Relaxia-Spark-11.7.46.zip" .)
+          (cd "$out" && sha256sum *.apk *.zip > SHA256SUMS-11.7.46)
           export GIT_INDEX_FILE="$RUNNER_TEMP/download-index"
           git fetch origin refs/heads/relaxia-download
           parent=$(git rev-parse FETCH_HEAD)
-          test "$parent" = b19142806d6df4522dd1b3ab2793759cd49ce8e2
+          test "$parent" = e5fc8e8bb61e015a7178fea28f779fa329dbfcdb
           git read-tree "$parent"
           for f in "$out"/*; do
             git update-index --add --cacheinfo "100644,$(git hash-object -w "$f"),$(basename "$f")"
           done
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          commit=$(git commit-tree "$(git write-tree)" -p "$parent" -m 'Relaxia 11.7.45 signed Android and Firebase site')
+          commit=$(git commit-tree "$(git write-tree)" -p "$parent" -m 'Relaxia 11.7.46 signed Android and Firebase site')
           git push origin "$commit:refs/heads/relaxia-download"
-          curl -fsSL --retry 4 --retry-all-errors 'https://raw.githubusercontent.com/khtab919/sync/relaxia-download/Relaxia-11.7.45.apk' -o "$RUNNER_TEMP/check.apk"
-          cmp "$RUNNER_TEMP/check.apk" "$out/Relaxia-11.7.45.apk"
+          curl -fsSL --retry 4 --retry-all-errors 'https://raw.githubusercontent.com/khtab919/sync/relaxia-download/Relaxia-11.7.46.apk' -o "$RUNNER_TEMP/check.apk"
+          cmp "$RUNNER_TEMP/check.apk" "$out/Relaxia-11.7.46.apk"
       - name: Verify the published download in Chrome
         run: |
           set -e
-          cd distribution/web45
+          cd distribution/web46
           npm install playwright@1.56.1
           python -m http.server 8080 -d public &
           node <<'JS'
@@ -60,7 +63,7 @@ jobs:
                 assert(download.url().startsWith('https://raw.githubusercontent.com/'));
                 assert(download.suggestedFilename().endsWith('.apk'));
                 const data=require('fs').readFileSync(await download.path());
-                assert.equal(require('crypto').createHash('sha256').update(data).digest('hex'),'ae6ae0446ddc6051764621071190a1435deba4ffd05232bbf20baed2167210be');
+                assert.equal(require('crypto').createHash('sha256').update(data).digest('hex'),'03cdbcfab1583d4364f06cab185605e7a370d1ba8317d9b6e085d7018f2d255f');
                 assert.equal(page.url(),start);
                 assert.equal(page.context().pages().length,1);
                 console.log('PASS',i,download.suggestedFilename(),data.length);
