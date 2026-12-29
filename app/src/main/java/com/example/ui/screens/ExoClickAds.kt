@@ -95,7 +95,7 @@ internal fun exoHomeHtml() = """<!doctype html><html><head><meta name="viewport"
 <script>(AdProvider=window.AdProvider||[]).push({"serve":{}});</script></body></html>"""
 
 @Composable
-internal fun ExoClickPrivacyChoice(consented: Boolean?, eligible:Boolean, busy:Boolean, error:Boolean, onChoice: (Boolean) -> Unit) {
+internal fun ExoClickPrivacyChoice(consented: Boolean?, eligible:Boolean, busy:Boolean, error:Boolean, onChoice: (Boolean) -> Unit, onManage: () -> Unit = {}) {
     val uri=LocalUriHandler.current
     Surface(Modifier.fillMaxWidth().padding(horizontal=12.dp, vertical=4.dp), color=MaterialTheme.colorScheme.surfaceVariant, shape=MaterialTheme.shapes.medium) {
         Column(Modifier.padding(12.dp),verticalArrangement=Arrangement.spacedBy(4.dp)) {
@@ -111,6 +111,7 @@ internal fun ExoClickPrivacyChoice(consented: Boolean?, eligible:Boolean, busy:B
                 TextButton({onChoice(true)},enabled=!busy && eligible && consented!=true) { Text("السماح") }
                 TextButton({onChoice(false)},enabled=!busy && (consented!=false || error)) { Text("رفض / سحب الموافقة") }
             }
+            TextButton(onManage, enabled=eligible && !busy) { Text("إدارة تفضيلات الإعلانات") }
             if(busy) LinearProgressIndicator(Modifier.fillMaxWidth())
         }
     }
