@@ -1,5 +1,7 @@
 """Synthetic tests only; no network or actual processor."""
 import base64
+from email.parser import BytesParser
+from email.policy import default
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import replace
 import hmac
@@ -11,6 +13,7 @@ import tempfile
 import unittest
 
 from shopify_redeem_sandbox import Lab, Pack, Quote, OrderTruth, Rejected, SHOP
+from redemption_email_renderer import _render, FIELDS
 
 class RedeemTests(unittest.TestCase):
     def setUp(self):
@@ -21,7 +24,8 @@ class RedeemTests(unittest.TestCase):
         self.code_key=secrets.token_bytes(32)
         self.pack=Pack("test-coins-500", "test-variant-1", 499, "EUR", 500)
         self.now=1000000
-        self.lab=Lab(self.path,self.key,self.code_key,(self.pack,),secrets.token_bytes(32),clock=lambda:self.now)
+        self.lab=Lab(self.path,self.key,self.code_key,(self.pack,),secrets.token_bytes(32),clock=lambda:self.now,
+            support_email='test-support@relaxia-sandbox.invalid')
         self.quote=Quote(1,"test-quote-1","test-account-owner",self.pack.sku,self.pack.variant,499,"EUR",500)
         self.lab.bind_synthetic_quote(self.quote)
         self.truth=OrderTruth(1,self.quote.quote_id,self.quote.account,self.pack.sku,self.pack.variant,499,"EUR",499,contact_ref="test-contact-owner",contact_verified=True)
@@ -259,6 +263,111 @@ class RedeemTests(unittest.TestCase):
         with self.assertRaises(InvalidTag):
             self.lab.simulate_delivery(1,"test-contact-owner")
         self.assertEqual(self.lab.order_status(1,"test-contact-owner"),{"delivery_status":"queued","attempts":0})
+        self.assert_no_credits()
+
+    def test_bilingual_mime_uses_exact_paid_order_and_local_inline_image(self):
+        for truth,amount,subject,preview,heading in (
+            (replace(self.truth,locale="de"),"4,99 €","[VORSCHAU] Dein Relaxia-Guthabencode ist da","DESIGNVORSCHAU · KEIN GÜLTIGER CODE","Ein Geschenk für dich."),
+            (replace(self.external(),locale="en"),"€4.99","[PREVIEW] Your Relaxia credit redemption code","DESIGN PREVIEW · CODE NOT VALID","A little joy, just for you."),
+        ):
+            with self.subTest(locale=truth.locale):
+                self.assertIs(self.ingest(truth,delivery=f"test-paid-{truth.order_id}"),True)
+                message=self.lab.simulate_delivery(truth.order_id,truth.contact_ref)
+                mail=message["email"]
+                parsed=BytesParser(policy=default).parsebytes(mail["mime_bytes"])
+                self.assertEqual(str(parsed["Subject"]),subject)
+                self.assertEqual(parsed.get_content_type(),"multipart/alternative")
+                self.assertIsNone(parsed["To"])
+                self.assertIsNone(parsed["From"])
+                for part in ("plain","html"):
+                    content=parsed.get_body(preferencelist=(part,)).get_content()
+                    for value in (amount,"500",f"test-receipt-{truth.order_id}",message["code"],
+                                  "test-support@relaxia-sandbox.invalid",preview):
+                        self.assertTrue(value in content, "missing verified order/template field")
+                    self.assertFalse("{{" in content or "{%" in content)
+                self.assertIn(heading,mail["html"])
+                self.assertNotIn(message["code"],str(parsed["Subject"]))
+                self.assertNotIn("https://",mail["html"])
+                self.assertIn('src="cid:relaxia-hero"',mail["html"])
+                images=[part for part in parsed.walk() if part.get_content_maintype()=="image"]
+                self.assertEqual(len(images),1)
+                self.assertEqual(images[0].get_content_type(),"image/jpeg")
+                self.assertEqual(images[0]["Content-ID"],"<relaxia-hero>")
+                self.assertEqual(images[0].get_content_disposition(),"inline")
+                self.assertEqual(images[0].get_payload(decode=True),(Path(__file__).parent/"redemption_email/relaxia-hero.jpg").read_bytes())
+                self.assertNotIn(message["code"].encode(),self.path.read_bytes())
+        self.assert_no_credits()
+
+    def test_failed_delivery_and_resend_keep_original_locale_mime_and_code(self):
+        truth=replace(self.truth,locale="de")
+        self.assertIs(self.ingest(truth),True)
+        self.assertIsNone(self.lab.simulate_delivery(1,truth.contact_ref,succeeded=False))
+        self.now+=61
+        first=self.lab.simulate_delivery(1,truth.contact_ref)
+        self.assertEqual(first["locale"],"de")
+        self.assertIsNone(self.ingest(replace(truth,locale="en"),delivery="test-replay-locale"))
+        self.now+=61
+        resend=self.lab.simulate_delivery(1,truth.contact_ref,resend=True)
+        self.assertTrue(first["code"]==resend["code"],"resent code changed")
+        self.assertTrue(first["email"]["mime_bytes"]==resend["email"]["mime_bytes"],"resent MIME changed")
+        self.assertEqual(resend["locale"],"de")
+        with sqlite3.connect(self.path) as db:
+            self.assertEqual(db.execute("SELECT COUNT(*) FROM claims").fetchone()[0],1)
+            self.assertEqual(db.execute("SELECT COUNT(*) FROM outbox").fetchone()[0],1)
+        self.assert_no_credits()
+
+    def test_unsupported_locale_rejected_before_issuance(self):
+        with self.assertRaisesRegex(Rejected,"unsupported_email_locale"):
+            self.ingest(replace(self.truth,locale="ar"))
+        with sqlite3.connect(self.path) as db:
+            self.assertEqual(db.execute("SELECT COUNT(*) FROM claims").fetchone()[0],0)
+            self.assertEqual(db.execute("SELECT COUNT(*) FROM outbox").fetchone()[0],0)
+
+    def test_missing_explicit_support_blocks_render_without_consuming_attempt(self):
+        self.lab.support_email=None
+        self.assertIs(self.ingest(),True)
+        with self.assertRaisesRegex(Rejected,"verified_synthetic_support_required"):
+            self.lab.simulate_delivery(1,self.truth.contact_ref)
+        self.assertEqual(self.lab.order_status(1,self.truth.contact_ref),{"delivery_status":"queued","attempts":0})
+        self.lab.support_email="test-support@relaxia-sandbox.invalid"
+        self.assertIsNotNone(self.lab.simulate_delivery(1,self.truth.contact_ref))
+        self.assert_no_credits()
+        with self.assertRaisesRegex(Rejected,"synthetic_support_email_required"):
+            Lab(Path(self.tmp.name)/"wrong-support.sqlite3",secrets.token_bytes(32),secrets.token_bytes(32),
+                (self.pack,),secrets.token_bytes(32),support_email="test-support@example.com")
+
+    def test_even_authentic_outbox_cannot_render_wrong_paid_amount_or_credit_allotment(self):
+        self.assertIs(self.ingest(),True)
+        aad=self.lab._aad(1,self.truth.contact_ref)
+        with sqlite3.connect(self.path) as db:
+            nonce,ciphertext=db.execute("SELECT nonce,ciphertext FROM outbox").fetchone()
+        original=json.loads(self.lab.outbox_cipher.decrypt(nonce,ciphertext,aad))
+        for change in ({"units":999},{"gross_minor":1},{"currency":"USD"},{"receipt_reference":"test-receipt-0"}):
+            edited=dict(original,**change)
+            new_nonce=secrets.token_bytes(12)
+            forged=self.lab.outbox_cipher.encrypt(new_nonce,json.dumps(edited).encode(),aad)
+            with sqlite3.connect(self.path) as db:
+                db.execute("UPDATE outbox SET nonce=?,ciphertext=?",(new_nonce,forged))
+            with self.assertRaisesRegex(Rejected,"email_outbox_claim_mismatch"):
+                self.lab.simulate_delivery(1,self.truth.contact_ref)
+            self.assertEqual(self.lab.order_status(1,self.truth.contact_ref),{"delivery_status":"queued","attempts":0})
+            self.assert_no_credits()
+
+    def test_template_interpolation_autoescapes_html(self):
+        synthetic={name:'<img src=x onerror="x"> &' for name in FIELDS}
+        fragment="{% if preview %}preview{% endif %}"+" ".join("{{ "+name+" }}" for name in sorted(FIELDS))
+        rendered=_render(fragment,synthetic,html=True)
+        self.assertNotIn("<img",rendered)
+        self.assertIn("&lt;img",rendered)
+        self.assertIn("&quot;",rendered)
+        self.assertIn("&amp;",rendered)
+
+    def test_concurrent_fake_mail_worker_renders_at_most_once_without_resend(self):
+        self.assertIs(self.ingest(),True)
+        with ThreadPoolExecutor(max_workers=6) as pool:
+            outcomes=list(pool.map(lambda _:self.lab.simulate_delivery(1,self.truth.contact_ref),range(6)))
+        self.assertEqual(sum(item is not None for item in outcomes),1)
+        self.assertEqual(self.lab.order_status(1,self.truth.contact_ref),{"delivery_status":"sent","attempts":1})
         self.assert_no_credits()
 
 if __name__=="__main__":

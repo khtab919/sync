@@ -1,0 +1,17 @@
+Thank you for your purchase! Your payment has been confirmed. Here is your personal Relaxia redemption code.
+
+Order reference: {{ order_reference }}
+Amount paid: {{ amount_display }}
+Relaxia credits: {{ credit_quantity }}
+
+YOUR REDEMPTION CODE: {{ redemption_code }}
+For one use only. Keep this code private.
+
+How to redeem your credits
+1. Open Relaxia and sign in.
+2. Choose “Redeem code” in the credits section.
+3. Enter your code and confirm. Your credits will be added.
+
+If your code does not work or you need it resent, contact support with the order reference. Do not purchase again.
+{{ support_email }}
+Purchased credits are for use in Relaxia only and cannot be withdrawn.

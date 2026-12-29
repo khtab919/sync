@@ -1,0 +1,17 @@
+Vielen Dank für deinen Einkauf! Deine Zahlung wurde bestätigt. Hier ist dein persönlicher Relaxia-Einlösecode.
+
+Bestellnummer: {{ order_reference }}
+Bezahlter Betrag: {{ amount_display }}
+Relaxia-Guthaben: {{ credit_quantity }}
+
+DEIN EINLÖSECODE: {{ redemption_code }}
+Nur einmal verwendbar. Behalte diesen Code für dich.
+
+So löst du dein Guthaben ein
+1. Öffne Relaxia und melde dich an.
+2. Wähle im Guthabenbereich „Code einlösen“.
+3. Gib deinen Code ein und bestätige. Dein Guthaben wird gutgeschrieben.
+
+Falls der Code nicht funktioniert oder du ihn erneut benötigst, kontaktiere den Support mit deiner Bestellnummer. Kaufe nicht erneut.
+{{ support_email }}
+Gekauftes Guthaben ist nur in Relaxia nutzbar und kann nicht ausgezahlt werden.

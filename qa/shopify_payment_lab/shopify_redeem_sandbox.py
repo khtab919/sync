@@ -15,6 +15,9 @@ from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
+from redemption_email_renderer import (
+    EmailTemplateRejected, SUPPORTED_LOCALES, TEST_SUPPORT, render_sandbox_email,
+)
 
 PAID_TOPIC = "orders/paid"
 HOLD_TOPICS = frozenset({"refunds/create", "orders/cancelled", "disputes/create", "disputes/update"})
@@ -66,6 +69,7 @@ class OrderTruth:
     payment_source: str = "sandbox_capture"
     test: bool = True
     review_state: str = "none"
+    locale: str = "en"  # canonical synthetic snapshot, captured in encrypted outbox
 
 def unique_object(pairs):
     out = {}
@@ -76,7 +80,7 @@ def unique_object(pairs):
     return out
 
 class Lab:
-    def __init__(self, path: Path, signature_key: bytes, code_key: bytes, catalog: tuple[Pack,...], outbox_key: bytes, clock=time.time):
+    def __init__(self, path: Path, signature_key: bytes, code_key: bytes, catalog: tuple[Pack,...], outbox_key: bytes, clock=time.time, *, support_email: str | None = None):
         if path.exists():
             raise Rejected("lab_requires_fresh_database")
         if len(signature_key) < 32 or len(code_key) < 32 or len(outbox_key) != 32 or len({signature_key,code_key,outbox_key}) != 3:
@@ -86,6 +90,9 @@ class Lab:
         self.code_key = code_key
         self.outbox_cipher = AESGCM(outbox_key)
         self.clock = clock
+        if support_email is not None and (type(support_email) is not str or not TEST_SUPPORT.fullmatch(support_email)):
+            raise Rejected('synthetic_support_email_required')
+        self.support_email = support_email  # explicit fixture config; no default or live address
         self.catalog = {p.variant:p for p in catalog}
         if (len(self.catalog) != len(catalog) or not catalog or any(not TEST_REF.fullmatch(p.sku) or not TEST_REF.fullmatch(p.variant)
             or p.currency != 'EUR' or type(p.gross_minor) is not int or p.gross_minor <= 0
@@ -226,6 +233,8 @@ class Lab:
                 raise Rejected("canonical_order_under_review")
             if truth.contact_verified is not True or not truth.contact_ref or not TEST_CONTACT.fullmatch(truth.contact_ref):
                 raise Rejected('order_contact_not_verified')
+            if type(truth.locale) is not str or truth.locale not in SUPPORTED_LOCALES:
+                raise Rejected("unsupported_email_locale")
             db.execute("INSERT INTO deliveries VALUES (?,?,?)", (delivery, topic, digest))
             if (db.execute("SELECT 1 FROM review_queue WHERE order_id=?", (order_id,)).fetchone()
                 or db.execute("SELECT 1 FROM claims WHERE order_id=?", (order_id,)).fetchone()):
@@ -236,7 +245,7 @@ class Lab:
             # AEAD binds encrypted contents to its order and verified contact reference.
             payload = json.dumps({'code':code,'order_id':order_id,'sku':q[2],'units':q[6],
                 'gross_minor':q[4],'currency':q[5],'receipt_reference':f'test-receipt-{order_id}',
-                'delivery_key':f'test-delivery-order-{order_id}'}).encode()
+                'delivery_key':f'test-delivery-order-{order_id}', 'locale':truth.locale}).encode()
             nonce=secrets.token_bytes(12)
             ciphertext=self.outbox_cipher.encrypt(nonce,payload,self._aad(order_id,truth.contact_ref))
             db.execute("INSERT INTO outbox(order_id,contact_ref,nonce,ciphertext,expires_at,status) VALUES (?,?,?,?,?,'queued')",
@@ -274,9 +283,31 @@ class Lab:
             if row[3]>=5 or (row[4] is not None and now-row[4]<60) or (row[5]=='sent' and not resend):
                 return None
             payload=json.loads(self.outbox_cipher.decrypt(row[0],row[1],self._aad(order_id,verified_contact_ref)))
+            quote_and_claim=db.execute("""SELECT q.sku,q.gross_minor,q.currency,q.units,c.code_hash,c.status
+                FROM quotes q JOIN claims c ON q.order_id=c.order_id WHERE q.order_id=?""", (order_id,)).fetchone()
+            # AEAD authenticates the encrypted envelope. Also fail closed if the
+            # envelope disagrees with the still-ready claim and immutable quote.
+            if (type(payload) is not dict or set(payload) != {'code','order_id','sku','units','gross_minor','currency','receipt_reference','delivery_key','locale'}
+                or quote_and_claim is None or quote_and_claim[5] != 'ready'
+                or type(payload['order_id']) is not int or payload['order_id'] != order_id
+                or type(payload['gross_minor']) is not int or type(payload['units']) is not int
+                or (payload['sku'],payload['gross_minor'],payload['currency'],payload['units']) != quote_and_claim[:4]
+                or payload['receipt_reference'] != f'test-receipt-{order_id}'
+                or payload['delivery_key'] != f'test-delivery-order-{order_id}'
+                or type(payload['code']) is not str or not CODE.fullmatch(payload['code'])
+                or not hmac.compare_digest(self._code_hash(payload['code']),quote_and_claim[4])):
+                raise Rejected('email_outbox_claim_mismatch')
+            try:
+                message = render_sandbox_email(locale=payload['locale'],
+                    receipt_reference=payload['receipt_reference'],gross_minor=payload['gross_minor'],
+                    currency=payload['currency'],units=payload['units'],code=payload['code'],
+                    support_email=self.support_email,delivery_key=payload['delivery_key'])
+            except EmailTemplateRejected as exc:
+                # No attempt is recorded and no code emitted if rendering fails.
+                raise Rejected(str(exc)) from exc
             db.execute('UPDATE outbox SET attempts=attempts+1,last_attempt=?,status=? WHERE order_id=?',
                 (now,'sent' if succeeded else 'failed',order_id))
-            return payload if succeeded else None
+            return dict(payload, email=message) if succeeded else None
 
     def redeem(self, authenticated_account: str, code: str):
         # Authentication, throttling and abuse detection are real-app prerequisites.
