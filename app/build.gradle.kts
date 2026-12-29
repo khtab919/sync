@@ -41,8 +41,8 @@ android {
     buildConfigField("boolean", "RELAXIA_API_DOMAIN_VERIFIED", apiDomainVerified.toString())
     buildConfigField("boolean", "RELAXIA_WEBSITE_VERIFIED", websiteVerified.toString())
 
-    versionCode = 88
-    versionName = "11.7.47"
+    versionCode = 89
+    versionName = "11.7.48"
     val revision = providers.environmentVariable("GITHUB_SHA").orElse("local").get().take(12)
     buildConfigField("String", "BUILD_REVISION", "\"$revision\"")
 
@@ -126,6 +126,7 @@ googleServices { missingGoogleServicesStrategy = MissingGoogleServicesStrategy.W
 // Some unused dependencies are commented out below instead of being removed.
 // This makes it easy to add them back in the future if needed.
 dependencies {
+  implementation("com.inmobi:inmobicmp:2.4.3") // TCF 2.3; not an ad-serving SDK
   coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.5")
   if (nativeLivePoc) {
     add("debugImplementation", "io.livekit:livekit-android:2.32.0")
