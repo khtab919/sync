@@ -8,11 +8,22 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.LayoutDirection
 import com.example.R
 import java.util.Locale
 
-internal val RelaxiaUiLanguages = linkedMapOf("ar" to "العربية", "en" to "English", "tr" to "Türkçe", "de" to "Deutsch")
-internal fun supportedRelaxiaLanguage(value: String?): String = value?.takeIf { it in RelaxiaUiLanguages } ?: "ar"
+internal val RelaxiaUiLanguages = linkedMapOf(
+    "ar" to "العربية", "en" to "English", "tr" to "Türkçe", "de" to "Deutsch",
+    "fr" to "Français", "es" to "Español", "it" to "Italiano", "pt" to "Português",
+    "ru" to "Русский", "fa" to "فارسی", "ur" to "اردو", "hi" to "हिन्दी"
+)
+internal fun supportedRelaxiaLanguage(value: String?): String {
+    val normalized = value?.let { Locale.forLanguageTag(it.replace('_', '-')).language.lowercase(Locale.ROOT) }
+    return normalized?.takeIf { it in RelaxiaUiLanguages } ?: "ar"
+}
+
+internal fun relaxiaLayoutDirection(language: String?): LayoutDirection =
+    if (supportedRelaxiaLanguage(language) in setOf("ar", "fa", "ur")) LayoutDirection.Rtl else LayoutDirection.Ltr
 internal fun deviceRelaxiaLanguage(context: Context): String =
     supportedRelaxiaLanguage(context.getSharedPreferences("layali_appearance", 0).getString("language", "ar"))
 

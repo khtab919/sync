@@ -627,7 +627,7 @@ private fun PublicationEditor(api:LayaliApi, mode:String, accountId:Int, returnT
             }
         },confirmButton={TextButton({viewerDialog=false}){Text(uiText(com.example.R.string.ui_close_preview))}})
     }
-    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+    CompositionLocalProvider(LocalLayoutDirection provides relaxiaLayoutDirection(LocalRelaxiaLanguage.current)) {
         Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
             Column(
                 Modifier.fillMaxSize().safeDrawingPadding().imePadding()

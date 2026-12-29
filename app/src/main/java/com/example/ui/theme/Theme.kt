@@ -7,6 +7,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import com.example.ui.screens.LocalRelaxiaLanguage
+import com.example.ui.screens.relaxiaLayoutDirection
 
 // Relaxia royal-blue identity, designed as one consistent day/night system.
 val WisalInk = Color(0xFF142850)
@@ -63,6 +65,6 @@ object RelaxiaLayout {
 }
 val LayaliShapes=Shapes(extraSmall=RoundedCornerShape(10.dp),small=RoundedCornerShape(14.dp),medium=RoundedCornerShape(22.dp),large=RoundedCornerShape(28.dp),extraLarge=RoundedCornerShape(32.dp))
 @Composable
-fun MyApplicationTheme(isSoftRoseLightTheme:Boolean=true,darkTheme:Boolean=false,layoutDirection:LayoutDirection=LayoutDirection.Rtl,content: @Composable () -> Unit){
+fun MyApplicationTheme(isSoftRoseLightTheme:Boolean=true,darkTheme:Boolean=false,layoutDirection:LayoutDirection=relaxiaLayoutDirection(LocalRelaxiaLanguage.current),content: @Composable () -> Unit){
  CompositionLocalProvider(LocalLayoutDirection provides layoutDirection){MaterialTheme(colorScheme=if(darkTheme)ReferenceDark else ReferenceLight,typography=Typography,shapes=LayaliShapes,content=content)}
 }

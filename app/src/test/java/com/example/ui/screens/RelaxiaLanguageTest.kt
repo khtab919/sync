@@ -26,7 +26,12 @@ class RelaxiaLanguageTest {
     @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
 
     @Test fun localizedResourcesAreIndependentOfDeviceLocale() {
-        val expected = mapOf("ar" to "دخول", "en" to "Sign in", "tr" to "Giriş yap", "de" to "Anmelden")
+        val expected = mapOf(
+            "ar" to "دخول", "en" to "Sign in", "tr" to "Giriş yap", "de" to "Anmelden",
+            "fr" to "Se connecter", "es" to "Iniciar sesión", "it" to "Accedi", "pt" to "Entrar",
+            "ru" to "Войти", "fa" to "ورود", "ur" to "سائن ان", "hi" to "साइन इन करें"
+        )
+        assertEquals(RelaxiaUiLanguages.keys, expected.keys)
         for ((code, text) in expected) {
             val context = relaxiaLocalizedContext(compose.activity, code)
             assertEquals(text, context.getString(R.string.ui_sign_in))
@@ -34,6 +39,13 @@ class RelaxiaLanguageTest {
         }
         assertEquals("ar", supportedRelaxiaLanguage("unknown"))
         assertEquals("ar", supportedRelaxiaLanguage(null))
+        assertEquals("fa", supportedRelaxiaLanguage("fa-IR"))
+        assertEquals("ur", supportedRelaxiaLanguage("ur_PK"))
+        assertEquals("pt", supportedRelaxiaLanguage("pt-BR"))
+        for (language in expected.keys) {
+            val direction = if (language in setOf("ar", "fa", "ur")) LayoutDirection.Rtl else LayoutDirection.Ltr
+            assertEquals(direction, relaxiaLayoutDirection(language))
+        }
     }
 
     @Test fun languagePickerChangesLoginScreenWithoutChangingFormValues() {
@@ -91,6 +103,10 @@ class RelaxiaLanguageTest {
         compose.onNodeWithText("App-Sprache: Deutsch").assertExists()
         compose.onNodeWithText("Dunkelmodus").assertExists()
         compose.runOnIdle { assertEquals("de", preferences.getString("language", null)) }
+        compose.onNodeWithText("Datenschutz und Inhaltsregeln").performScrollTo().performClick()
+        compose.onNodeWithText("Deine Privatsphäre und Grenzen stehen an erster Stelle").assertExists()
+        compose.onNodeWithText("Deine Kontodaten, Nachrichten und Buchungen", substring = true).assertExists()
+        compose.onNodeWithContentDescription("Zurück").performClick()
         compose.onNodeWithContentDescription("Zurück").performClick()
         compose.onNodeWithText("Mein Konto").assertExists()
         compose.onNodeWithText("Markt").performClick()
@@ -237,5 +253,25 @@ class RelaxiaLanguageTest {
         assertTrue(offer.contains("4 %"))
         assertTrue(offer.contains("6 %"))
         assertTrue(offer.contains("8 %"))
+    }
+    @Test fun actualLoginPickerIncludesAllTwelveAndSwitchesPersianUrduRtl() {
+        var chosen = "ar"
+        compose.setContent {
+            var language by remember { mutableStateOf("ar") }
+            CompositionLocalProvider(LocalRelaxiaLanguage provides language) {
+                MyApplicationTheme {
+                    ReferenceLogin(false, false, "", "", "", "", false,
+                        {}, {}, {}, {}, {}, {},
+                        onLanguageChange = { language = it; chosen = it })
+                }
+            }
+        }
+        compose.onNodeWithText("لغة التطبيق: العربية").performScrollTo().performClick()
+        compose.onNodeWithText("فارسی").performScrollTo().performClick()
+        compose.onNodeWithText("خوش برگشتید").assertExists()
+        compose.onNodeWithText("زبان برنامه: فارسی").performScrollTo().performClick()
+        compose.onNodeWithText("اردو").performScrollTo().performClick()
+        compose.onNodeWithText("خوش آمدید").assertExists()
+        compose.runOnIdle { assertEquals("ur", chosen) }
     }
 }

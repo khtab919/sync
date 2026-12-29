@@ -1097,7 +1097,7 @@ internal fun ServerAppScreenContent(baseUrl: String, testApi: LayaliApi? = null)
         onDispose { runCatching { tone?.stop() } }
     }
     CompositionLocalProvider(LocalRelaxiaLanguage provides uiLanguage) {
-    MyApplicationTheme(darkTheme = dark, layoutDirection = if (uiLanguage == "ar") androidx.compose.ui.unit.LayoutDirection.Rtl else androidx.compose.ui.unit.LayoutDirection.Ltr) {
+    MyApplicationTheme(darkTheme = dark, layoutDirection = relaxiaLayoutDirection(uiLanguage)) {
         if (restoring) {
             Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
                 Column(Modifier.safeDrawingPadding().padding(28.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
@@ -1295,7 +1295,7 @@ internal fun ServerAppScreenContent(baseUrl: String, testApi: LayaliApi? = null)
                         if (screen == "تصفح") Text("Relaxia", fontSize = 23.sp, fontWeight = FontWeight.Bold)
                         else Text(if (screen == "محادثة") peerName.ifBlank { uiText(R.string.ui_chat) } else localizedRouteTitle(screen), fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     },
-                    navigationIcon = { if (page.isNotBlank()) IconButton(onClick = { back() }) { Icon(if(uiLanguage=="ar") Icons.Rounded.ArrowForward else Icons.Rounded.ArrowBack, uiText(R.string.ui_back)) } },
+                    navigationIcon = { if (page.isNotBlank()) IconButton(onClick = { back() }) { Icon(if(relaxiaLayoutDirection(uiLanguage)==androidx.compose.ui.unit.LayoutDirection.Rtl) Icons.Rounded.ArrowForward else Icons.Rounded.ArrowBack, uiText(R.string.ui_back)) } },
                     colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background),
                     actions = {
                         if (screen in listOf("العرض", "دردشة")) IconButton(onClick={buyCredits()}){RelaxiaCoin(Modifier.size(25.dp).semantics { contentDescription = "الرصيد" })}
@@ -1910,8 +1910,8 @@ internal fun ServerAppScreenContent(baseUrl: String, testApi: LayaliApi? = null)
                             ReferenceRow(Icons.Rounded.Logout, uiText(R.string.ui_logout)) { perform { api.request("/api/logout", "POST", JSONObject().put("push_token",context.getSharedPreferences("relaxia_push",0).getString("token",""))); signedIn = false; reelProfileReturn = null; reelResumeId = 0; reelResumeMs = 0L; services = emptyList(); creators = emptyList(); rows = emptyList(); profile = JSONObject(); page = "" } }
                         } }
                         "من نحن", "سياسة الخصوصية" -> item { FormColumn {
-                            Text(if (screen == "من نحن") "Relaxia" else "خصوصيتك وحدودك أولًا", style = MaterialTheme.typography.headlineLarge)
-                            Text(if (screen == "من نحن") "مساحة عربية للبالغين لاكتشاف صنّاع المحتوى وخدماتهم والتواصل معهم، بمحتوى غير صريح وواجهات هادئة وواضحة." else "تُحفظ بيانات حسابك ورسائلك وحجوزاتك على خادم Relaxia. يُمنع المحتوى الجنسي الصريح والعري والتحرش ومشاركة بيانات الآخرين دون إذن. الريلز متاحة للحسابات المسجلة، والخدمات تُراجع قبل ظهورها. لا تضع معلومات دفع حساسة داخل المحادثات.", style = MaterialTheme.typography.bodyLarge)
+                            Text(if (screen == "من نحن") "Relaxia" else uiText(R.string.ui_privacy_title), style = MaterialTheme.typography.headlineLarge)
+                            Text(uiText(if (screen == "من نحن") R.string.ui_about_description else R.string.ui_privacy_description), style = MaterialTheme.typography.bodyLarge)
                             if (screen == "من نحن") OfficialWebsiteRow()
                         } }
                         "الحجوزات" -> {
@@ -2333,7 +2333,7 @@ internal fun ProfileHero(
         verticalArrangement = Arrangement.spacedBy(11.dp)
     ) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            if (!own) IconButton(onClick = settings) { Icon(if (LocalRelaxiaLanguage.current == "ar") Icons.Rounded.ArrowForward else Icons.Rounded.ArrowBack, uiText(R.string.ui_back)) }
+            if (!own) IconButton(onClick = settings) { Icon(if (relaxiaLayoutDirection(LocalRelaxiaLanguage.current)==androidx.compose.ui.unit.LayoutDirection.Rtl) Icons.Rounded.ArrowForward else Icons.Rounded.ArrowBack, uiText(R.string.ui_back)) }
             Text(
                 uiText(if (own) R.string.ui_profile else R.string.ui_user_account),
                 Modifier.weight(1f),

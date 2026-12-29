@@ -18,6 +18,7 @@ import com.example.ui.screens.LocalRelaxiaLanguage
 import com.example.ui.screens.deviceRelaxiaLanguage
 import com.example.ui.screens.deviceUiText
 import com.example.ui.screens.uiText
+import com.example.ui.screens.relaxiaLayoutDirection
 import com.example.ui.theme.MyApplicationTheme
 
 class MainActivity : ComponentActivity() {
@@ -43,7 +44,7 @@ class MainActivity : ComponentActivity() {
         setContent {
             val initialLanguage = remember { deviceRelaxiaLanguage(this@MainActivity) }
             CompositionLocalProvider(LocalRelaxiaLanguage provides initialLanguage) {
-            MyApplicationTheme(layoutDirection = if (initialLanguage == "ar") androidx.compose.ui.unit.LayoutDirection.Rtl else androidx.compose.ui.unit.LayoutDirection.Ltr) {
+            MyApplicationTheme(layoutDirection = relaxiaLayoutDirection(initialLanguage)) {
                 if (BuildConfig.LAYALI_API_URL.isNotBlank()) {
                     // Select before the authenticated UI and preserve the origin during rotation.
                     var selectedOrigin by rememberSaveable { mutableStateOf<String?>(null) }

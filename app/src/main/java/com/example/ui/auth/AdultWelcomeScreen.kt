@@ -2,6 +2,7 @@ package com.example.ui.auth
 
 import com.example.ui.screens.uiText
 import com.example.ui.screens.LocalRelaxiaLanguage
+import com.example.ui.screens.relaxiaLayoutDirection
 
 import android.app.DatePickerDialog
 import androidx.compose.foundation.layout.*
@@ -29,7 +30,7 @@ fun AdultWelcomeScreen(onContinue: () -> Unit) {
         isAdultOnDate(year, birthMonth ?: 0, birthDay ?: 1, Calendar.getInstance())
     } ?: false
 
-    CompositionLocalProvider(LocalLayoutDirection provides (if (LocalRelaxiaLanguage.current == "ar") LayoutDirection.Rtl else LayoutDirection.Ltr)) {
+    CompositionLocalProvider(LocalLayoutDirection provides relaxiaLayoutDirection(LocalRelaxiaLanguage.current)) {
         Surface(modifier = Modifier.fillMaxSize()) {
             Column(
                 modifier = Modifier.safeDrawingPadding().verticalScroll(rememberScrollState())
