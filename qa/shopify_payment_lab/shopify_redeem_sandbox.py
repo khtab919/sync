@@ -22,6 +22,7 @@ from redemption_email_renderer import (
 PAID_TOPIC = "orders/paid"
 HOLD_TOPICS = frozenset({"refunds/create", "orders/cancelled", "disputes/create", "disputes/update"})
 SHOP = "relaxia-sandbox.invalid"
+SALE_CAPACITY = 1_000_000 # synthetic unified inventory; never a user wallet
 CODE = re.compile(r"RC-[A-Za-z0-9_-]{32}\Z")
 TEST_ACCOUNT = re.compile(r"test-account-[A-Za-z0-9_-]+\Z")
 TEST_REF = re.compile(r"test-[A-Za-z0-9_-]+\Z")
@@ -100,6 +101,8 @@ class Lab:
             raise Rejected('synthetic_catalog_required')
         with self._tx() as db:
             db.executescript("""
+            CREATE TABLE sale_stock(id INTEGER PRIMARY KEY CHECK(id=1), capacity INTEGER NOT NULL CHECK(capacity=1000000), available INTEGER NOT NULL CHECK(available>=0 AND available<=capacity));
+            INSERT INTO sale_stock VALUES(1,1000000,1000000);
             CREATE TABLE quotes(
                 order_id INTEGER PRIMARY KEY, quote_id TEXT UNIQUE,
                 account TEXT, sku TEXT NOT NULL, variant TEXT NOT NULL,
@@ -239,6 +242,13 @@ class Lab:
             if (db.execute("SELECT 1 FROM review_queue WHERE order_id=?", (order_id,)).fetchone()
                 or db.execute("SELECT 1 FROM claims WHERE order_id=?", (order_id,)).fetchone()):
                 return None
+            # Reserve the same global inventory once, in the claim transaction.
+            # Capture beyond inventory is reviewed/refunded; never issue a code
+            # for an unreserved unit or silently drop a captured payment.
+            changed = db.execute("UPDATE sale_stock SET available=available-? WHERE id=1 AND available>=?", (q[6],q[6])).rowcount
+            if changed != 1:
+                db.execute("INSERT OR IGNORE INTO review_queue VALUES (?, 'inventory_unavailable', 0)", (order_id,))
+                return None
             code = "RC-" + secrets.token_urlsafe(24)
             db.execute("INSERT INTO claims VALUES (?,?,'ready')", (order_id, self._code_hash(code)))
             # Outbox and claim share one commit: worker failure never requires repayment.
@@ -332,3 +342,20 @@ class Lab:
     def purchased_units(self, account: str):
         with self._tx() as db:
             return db.execute("SELECT COALESCE(SUM(units),0) FROM purchase_ledger WHERE account=?", (account,)).fetchone()[0]
+
+    def inventory(self):
+        """Synthetic inventory totals, derived under the same transaction.
+        Held and expired claims stay reserved for reconciliation."""
+        with self._tx() as db:
+            capacity,available=db.execute("SELECT capacity,available FROM sale_stock WHERE id=1").fetchone()
+            delivered=db.execute("SELECT COALESCE(SUM(units),0) FROM purchase_ledger").fetchone()[0]
+            waiting,held=db.execute("""SELECT
+                COALESCE(SUM(CASE WHEN c.status='ready' AND o.status!='expired' THEN q.units ELSE 0 END),0),
+                COALESCE(SUM(CASE WHEN c.status='review' OR o.status='expired' THEN q.units ELSE 0 END),0)
+                FROM claims c JOIN quotes q ON q.order_id=c.order_id
+                JOIN outbox o ON o.order_id=q.order_id
+                LEFT JOIN purchase_ledger l ON l.order_id=q.order_id
+                WHERE l.order_id IS NULL""").fetchone()
+            if capacity!=available+delivered+waiting+held:
+                raise Rejected("inventory_reconciliation_required")
+            return {"capacity":capacity,"available":available,"reserved":waiting,"redeemed":delivered,"held":held}

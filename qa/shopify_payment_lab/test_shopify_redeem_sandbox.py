@@ -370,5 +370,55 @@ class RedeemTests(unittest.TestCase):
         self.assertEqual(self.lab.order_status(1,self.truth.contact_ref),{"delivery_status":"sent","attempts":1})
         self.assert_no_credits()
 
+
+    def test_million_inventory_reserves_only_once_and_redeems_once(self):
+        self.assertEqual(self.lab.inventory(),{"capacity":1000000,"available":1000000,"reserved":0,"redeemed":0,"held":0})
+        code=self.send()
+        self.assertEqual(self.lab.inventory(),{"capacity":1000000,"available":999500,"reserved":500,"redeemed":0,"held":0})
+        self.assertIsNone(self.send(delivery="test-repeated-paid"))
+        self.assertTrue(self.lab.redeem(self.quote.account,code))
+        self.assertFalse(self.lab.redeem(self.quote.account,code))
+        self.assertEqual(self.lab.inventory(),{"capacity":1000000,"available":999500,"reserved":0,"redeemed":500,"held":0})
+
+    def test_inventory_not_allocated_by_unpaid_or_zero_discount_orders(self):
+        with self.assertRaises(Rejected):
+            self.ingest(replace(self.truth,captured_minor=0))
+        self.assertEqual(self.lab.inventory()["available"],1000000)
+        self.assertEqual(self.lab.inventory()["reserved"],0)
+
+    def test_concurrent_inventory_exhaustion_keeps_captured_order_in_review(self):
+        large=Pack("test-large","test-big",10000,"EUR",600000)
+        path=Path(self.tmp.name)/"large-stock.sqlite3"
+        lab=Lab(path,self.key,self.code_key,(large,),secrets.token_bytes(32),clock=lambda:self.now,
+                support_email="test-support@relaxia-sandbox.invalid")
+        def attempt(order):
+            truth=OrderTruth(order,None,None,large.sku,large.variant,large.gross_minor,"EUR",large.gross_minor,
+                             contact_ref=f"test-contact-{order}",contact_verified=True)
+            body=json.dumps({"id":order}).encode()
+            return lab.ingest(body,self.sign(body),SHOP,"orders/paid",f"test-stock-{order}",truth)
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            results=list(pool.map(attempt,(10,11)))
+        self.assertEqual(sum(r is True for r in results),1)
+        self.assertEqual(lab.inventory(),{"capacity":1000000,"available":400000,"reserved":600000,"redeemed":0,"held":0})
+        with sqlite3.connect(path) as db:
+            self.assertEqual(db.execute("SELECT COUNT(*) FROM claims").fetchone()[0],1)
+            self.assertEqual(db.execute("SELECT reason,credited FROM review_queue").fetchall(),[("inventory_unavailable",0)])
+        self.assertIsNone(attempt(10))
+        self.assertIsNone(attempt(11))
+        self.assertEqual(lab.inventory()["available"],400000)
+
+    def test_refund_hold_never_silently_releases_allocation(self):
+        code=self.send()
+        self.ingest(replace(self.truth,review_state="refund_pending"),topic="refunds/create",delivery="test-stock-refund")
+        self.assertFalse(self.lab.redeem(self.quote.account,code))
+        self.assertEqual(self.lab.inventory(),{"capacity":1000000,"available":999500,"reserved":0,"redeemed":0,"held":500})
+
+    def test_expiration_does_not_release_units_without_reconciliation(self):
+        self.assertIs(self.ingest(),True)
+        self.now+=86401
+        self.assertIsNone(self.lab.simulate_delivery(1,self.truth.contact_ref))
+        self.assertEqual(self.lab.inventory()["held"],500)
+        self.assertEqual(self.lab.inventory()["available"],999500)
+
 if __name__=="__main__":
     unittest.main()
