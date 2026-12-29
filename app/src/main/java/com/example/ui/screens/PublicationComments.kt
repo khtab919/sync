@@ -36,10 +36,10 @@ internal fun PublicationComments(
         colors=if(darkOverlay)ButtonDefaults.textButtonColors(contentColor=Color.White) else ButtonDefaults.textButtonColors(),
         contentPadding=PaddingValues(horizontal=2.dp)){
         if(stacked)Column(horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(2.dp)){
-            Icon(Icons.Rounded.ChatBubbleOutline,"التعليقات",Modifier.size(20.dp))
+            Icon(Icons.Rounded.ChatBubbleOutline, uiText(com.example.R.string.ui_comments),Modifier.size(20.dp))
             Text(count?.let{"تعليق $it"}?:"التعليقات",style=MaterialTheme.typography.labelSmall,maxLines=1)
         }else{
-            Icon(Icons.Rounded.ChatBubbleOutline,"التعليقات",Modifier.size(18.dp))
+            Icon(Icons.Rounded.ChatBubbleOutline, uiText(com.example.R.string.ui_comments),Modifier.size(18.dp))
             Spacer(Modifier.width(4.dp))
             Text(count?.let{"تعليق $it"}?:"التعليقات",style=MaterialTheme.typography.labelSmall,maxLines=1)
         }
@@ -85,15 +85,15 @@ internal fun PublicationComments(
             verticalArrangement=Arrangement.spacedBy(6.dp)){
             Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
                 Column(Modifier.weight(1f)){
-                    Text("التعليقات",style=MaterialTheme.typography.titleLarge,fontWeight=FontWeight.Bold)
+                    Text(uiText(com.example.R.string.ui_comments),style=MaterialTheme.typography.titleLarge,fontWeight=FontWeight.Bold)
                     total?.let{Text("$it تعليق",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)}
                 }
-                IconButton({open=false},enabled=!sending){Icon(Icons.Rounded.Close,"إغلاق التعليقات")}
+                IconButton({open=false},enabled=!sending){Icon(Icons.Rounded.Close, uiText(com.example.R.string.ui_close_comments))}
             }
             HorizontalDivider()
             Box(Modifier.weight(1f).fillMaxWidth()){
                 if(busy&&!loaded)CircularProgressIndicator(Modifier.align(Alignment.Center).size(30.dp))
-                else if(rows.isEmpty()&&error.isBlank())Text("كن أول من يعلّق",Modifier.align(Alignment.Center),
+                else if(rows.isEmpty()&&error.isBlank())Text(uiText(com.example.R.string.ui_first_comment),Modifier.align(Alignment.Center),
                     color=MaterialTheme.colorScheme.onSurfaceVariant,style=MaterialTheme.typography.bodyMedium)
                 else LazyColumn(Modifier.fillMaxSize().testTag("publication-comment-list"),state=listState,reverseLayout=true,
                     verticalArrangement=Arrangement.spacedBy(10.dp),contentPadding=PaddingValues(vertical=4.dp)){
@@ -111,15 +111,15 @@ internal fun PublicationComments(
             if(error.isNotBlank())Row(Modifier.fillMaxWidth().semantics{liveRegion=LiveRegionMode.Polite},
                 verticalAlignment=Alignment.CenterVertically){
                 Text(error,Modifier.weight(1f),style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.error)
-                if(!loaded)TextButton({load(false)},enabled=!busy){Text("إعادة المحاولة")}
+                if(!loaded)TextButton({load(false)},enabled=!busy){Text(uiText(com.example.R.string.ui_retry))}
             }
             if(sending)LinearProgressIndicator(Modifier.fillMaxWidth())
             Row(Modifier.fillMaxWidth().padding(bottom=8.dp),horizontalArrangement=Arrangement.spacedBy(8.dp),verticalAlignment=Alignment.CenterVertically){
                 OutlinedTextField(text,{text=it.take(500)},enabled=!sending,modifier=Modifier.weight(1f),
-                    shape=RoundedCornerShape(18.dp),maxLines=3,label={Text("اكتب تعليقًا…")})
+                    shape=RoundedCornerShape(18.dp),maxLines=3,label={Text(uiText(com.example.R.string.ui_write_comment))})
                 Button({load(true)},enabled=!busy&&text.isNotBlank(),modifier=Modifier.heightIn(min=48.dp),
                     contentPadding=PaddingValues(horizontal=12.dp,vertical=8.dp)){
-                    Icon(Icons.Rounded.Send,null,Modifier.size(18.dp));Spacer(Modifier.width(4.dp));Text("إرسال")
+                    Icon(Icons.Rounded.Send,null,Modifier.size(18.dp));Spacer(Modifier.width(4.dp));Text(uiText(com.example.R.string.ui_send))
                 }
             }
         }

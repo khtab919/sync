@@ -88,7 +88,7 @@ internal fun CreatorContentCard(
                             Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(4.dp)){
                                 Text(name,style=MaterialTheme.typography.titleSmall,fontWeight=FontWeight.Bold,
                                     maxLines=1,overflow=TextOverflow.Ellipsis,modifier=Modifier.weight(1f,false))
-                                if(item.optBoolean("identity_verified"))Icon(Icons.Rounded.Verified,"حساب موثق",Modifier.size(14.dp),tint=MaterialTheme.colorScheme.primary)
+                                if(item.optBoolean("identity_verified"))Icon(Icons.Rounded.Verified, uiText(com.example.R.string.ui_verified),Modifier.size(14.dp),tint=MaterialTheme.colorScheme.primary)
                             }
                             val id=publicAccountId(item.optString("owner_public_id"))
                             val date=item.optString("created_at").takeIf{it.length>=10}?.take(10)?.replace('-','/').orEmpty()
@@ -107,8 +107,8 @@ internal fun CreatorContentCard(
                 if(mine)Box {
                     IconButton(onClick={menu=true}){Icon(Icons.Rounded.MoreVert,"إدارة المنشور")}
                     DropdownMenu(expanded=menu,onDismissRequest={menu=false}){
-                        DropdownMenuItem(text={Text("تعديل")},onClick={menu=false;editing=true})
-                        DropdownMenuItem(text={Text("حذف")},onClick={menu=false;deletion=true})
+                        DropdownMenuItem(text={Text(uiText(com.example.R.string.ui_edit))},onClick={menu=false;editing=true})
+                        DropdownMenuItem(text={Text(uiText(com.example.R.string.ui_delete))},onClick={menu=false;deletion=true})
                     }
                 }
             }
@@ -124,7 +124,7 @@ internal fun CreatorContentCard(
                     if(locked)Surface(
                         color=Color(0xB20F2342),shape=RoundedCornerShape(16.dp),
                         modifier=Modifier.align(Alignment.Center)){
-                        Text("محتوى مدفوع · معاينة مموّهة",color=Color.White,
+                        Text(uiText(com.example.R.string.ui_paid_preview),color=Color.White,
                             modifier=Modifier.padding(14.dp))
                     }
                 }
@@ -133,7 +133,7 @@ internal fun CreatorContentCard(
                 type=="service"->{
                     Text(item.optString("description"),style=MaterialTheme.typography.bodySmall)
                     Button(onClick={onOpenService(item)},modifier=Modifier.fillMaxWidth()){
-                        Text("عرض الخدمة")
+                        Text(uiText(com.example.R.string.ui_view_service))
                     }
                 }
                 locked->Button(onClick={purchase=true},enabled=!busy,
@@ -142,7 +142,7 @@ internal fun CreatorContentCard(
                     Text("فتح مقابل "+item.optInt("price_cents")+" كوين")
                 }
                 type=="reel"->OutlinedButton(onClick={onPlayReel(id)},
-                    modifier=Modifier.fillMaxWidth()){Text("تشغيل الريلز")}
+                    modifier=Modifier.fillMaxWidth()){Text(uiText(com.example.R.string.ui_play_reel))}
             }
             if(homePresentation && type=="photo"){
                 val share=photoShareReference(item,api.origin)
@@ -185,7 +185,7 @@ internal fun CreatorContentCard(
                         }catch(_:Exception){error="تعذّرت مشاركة الرابط."}
                     },modifier=Modifier.weight(1f).heightIn(min=48.dp),contentPadding=PaddingValues(horizontal=2.dp)){
                         Column(horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(2.dp)){
-                            Icon(Icons.Rounded.Share,"مشاركة",Modifier.size(20.dp));Text("مشاركة",style=MaterialTheme.typography.labelSmall,maxLines=1)
+                            Icon(Icons.Rounded.Share, uiText(com.example.R.string.ui_share),Modifier.size(20.dp));Text(uiText(com.example.R.string.ui_share),style=MaterialTheme.typography.labelSmall,maxLines=1)
                         }
                     }
                 }
@@ -197,31 +197,31 @@ internal fun CreatorContentCard(
         }
     }
     if(purchase)AlertDialog(onDismissRequest={purchase=false},
-        title={Text("تأكيد الدفع")},
+        title={Text(uiText(com.example.R.string.ui_payment_confirm))},
         text={Text("فتح المحتوى مقابل "+item.optInt("price_cents")+" كوين؟ سيتم الخصم مرة واحدة بعد موافقتك.")},
         confirmButton={TextButton(onClick={purchase=false;perform{
             val result=api.request("/api/content/"+type+"/"+id+"/unlock","POST",
                 JSONObject().put("price_cents",item.optInt("price_cents"))
                     .put("request_key",key))
             onChanged(result.getJSONObject("item").put("kind",type))
-        }}){Text("تأكيد الشراء")}},
-        dismissButton={TextButton(onClick={purchase=false}){Text("إلغاء")}})
+        }}){Text(uiText(com.example.R.string.ui_purchase_confirm))}},
+        dismissButton={TextButton(onClick={purchase=false}){Text(uiText(com.example.R.string.ui_cancel))}})
     if(deletion)AlertDialog(onDismissRequest={deletion=false},
-        title={Text("حذف المنشور؟")},
+        title={Text(uiText(com.example.R.string.ui_delete_post))},
         text={Text("سيتوقف ظهور المنشور للزوار. المدفوعات السابقة تحتاج مراجعة مستقلة.")},
         confirmButton={TextButton(onClick={deletion=false;perform{
             api.request(endpoint,"DELETE")
             onDeleted()
-        }}){Text("حذف")}},
-        dismissButton={TextButton(onClick={deletion=false}){Text("إلغاء")}})
+        }}){Text(uiText(com.example.R.string.ui_delete))}},
+        dismissButton={TextButton(onClick={deletion=false}){Text(uiText(com.example.R.string.ui_cancel))}})
     if(editing)AlertDialog(onDismissRequest={editing=false},
-        title={Text("تعديل المنشور")},
+        title={Text(uiText(com.example.R.string.ui_edit_post))},
         text={Column(verticalArrangement=Arrangement.spacedBy(8.dp)){
             OutlinedTextField(value=draft,onValueChange={draft=it.take(500)},
-                label={Text("العنوان أو الوصف")})
+                label={Text(uiText(com.example.R.string.ui_title_description))})
             OutlinedTextField(value=price,
                 onValueChange={price=it.filter(Char::isDigit).take(7)},
-                label={Text("السعر (كوين)")})
+                label={Text(uiText(com.example.R.string.ui_coin_price))})
         }},
         confirmButton={TextButton(
             enabled=!busy&&price.toIntOrNull() in (if(type=="reel"||type=="photo")0..1000000 else 1..1000000),
@@ -237,8 +237,8 @@ internal fun CreatorContentCard(
                 }
                 onChanged(updated)
             }}
-        ){Text("حفظ")}},
-        dismissButton={TextButton(onClick={editing=false}){Text("إلغاء")}})
+        ){Text(uiText(com.example.R.string.ui_save))}},
+        dismissButton={TextButton(onClick={editing=false}){Text(uiText(com.example.R.string.ui_cancel))}})
 }
 
 /** Only the exact same-origin canonical public photo link can enter Android's Sharesheet.

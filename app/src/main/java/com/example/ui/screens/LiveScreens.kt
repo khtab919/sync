@@ -70,7 +70,7 @@ import java.net.URLEncoder
 @Composable
 internal fun LiveLobbyFilters(selected: String, onSelect: (String) -> Unit) {
     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        listOf("all" to "الكل", "audio" to "صوتية", "video" to "فيديو", "free" to "مجانية", "paid" to "مدفوعة")
+        listOf("all" to uiText(com.example.R.string.ui_all), "audio" to uiText(com.example.R.string.ui_audio_filter), "video" to uiText(com.example.R.string.ui_video), "free" to uiText(com.example.R.string.ui_free_filter), "paid" to uiText(com.example.R.string.ui_paid_filter))
             .forEach { (key, label) ->
                 FilterChip(
                     selected = selected == key,
@@ -88,12 +88,12 @@ internal fun LiveLobbyUnavailable(detail: String, refreshing: Boolean, retry: ()
             Modifier.fillMaxWidth().padding(20.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            Text("البث غير متاح الآن", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+            Text(uiText(com.example.R.string.ui_no_live), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
             if (detail.isNotBlank()) {
                 Text(detail, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             TextButton(onClick = retry, enabled = !refreshing) {
-                Text(if (refreshing) "جارٍ الاتصال…" else "إعادة المحاولة")
+                Text(if (refreshing) uiText(com.example.R.string.ui_connecting) else uiText(com.example.R.string.ui_retry))
             }
         }
     }
@@ -284,7 +284,7 @@ private fun liveError(e:Exception)=when(e.message){
             )
         }
         if(memberId>0) AlertDialog(
-            onDismissRequest={memberId=0}, title={Text("الملف الشخصي")},
+            onDismissRequest={memberId=0}, title={Text(uiText(com.example.R.string.ui_profile))},
             text={
                 val person=member
                 if(person!=null) Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(8.dp)){
@@ -298,7 +298,7 @@ private fun liveError(e:Exception)=when(e.message){
                     if(person.optString("bio").isNotBlank()) Text(person.optString("bio"))
                 } else if(memberError.isNotBlank()) Text(memberError) else CircularProgressIndicator()
             },
-            confirmButton={TextButton(onClick={memberId=0}){Text("العودة للغرفة")}}
+            confirmButton={TextButton(onClick={memberId=0}){Text(uiText(com.example.R.string.ui_return_room))}}
         )
         return
     }
@@ -317,9 +317,9 @@ private fun liveError(e:Exception)=when(e.message){
     }
     Scaffold(topBar = {
         CenterAlignedTopAppBar(
-            title = { Text("الغرف والبث", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold) },
-            navigationIcon = { IconButton(back) { Icon(Icons.Rounded.ArrowForward, "رجوع") } },
-            actions = { IconButton(buy) { Icon(Icons.Rounded.AccountBalanceWallet, "الرصيد") } },
+            title = { Text(uiText(com.example.R.string.ui_live_and_rooms), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold) },
+            navigationIcon = { IconButton(back) { Icon(Icons.Rounded.ArrowForward, uiText(com.example.R.string.ui_back)) } },
+            actions = { IconButton(buy) { Icon(Icons.Rounded.AccountBalanceWallet, uiText(com.example.R.string.ui_balance)) } },
             colors = TopAppBarDefaults.centerAlignedTopAppBarColors(containerColor = MaterialTheme.colorScheme.background)
         )
     }) { padding ->
@@ -343,11 +343,11 @@ private fun liveError(e:Exception)=when(e.message){
                     Text(if (resumableHostRoom.isNotBlank()) "متابعة البث الحالي" else "ابدأ بث")
                 }
             }
-            if (busy) item(key = "action_loading") { LuxuryLoadingStatus("جارٍ الاتصال بالغرفة") }
+            if (busy) item(key = "action_loading") { LuxuryLoadingStatus(uiText(com.example.R.string.ui_connecting_room)) }
             if (error.isNotBlank()) item(key = "action_error") {
                 Text(error, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium)
             }
-            if (!checkedLive) item(key = "initial_loading") { LuxuryLoadingStatus("جارٍ التحقق من خدمة البث") }
+            if (!checkedLive) item(key = "initial_loading") { LuxuryLoadingStatus(uiText(com.example.R.string.ui_check_live)) }
             if (checkedLive && !available) item(key = "unavailable") {
                 LiveLobbyUnavailable(listError, refreshingList) {
                     refreshingList = true
@@ -359,10 +359,10 @@ private fun liveError(e:Exception)=when(e.message){
                     OutlinedTextField(
                         value = query,
                         onValueChange = { query = it.take(100) },
-                        label = { Text("ابحث عن غرفة أو مضيف") },
+                        label = { Text(uiText(com.example.R.string.ui_search_room)) },
                         leadingIcon = { Icon(Icons.Rounded.Search, null) },
                         trailingIcon = if (query.isEmpty()) null else ({
-                            IconButton(onClick = { query = "" }) { Icon(Icons.Rounded.Close, "مسح البحث") }
+                            IconButton(onClick = { query = "" }) { Icon(Icons.Rounded.Close, uiText(com.example.R.string.ui_clear_search)) }
                         }),
                         singleLine = true,
                         shape = MaterialTheme.shapes.small,
@@ -373,7 +373,7 @@ private fun liveError(e:Exception)=when(e.message){
                     LiveLobbyFilters(roomFilter) { roomFilter = it }
                 }
                 if (query.trim() != appliedQuery || refreshingList) {
-                    item(key = "results_loading") { LuxuryLoadingStatus("جارٍ تحديث الغرف") }
+                    item(key = "results_loading") { LuxuryLoadingStatus(uiText(com.example.R.string.ui_refresh_rooms)) }
                 } else if (filteredRooms.isEmpty()) {
                     item(key = "empty_rooms") {
                         ReferenceEmpty(
@@ -414,13 +414,13 @@ private fun liveError(e:Exception)=when(e.message){
                         OutlinedTextField(
                             value=roomPassword,
                             onValueChange={roomPassword=it.take(40)},
-                            label={Text("كلمة مرور الغرفة")},
+                            label={Text(uiText(com.example.R.string.ui_room_password))},
                             visualTransformation=androidx.compose.ui.text.input.PasswordVisualTransformation(),
                             singleLine=true,modifier=Modifier.fillMaxWidth()
                         )
                     }
                     Text(row.optString("refund_policy"),style=MaterialTheme.typography.bodySmall)
-                    TextButton({selected=null;roomPassword="";openProfile(row.optInt("owner_id"))}){Text("عرض الملف الشخصي")}
+                    TextButton({selected=null;roomPassword="";openProfile(row.optInt("owner_id"))}){Text(uiText(com.example.R.string.ui_view_profile))}
                 }
             },
             confirmButton={
@@ -431,7 +431,7 @@ private fun liveError(e:Exception)=when(e.message){
                         else if(row.optString("mode")=="audio")"دخول الغرفة"else"مشاهدة")
                 }
             },
-            dismissButton={TextButton({selected=null;roomPassword=""}){Text("إلغاء")}}
+            dismissButton={TextButton({selected=null;roomPassword=""}){Text(uiText(com.example.R.string.ui_cancel))}}
         )
     }
     }
@@ -483,14 +483,14 @@ private fun liveError(e:Exception)=when(e.message){
 internal fun LiveRoomEndDialog(pending:Boolean,error:String,onCancel:()->Unit,onConfirm:()->Unit){
     AlertDialog(
         onDismissRequest={if(!pending)onCancel()},
-        title={Text("إنهاء البث")},
+        title={Text(uiText(com.example.R.string.ui_end_live))},
         text={Column(verticalArrangement=Arrangement.spacedBy(12.dp)){
-            Text("هل تريد إنهاء البث لجميع المشاهدين؟ لن يتم حفظ تسجيل للبث.")
+            Text(uiText(com.example.R.string.ui_end_live_confirm))
             if(pending)Text("جارٍ طلب إنهاء البث من الخادم…",modifier=Modifier.semantics{liveRegion=LiveRegionMode.Polite})
             if(error.isNotBlank())Text(error,color=MaterialTheme.colorScheme.error,modifier=Modifier.semantics{liveRegion=LiveRegionMode.Polite})
         }},
-        dismissButton={TextButton(onClick=onCancel,enabled=!pending){Text("إلغاء")}},
-        confirmButton={Button(onClick=onConfirm,enabled=!pending,colors=ButtonDefaults.buttonColors(containerColor=MaterialTheme.colorScheme.error,contentColor=MaterialTheme.colorScheme.onError)){Text(if(pending)"جارٍ الإنهاء…" else "تأكيد")}}
+        dismissButton={TextButton(onClick=onCancel,enabled=!pending){Text(uiText(com.example.R.string.ui_cancel))}},
+        confirmButton={Button(onClick=onConfirm,enabled=!pending,colors=ButtonDefaults.buttonColors(containerColor=MaterialTheme.colorScheme.error,contentColor=MaterialTheme.colorScheme.onError)){Text(if(pending)"جارٍ الإنهاء…" else uiText(com.example.R.string.ui_confirm))}}
     )
 }
 
@@ -857,11 +857,11 @@ internal fun roomAudioDocumentAllowed(scheme:String?,authority:String?,mime:Stri
     Surface(Modifier.fillMaxSize(),color=Color(0xFF080F23),contentColor=Color.White){Column(Modifier.fillMaxSize().safeDrawingPadding().imePadding()){
         if(error.isNotBlank()){
             Column(Modifier.fillMaxWidth().padding(22.dp),verticalArrangement=Arrangement.spacedBy(16.dp)){
-                Icon(Icons.Rounded.ErrorOutline,"تعذر تحميل البث",Modifier.size(32.dp),tint=Color(0xFFF4BC97))
+                Icon(Icons.Rounded.ErrorOutline, uiText(com.example.R.string.ui_live_failed),Modifier.size(32.dp),tint=Color(0xFFF4BC97))
                 Text(error,color=Color.White,style=MaterialTheme.typography.bodyLarge)
-                if(owner&&!granted)TextButton({requestedMode=if(audioOnly)"audio"else"video";permission.launch(if(audioOnly)arrayOf(Manifest.permission.RECORD_AUDIO)else arrayOf(Manifest.permission.RECORD_AUDIO,Manifest.permission.CAMERA))}){Text("إعادة طلب الأذونات")}
-                Button(onClick=retry){Text("إعادة الدخول بتذكرة جديدة")}
-                OutlinedButton(onClick={requestExit()}){Text("إنهاء والعودة إلى الغرف",color=Color.White)}
+                if(owner&&!granted)TextButton({requestedMode=if(audioOnly)"audio"else"video";permission.launch(if(audioOnly)arrayOf(Manifest.permission.RECORD_AUDIO)else arrayOf(Manifest.permission.RECORD_AUDIO,Manifest.permission.CAMERA))}){Text(uiText(com.example.R.string.ui_permissions_retry))}
+                Button(onClick=retry){Text(uiText(com.example.R.string.ui_rejoin_ticket))}
+                OutlinedButton(onClick={requestExit()}){Text(uiText(com.example.R.string.ui_end_back_rooms),color=Color.White)}
             }
         }
         if(granted&&error.isBlank()&&pageReady&&onBrowse!=null&&!keyboardVisible){
@@ -875,9 +875,9 @@ internal fun roomAudioDocumentAllowed(scheme:String?,authority:String?,mime:Stri
                     onDragCancel={dragTotal=0f}
                 ){change,amount->change.consume();dragTotal+=amount}}
                 .padding(horizontal=12.dp),verticalAlignment=Alignment.CenterVertically){
-                IconButton(onClick={onBrowse?.invoke(-1)}){Icon(Icons.Rounded.KeyboardArrowDown,"البث السابق")}
-                Text("مرّر للتنقل بين البثوث المجانية",Modifier.weight(1f),style=MaterialTheme.typography.labelMedium)
-                IconButton(onClick={onBrowse?.invoke(1)}){Icon(Icons.Rounded.KeyboardArrowUp,"البث التالي")}
+                IconButton(onClick={onBrowse?.invoke(-1)}){Icon(Icons.Rounded.KeyboardArrowDown, uiText(com.example.R.string.ui_previous_live))}
+                Text(uiText(com.example.R.string.ui_swipe_live),Modifier.weight(1f),style=MaterialTheme.typography.labelMedium)
+                IconButton(onClick={onBrowse?.invoke(1)}){Icon(Icons.Rounded.KeyboardArrowUp, uiText(com.example.R.string.ui_next_live))}
             }
         }
         if(granted&&error.isBlank())Box(Modifier.fillMaxSize()){
@@ -1074,7 +1074,7 @@ internal fun roomAudioDocumentAllowed(scheme:String?,authority:String?,mime:Stri
                     IconButton(onClick={requestExit()},
                         modifier=Modifier.align(Alignment.TopEnd).padding(12.dp)
                             .size(46.dp).background(Color(0x55344D76),CircleShape)){
-                        Icon(Icons.Rounded.Close,"العودة من البث",tint=Color.White)
+                        Icon(Icons.Rounded.Close, uiText(com.example.R.string.ui_leave_live),tint=Color.White)
                     }
                 }
             }
@@ -1097,11 +1097,11 @@ internal fun roomAudioDocumentAllowed(scheme:String?,authority:String?,mime:Stri
                         color=Color(0xFFB4C6E5),
                         maxLines=1
                     )
-                    IconButton(onClick=retry){Icon(Icons.Rounded.Refresh,"إعادة الدخول",tint=Color.White)}
-                    IconButton(onClick={requestExit()}){Icon(Icons.Rounded.Close,"إنهاء والعودة",tint=Color.White)}
+                    IconButton(onClick=retry){Icon(Icons.Rounded.Refresh, uiText(com.example.R.string.ui_rejoin),tint=Color.White)}
+                    IconButton(onClick={requestExit()}){Icon(Icons.Rounded.Close, uiText(com.example.R.string.ui_end_return),tint=Color.White)}
                 }
             }
-        }else if(error.isBlank())Text("جارٍ تجهيز البث…",Modifier.padding(24.dp))
+        }else if(error.isBlank())Text(uiText(com.example.R.string.ui_prepare_live),Modifier.padding(24.dp))
     }}
 }
 
@@ -1373,7 +1373,7 @@ private enum class HostSettingsPanel { Advanced, Paid, Invite }
                 Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                IconButton(onClick = onClose) { Icon(Icons.Rounded.Close, "إغلاق إعداد البث") }
+                IconButton(onClick = onClose) { Icon(Icons.Rounded.Close, uiText(com.example.R.string.ui_close_live_setup)) }
                 Text(
                     "إعداد البث", Modifier.weight(1f), textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                     style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold
@@ -1393,12 +1393,12 @@ private enum class HostSettingsPanel { Advanced, Paid, Invite }
                 ) {
                     FilterChip(
                         selected = audioOnly, enabled = !starting, onClick = { onAudioOnlyChange(true) },
-                        label = { Text("غرفة صوتية") },
+                        label = { Text(uiText(com.example.R.string.ui_audio_room)) },
                         leadingIcon = { Icon(Icons.Rounded.Mic, null, Modifier.size(18.dp)) }
                     )
                     FilterChip(
                         selected = !audioOnly, enabled = !starting, onClick = { onAudioOnlyChange(false) },
-                        label = { Text("بث فيديو") },
+                        label = { Text(uiText(com.example.R.string.ui_video_broadcast)) },
                         leadingIcon = { Icon(Icons.Rounded.Videocam, null, Modifier.size(18.dp)) }
                     )
                 }
@@ -1445,7 +1445,7 @@ private enum class HostSettingsPanel { Advanced, Paid, Invite }
                                     TextButton(
                                         onClick = { previewRequested = false },
                                         modifier = Modifier.heightIn(min = 48.dp)
-                                    ) { Text("إيقاف المعاينة") }
+                                    ) { Text(uiText(com.example.R.string.ui_stop_preview)) }
                                     TextButton(
                                         onClick = { facingFront = !facingFront },
                                         modifier = Modifier.heightIn(min = 48.dp)
@@ -1493,13 +1493,13 @@ private enum class HostSettingsPanel { Advanced, Paid, Invite }
 
                 OutlinedTextField(
                     value = title, onValueChange = { onTitleChange(it.take(120)) },
-                    label = { Text("عنوان البث (اختياري)") },
+                    label = { Text(uiText(com.example.R.string.ui_live_title)) },
                     leadingIcon = { Icon(Icons.Rounded.Edit, null) },
                     enabled = !starting, singleLine = true,
                     shape = MaterialTheme.shapes.small, modifier = Modifier.fillMaxWidth()
                 )
 
-                Text("الخصوصية والخيارات", style = MaterialTheme.typography.titleSmall)
+                Text(uiText(com.example.R.string.ui_privacy_and_options), style = MaterialTheme.typography.titleSmall)
                 FlowRow(
                     Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.Start),
@@ -1517,7 +1517,7 @@ private enum class HostSettingsPanel { Advanced, Paid, Invite }
                     )
                     AssistChip(
                         enabled = !starting, onClick = { selectSettings(HostSettingsPanel.Advanced) },
-                        label = { Text("خيارات متقدمة") },
+                        label = { Text(uiText(com.example.R.string.ui_advanced_options)) },
                         leadingIcon = { Icon(Icons.Rounded.Settings, null, Modifier.size(16.dp)) }
                     )
                 }
@@ -1555,11 +1555,11 @@ private enum class HostSettingsPanel { Advanced, Paid, Invite }
                                     Row(Modifier.fillMaxWidth(), verticalAlignment=Alignment.CenterVertically,
                                         horizontalArrangement=Arrangement.spacedBy(8.dp)) {
                                         Switch(checked=gifts, onCheckedChange=onGiftsChange)
-                                        Text("إتاحة الهدايا في البث", Modifier.weight(1f))
+                                        Text(uiText(com.example.R.string.ui_allow_gifts), Modifier.weight(1f))
                                     }
                                     if (gifts) OutlinedTextField(
                                         value=giftGoal, onValueChange={onGiftGoalChange(it.filter{c->c.isDigit()}.take(8))},
-                                        label={Text("هدف الهدايا (0 دون هدف)")}, modifier=Modifier.fillMaxWidth(),
+                                        label={Text(uiText(com.example.R.string.ui_gift_goal))}, modifier=Modifier.fillMaxWidth(),
                                         singleLine=true, keyboardOptions=androidx.compose.foundation.text.KeyboardOptions(keyboardType=androidx.compose.ui.text.input.KeyboardType.Number)
                                     )
                                 }
@@ -1567,11 +1567,11 @@ private enum class HostSettingsPanel { Advanced, Paid, Invite }
                                     Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,
                                         horizontalArrangement=Arrangement.spacedBy(8.dp)) {
                                         Switch(checked=privateLive,onCheckedChange=onPrivateLiveChange)
-                                        Text("تفعيل رسم الدخول من الرصيد",Modifier.weight(1f))
+                                        Text(uiText(com.example.R.string.ui_entry_fee),Modifier.weight(1f))
                                     }
                                     if(privateLive) OutlinedTextField(
                                         value=price,onValueChange={onPriceChange(it.filter{c->c.isDigit()}.take(7))},
-                                        label={Text("سعر الدخول من الرصيد")}, modifier=Modifier.fillMaxWidth(),
+                                        label={Text(uiText(com.example.R.string.ui_entry_price))}, modifier=Modifier.fillMaxWidth(),
                                         singleLine=true, keyboardOptions=androidx.compose.foundation.text.KeyboardOptions(keyboardType=androidx.compose.ui.text.input.KeyboardType.Number)
                                     )
                                 }
@@ -1579,11 +1579,11 @@ private enum class HostSettingsPanel { Advanced, Paid, Invite }
                                     Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,
                                         horizontalArrangement=Arrangement.spacedBy(8.dp)) {
                                         Switch(checked=inviteOnly,onCheckedChange=onInviteOnlyChange)
-                                        Text("قصر الدخول على أرقام حسابات محددة",Modifier.weight(1f))
+                                        Text(uiText(com.example.R.string.ui_restrict_accounts),Modifier.weight(1f))
                                     }
                                     if(inviteOnly) OutlinedTextField(
                                         value=invites,onValueChange={onInvitesChange(it.take(1000))},
-                                        label={Text("أرقام الحسابات (5 أرقام) مفصولة بفاصلة")},modifier=Modifier.fillMaxWidth(),
+                                        label={Text(uiText(com.example.R.string.ui_allowed_ids))},modifier=Modifier.fillMaxWidth(),
                                         minLines=1,maxLines=3
                                     )
                                 }

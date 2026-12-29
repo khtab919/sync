@@ -251,12 +251,12 @@ internal fun ConversationScreen(api: LayaliApi, peerId: Int, peerName: String, m
                             Row(Modifier.fillMaxWidth().padding(start = 12.dp),
                                 verticalAlignment = Alignment.CenterVertically) {
                                 Column(Modifier.weight(1f).padding(vertical = 8.dp)) {
-                                    Text("ردّ على رسالة", style = MaterialTheme.typography.labelMedium)
+                                    Text(uiText(com.example.R.string.ui_reply_message), style = MaterialTheme.typography.labelMedium)
                                     Text(target.optString("body").ifBlank { "مرفق" }, maxLines = 2,
                                         overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall)
                                 }
                                 IconButton(onClick = { replyTarget = null }) {
-                                    Icon(Icons.Rounded.Close, "إلغاء الرد")
+                                    Icon(Icons.Rounded.Close, uiText(com.example.R.string.ui_cancel_reply))
                                 }
                             }
                         }
@@ -287,8 +287,8 @@ internal fun ConversationScreen(api: LayaliApi, peerId: Int, peerName: String, m
                                         .onFailure { error = "تعذّر تغيير حالة التسجيل." }
                                 }
                             ) { Text(if (recordingPaused) "استكمال" else "إيقاف مؤقت", textAlign = TextAlign.Center) }
-                            Button(onClick = { finishRecording(true) }) { Text("إرسال") }
-                            TextButton(onClick = { finishRecording(false) }) { Text("إلغاء") }
+                            Button(onClick = { finishRecording(true) }) { Text(uiText(com.example.R.string.ui_send)) }
+                            TextButton(onClick = { finishRecording(false) }) { Text(uiText(com.example.R.string.ui_cancel)) }
                         }
                     } else {
                         ChatComposer(body, { changeBody(it.take(2000)) }, busy||!requestState.canSend, { chooseAttachment = true },
@@ -305,7 +305,7 @@ internal fun ConversationScreen(api: LayaliApi, peerId: Int, peerName: String, m
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             if(loadError.isNotBlank()){
-                Text("تعذّر تحميل المحادثة", style=MaterialTheme.typography.titleLarge)
+                Text(uiText(com.example.R.string.ui_chat_error), style=MaterialTheme.typography.titleLarge)
                 Text(loadError, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
                 OutlinedButton(onClick={
                     scope.launch {
@@ -313,10 +313,10 @@ internal fun ConversationScreen(api: LayaliApi, peerId: Int, peerName: String, m
                         catch(e:CancellationException){throw e}
                         catch(e:Exception){loadError=commerceError(e)}
                     }
-                }) { Text("إعادة المحاولة") }
-                TextButton(onClick=back) { Text("العودة إلى المحادثات") }
+                }) { Text(uiText(com.example.R.string.ui_retry)) }
+                TextButton(onClick=back) { Text(uiText(com.example.R.string.ui_back_chats)) }
             } else {
-                ReferenceEmpty(Icons.Rounded.ChatBubbleOutline, "ابدأ المحادثة",
+                ReferenceEmpty(Icons.Rounded.ChatBubbleOutline, uiText(com.example.R.string.ui_start_chat),
                     "اكتب رسالة أو أرسل صورة أو تسجيلًا صوتيًا.")
             }
         }
@@ -345,10 +345,10 @@ internal fun ConversationScreen(api: LayaliApi, peerId: Int, peerName: String, m
         }
         }
     }
-    deleteTarget?.let{target->AlertDialog(onDismissRequest={deleteTarget=null},title={Text("حذف الرسالة للجميع")},text={Text("يُحذف محتوى الرسالة من المحادثة. تبقى سجلات العملية المالية الضرورية.")},confirmButton={TextButton({deleteTarget=null;perform{api.request("/api/messages/${target.optInt("id")}/action","POST",JSONObject().put("action","delete"))}}){Text("حذف")}},dismissButton={TextButton({deleteTarget=null}){Text("إلغاء")}})}
-    if(blockConfirm)AlertDialog(onDismissRequest={blockConfirm=false},title={Text("حظر $actualPeer")},text={Text("لن تتاح الرسائل والمكالمات والبث بينكما. يمكنك إلغاء الحظر من إعدادات الخصوصية.")},confirmButton={TextButton({blockConfirm=false;perform{if(requestState.isIncoming)api.request("/api/messages/$peerId/request","POST",JSONObject().put("action","block"))else api.request("/api/blocks","POST",JSONObject().put("user_id",peerId).put("blocked",true));back()}}){Text("حظر")}},dismissButton={TextButton({blockConfirm=false}){Text("إلغاء")}})
-    if(paidCallChoices.isNotEmpty())AlertDialog(onDismissRequest={paidCallChoices=emptyList()},title={Text("اختر الحجز المقبول")},text={Column{paidCallChoices.forEach{booking->TextButton({paidCallChoices=emptyList();perform{val call=api.request("/api/calls","POST",JSONObject().put("peer_id",peerId).put("mode",pendingCallMode).put("booking_id",booking.getString("id")));openCall(call.getString("id"))}}){Text(booking.optString("title")+" · "+booking.optInt("duration_minutes")+" دقيقة")}}}},confirmButton={TextButton({paidCallChoices=emptyList()}){Text("إغلاق")}})
-    if(staged) AlertDialog(onDismissRequest={staged=false;clearTemporary(stagedUri);stagedUri=null},title={Text("تأكيد الإرسال")},text={Column(verticalArrangement=Arrangement.spacedBy(10.dp)){
+    deleteTarget?.let{target->AlertDialog(onDismissRequest={deleteTarget=null},title={Text(uiText(com.example.R.string.ui_delete_message_everyone))},text={Text("يُحذف محتوى الرسالة من المحادثة. تبقى سجلات العملية المالية الضرورية.")},confirmButton={TextButton({deleteTarget=null;perform{api.request("/api/messages/${target.optInt("id")}/action","POST",JSONObject().put("action","delete"))}}){Text(uiText(com.example.R.string.ui_delete))}},dismissButton={TextButton({deleteTarget=null}){Text(uiText(com.example.R.string.ui_cancel))}})}
+    if(blockConfirm)AlertDialog(onDismissRequest={blockConfirm=false},title={Text("حظر $actualPeer")},text={Text("لن تتاح الرسائل والمكالمات والبث بينكما. يمكنك إلغاء الحظر من إعدادات الخصوصية.")},confirmButton={TextButton({blockConfirm=false;perform{if(requestState.isIncoming)api.request("/api/messages/$peerId/request","POST",JSONObject().put("action","block"))else api.request("/api/blocks","POST",JSONObject().put("user_id",peerId).put("blocked",true));back()}}){Text(uiText(com.example.R.string.ui_block))}},dismissButton={TextButton({blockConfirm=false}){Text(uiText(com.example.R.string.ui_cancel))}})
+    if(paidCallChoices.isNotEmpty())AlertDialog(onDismissRequest={paidCallChoices=emptyList()},title={Text("اختر الحجز المقبول")},text={Column{paidCallChoices.forEach{booking->TextButton({paidCallChoices=emptyList();perform{val call=api.request("/api/calls","POST",JSONObject().put("peer_id",peerId).put("mode",pendingCallMode).put("booking_id",booking.getString("id")));openCall(call.getString("id"))}}){Text(booking.optString("title")+" · "+booking.optInt("duration_minutes")+" دقيقة")}}}},confirmButton={TextButton({paidCallChoices=emptyList()}){Text(uiText(com.example.R.string.ui_close))}})
+    if(staged) AlertDialog(onDismissRequest={staged=false;clearTemporary(stagedUri);stagedUri=null},title={Text(uiText(com.example.R.string.ui_send_confirm))},text={Column(verticalArrangement=Arrangement.spacedBy(10.dp)){
         Text(if(stagedCost>0)"سيُخصم $stagedCost كوين بعد التأكيد لإرسال هذه الرسالة."else"إرسال مرفق خاص إلى $actualPeer")
         if(isSeller && stagedKind in listOf("chat_image","chat_video")) {
             Text("سعر فتح المرفق للمستلم · 0 للإرسال مجانًا")
@@ -362,8 +362,8 @@ internal fun ConversationScreen(api: LayaliApi, peerId: Int, peerName: String, m
         if(stagedKind=="retry")scope.launch{val row=outbox.read().firstOrNull{it.optString("client_key")==retryKey};if(row!=null){row.remove("failed");row.put("price_consent",stagedCost);withContext(Dispatchers.IO){outbox.update(row)};pending=outbox.read()}}
         else queueActual(stagedUri,stagedKind,stagedText,stagedCost,price)
         stagedUri=null
-    }){Text(if(stagedCost>0)"تأكيد وخصم $stagedCost"else"إرسال")}},dismissButton={TextButton({staged=false;clearTemporary(stagedUri);stagedUri=null}){Text("إلغاء")}})
-    unlockTarget?.let { target -> AlertDialog(onDismissRequest={unlockTarget=null},title={Text("فتح المرفق الخاص")},text={Text("سيُخصم ${target.optLong("media_price_cents")} كوين مرة واحدة بعد موافقتك. يبقى المرفق متاحًا لك بعد الشراء.")},confirmButton={TextButton({unlockTarget=null;perform{api.request("/api/messages/${target.optInt("id")}/unlock","POST",JSONObject().put("price_cents",target.optLong("media_price_cents")))}}){Text("تأكيد الشراء")}},dismissButton={TextButton({unlockTarget=null}){Text("إلغاء")}}) }
-    if(chooseAttachment) AlertDialog(onDismissRequest={chooseAttachment=false},title={Text("إرسال مرفق")},text={Text("اختر صورة أو فيديو MP4. الحد الأقصى 8MB.")},confirmButton={TextButton({chooseAttachment=false;photo.launch("image/*")}){Text("صورة")}},dismissButton={TextButton({chooseAttachment=false;videoPicker.launch("video/mp4")}){Text("فيديو")}})
+    }){Text(if(stagedCost>0)"تأكيد وخصم $stagedCost"else"إرسال")}},dismissButton={TextButton({staged=false;clearTemporary(stagedUri);stagedUri=null}){Text(uiText(com.example.R.string.ui_cancel))}})
+    unlockTarget?.let { target -> AlertDialog(onDismissRequest={unlockTarget=null},title={Text("فتح المرفق الخاص")},text={Text("سيُخصم ${target.optLong("media_price_cents")} كوين مرة واحدة بعد موافقتك. يبقى المرفق متاحًا لك بعد الشراء.")},confirmButton={TextButton({unlockTarget=null;perform{api.request("/api/messages/${target.optInt("id")}/unlock","POST",JSONObject().put("price_cents",target.optLong("media_price_cents")))}}){Text(uiText(com.example.R.string.ui_purchase_confirm))}},dismissButton={TextButton({unlockTarget=null}){Text(uiText(com.example.R.string.ui_cancel))}}) }
+    if(chooseAttachment) AlertDialog(onDismissRequest={chooseAttachment=false},title={Text(uiText(com.example.R.string.ui_message_attachment))},text={Text("اختر صورة أو فيديو MP4. الحد الأقصى 8MB.")},confirmButton={TextButton({chooseAttachment=false;photo.launch("image/*")}){Text(uiText(com.example.R.string.ui_photo))}},dismissButton={TextButton({chooseAttachment=false;videoPicker.launch("video/mp4")}){Text(uiText(com.example.R.string.ui_video))}})
 
 }

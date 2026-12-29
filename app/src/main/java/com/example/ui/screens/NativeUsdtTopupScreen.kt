@@ -139,10 +139,10 @@ internal fun NativeUsdtTopupScreen(api: LayaliApi, initialQuote:String="", initi
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     IconButton(onClick = { if(initialPayment.isNotBlank()) back() else paymentVisible = false }) {
-                        Icon(Icons.Rounded.ArrowForward, "رجوع")
+                        Icon(Icons.Rounded.ArrowForward, uiText(com.example.R.string.ui_back))
                     }
                     Spacer(Modifier.weight(1f))
-                    Text("الدفع الآمن", fontWeight = FontWeight.Bold, fontSize = 19.sp)
+                    Text(uiText(com.example.R.string.ui_secure_payment), fontWeight = FontWeight.Bold, fontSize = 19.sp)
                     Spacer(Modifier.weight(1f))
                     Spacer(Modifier.width(48.dp))
                 }
@@ -161,7 +161,7 @@ internal fun NativeUsdtTopupScreen(api: LayaliApi, initialQuote:String="", initi
                                 colors = ButtonDefaults.buttonColors(containerColor = ActionBlue, contentColor = Color.White)) {
                                 Icon(Icons.Rounded.ContentCopy, null)
                                 Spacer(Modifier.width(7.dp))
-                                Text("نسخ")
+                                Text(uiText(com.example.R.string.ui_copy))
                             }
                             Spacer(Modifier.weight(1f))
                             Column(horizontalAlignment = Alignment.End) {
@@ -205,7 +205,7 @@ internal fun NativeUsdtTopupScreen(api: LayaliApi, initialQuote:String="", initi
                                 ) {
                                     Icon(Icons.Rounded.ContentCopy, null)
                                     Spacer(Modifier.width(4.dp))
-                                    Text("نسخ")
+                                    Text(uiText(com.example.R.string.ui_copy))
                                 }
                                 Text(payAddress, modifier = Modifier.weight(1f),
                                     fontSize = 13.sp, textAlign = TextAlign.Start,
@@ -246,7 +246,7 @@ internal fun NativeUsdtTopupScreen(api: LayaliApi, initialQuote:String="", initi
                     if (completed) Button(onClick = { if(initialPayment.isNotBlank()) back() else paymentVisible = false },
                         modifier = Modifier.fillMaxWidth(),
                         colors = ButtonDefaults.buttonColors(containerColor = ActionBlue, contentColor = Color.White)) {
-                        Text("العودة إلى رصيدي")
+                        Text(uiText(com.example.R.string.ui_back_balance))
                     }
                 }
             } else {
@@ -254,11 +254,11 @@ internal fun NativeUsdtTopupScreen(api: LayaliApi, initialQuote:String="", initi
                     Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 5.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    IconButton(onClick = back) { Icon(Icons.Rounded.Close, "إغلاق") }
-                    Text("شحن الكوينز", Modifier.weight(1f),
+                    IconButton(onClick = back) { Icon(Icons.Rounded.Close, uiText(com.example.R.string.ui_close)) }
+                    Text(uiText(com.example.R.string.ui_top_up), Modifier.weight(1f),
                         textAlign = TextAlign.Center, fontSize = 20.sp,
                         fontWeight = FontWeight.ExtraBold)
-                    IconButton(onClick = back) { Icon(Icons.Rounded.ArrowForward, "رجوع") }
+                    IconButton(onClick = back) { Icon(Icons.Rounded.ArrowForward, uiText(com.example.R.string.ui_back)) }
                 }
                 Column(
                     Modifier.fillMaxSize().verticalScroll(rememberScrollState())
@@ -273,7 +273,7 @@ internal fun NativeUsdtTopupScreen(api: LayaliApi, initialQuote:String="", initi
                     } }, enabled = !busy) {
                         Icon(Icons.Rounded.ReceiptLong, null)
                         Spacer(Modifier.width(5.dp))
-                        Text("طلباتي")
+                        Text(uiText(com.example.R.string.ui_my_orders))
                     }
                     TopupPanel {
                         Row(
@@ -285,7 +285,7 @@ internal fun NativeUsdtTopupScreen(api: LayaliApi, initialQuote:String="", initi
                             Spacer(Modifier.width(12.dp))
                             Column(Modifier.weight(1f),
                                 horizontalAlignment = Alignment.End) {
-                                Text("رصيدك الحالي", color = SoftText)
+                                Text(uiText(com.example.R.string.ui_current_balance), color = SoftText)
                                 Text(balance.toString() + " كوين", fontSize = 20.sp,
                                     fontWeight = FontWeight.Bold)
                             }
@@ -304,7 +304,7 @@ internal fun NativeUsdtTopupScreen(api: LayaliApi, initialQuote:String="", initi
                             }
                             Spacer(Modifier.weight(1f))
                             Column(horizontalAlignment = Alignment.End) {
-                                Text("المبلغ", color = SoftText)
+                                Text(uiText(com.example.R.string.ui_amount), color = SoftText)
                                 Text("$" + String.format(Locale.US, "%.2f", usdAmount.toDouble()),
                                     fontSize = 21.sp, fontWeight = FontWeight.Bold)
                             }
@@ -377,12 +377,12 @@ internal fun NativeUsdtTopupScreen(api: LayaliApi, initialQuote:String="", initi
                     Modifier.fillMaxWidth().aspectRatio(1f))
             }
         },
-        confirmButton = { TextButton(onClick = { showQr = false }) { Text("إغلاق") } }
+        confirmButton = { TextButton(onClick = { showQr = false }) { Text(uiText(com.example.R.string.ui_close)) } }
     )
 
     if (showHelp) AlertDialog(
         onDismissRequest = { showHelp = false },
-        title = { Text("طريقة الدفع") },
+        title = { Text(uiText(com.example.R.string.ui_payment_method)) },
         text = { Text("انسخ مبلغ USDT الدقيق وعنوان محفظة Tron من الفاتورة، ثم حوّل عبر شبكة TRC20 فقط. يُضاف الرصيد تلقائيًا بعد تأكيد الدفع.") },
         confirmButton = { TextButton(onClick = { showHelp = false }) { Text("فهمت") } }
     )
@@ -390,7 +390,7 @@ internal fun NativeUsdtTopupScreen(api: LayaliApi, initialQuote:String="", initi
     if (showOrders) {
         AlertDialog(
             onDismissRequest = { showOrders = false },
-            title = { Text("طلباتي") },
+            title = { Text(uiText(com.example.R.string.ui_my_orders)) },
             text = {
                 Column(Modifier.heightIn(max = 370.dp).verticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -402,7 +402,7 @@ internal fun NativeUsdtTopupScreen(api: LayaliApi, initialQuote:String="", initi
                 }
             },
             confirmButton = {
-                TextButton(onClick = { showOrders = false }) { Text("إغلاق") }
+                TextButton(onClick = { showOrders = false }) { Text(uiText(com.example.R.string.ui_close)) }
             }
         )
     }

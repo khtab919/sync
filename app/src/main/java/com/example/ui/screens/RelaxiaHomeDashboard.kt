@@ -30,7 +30,7 @@ internal fun RelaxiaHomeGreeting(profile: JSONObject, onProfile: () -> Unit) {
     ) {
         ReferenceAvatar(name, profile.optInt("selected_frame"), 34, profile.optString("avatar_url"))
         Spacer(Modifier.width(8.dp))
-        Text(name.ifBlank { "حسابي" }, style = MaterialTheme.typography.titleSmall,
+        Text(name.ifBlank { uiText(com.example.R.string.ui_my_account) }, style = MaterialTheme.typography.titleSmall,
             maxLines = 1, overflow = TextOverflow.Ellipsis)
         Spacer(Modifier.width(4.dp))
         Icon(Icons.Rounded.ChevronLeft, null, Modifier.size(17.dp),
@@ -43,11 +43,12 @@ internal const val HomeBroadcastSetupRoute = "إعداد البث"
 /** Open the actual setup screen; do not start capture or create a room. */
 @Composable
 internal fun HomeStartBroadcastButton(onOpenSetup: () -> Unit) {
+    val startLabel = uiText(com.example.R.string.ui_start_live)
     ExtendedFloatingActionButton(
         onClick = onOpenSetup,
-        modifier = Modifier.testTag("home-live-fab").semantics { contentDescription = "ابدأ بث" },
+        modifier = Modifier.testTag("home-live-fab").semantics { contentDescription = startLabel },
         icon = { Icon(Icons.Rounded.Sensors, null, Modifier.size(21.dp)) },
-        text = { Text("ابدأ بث", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold) },
+        text = { Text(uiText(com.example.R.string.ui_start_live), style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold) },
         shape = MaterialTheme.shapes.large,
         containerColor = MaterialTheme.colorScheme.primary,
         contentColor = MaterialTheme.colorScheme.onPrimary,
@@ -62,7 +63,7 @@ internal fun HomePublishingPencil(onCreate:()->Unit){
         onClick=onCreate,modifier=Modifier.size(48.dp).testTag("home-publish-fab"),
         shape=CircleShape,containerColor=MaterialTheme.colorScheme.primary,
         contentColor=MaterialTheme.colorScheme.onPrimary
-    ){Icon(Icons.Rounded.Edit,"القلم العائم · إنشاء محتوى")}
+    ){Icon(Icons.Rounded.Edit,uiText(com.example.R.string.ui_publish_pencil))}
 }
 
 @Composable
@@ -71,14 +72,14 @@ internal fun CompactHomeEmpty(onPublish: () -> Unit) {
         Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(3.dp)
     ) {
-        Text("لا منشورات جديدة الآن", style = MaterialTheme.typography.titleSmall,
+        Text(uiText(com.example.R.string.ui_no_posts), style = MaterialTheme.typography.titleSmall,
             fontWeight = FontWeight.SemiBold)
-        Text("المنشورات الجديدة تظهر هنا.", style = MaterialTheme.typography.bodySmall,
+        Text(uiText(com.example.R.string.ui_posts_here), style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant)
         TextButton(onClick = onPublish) {
             Icon(Icons.Rounded.Edit, null, Modifier.size(17.dp))
             Spacer(Modifier.width(6.dp))
-            Text("إنشاء محتوى")
+            Text(uiText(com.example.R.string.ui_create))
         }
     }
 }

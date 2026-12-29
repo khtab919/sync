@@ -151,9 +151,9 @@ internal fun CommerceScreen(api: LayaliApi, kind: String, back: () -> Unit) {
     }
     Surface(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize().safeDrawingPadding().imePadding().verticalScroll(rememberScrollState()).padding(22.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
-            TextButton(back, enabled = !busy) { Text("رجوع") }
+            TextButton(back, enabled = !busy) { Text(uiText(com.example.R.string.ui_back)) }
             Text(if(isWheel) "يا نصيب" else kind, style = MaterialTheme.typography.headlineLarge)
-            if(busy) LuxuryLoadingStatus("جارٍ التحميل")
+            if(busy) LuxuryLoadingStatus(uiText(com.example.R.string.ui_loading))
             if(note.isNotBlank()) Text(note, color = MaterialTheme.colorScheme.primary)
             if(kind == "شحن الرصيد") {
                 Text("USDT · BEP20 فقط", style = MaterialTheme.typography.titleLarge)
@@ -161,11 +161,11 @@ internal fun CommerceScreen(api: LayaliApi, kind: String, back: () -> Unit) {
                 Text("يُضاف الرصيد بعد تحقق الإدارة من التحويل الفعلي. صورة الإيصال وحدها لا تكفي للاعتماد. 1 USDT = 1 دولار رصيد داخلي.")
                 ReferenceImage(info.optString("qr_url"), Modifier.fillMaxWidth().height(245.dp))
                 Text(info.optString("address"), style = MaterialTheme.typography.bodyMedium)
-                OutlinedButton(onClick = { (context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText("USDT BEP20", info.optString("address"))); note = "تم نسخ عنوان المحفظة." }, enabled = info.has("address")) { Text("نسخ العنوان") }
+                OutlinedButton(onClick = { (context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText("USDT BEP20", info.optString("address"))); note = "تم نسخ عنوان المحفظة." }, enabled = info.has("address")) { Text(uiText(com.example.R.string.ui_copy_address)) }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { listOf("10", "25", "50").forEach { p -> FilterChip(price == p, { price = p }, label = { Text("$p USDT") }) } }
                 OutlinedTextField(price, { price = it }, label = { Text("المبلغ المحوّل USDT") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(tx, { tx = it.trim() }, label = { Text("رقم المعاملة TxID") }, modifier = Modifier.fillMaxWidth())
-                OutlinedButton(onClick = { picker.launch("image/*") }, enabled = !busy) { Text(if(receipt.isBlank()) "رفع صورة إثبات الدفع" else "استبدال صورة الإيصال") }
+                OutlinedTextField(tx, { tx = it.trim() }, label = { Text(uiText(com.example.R.string.ui_transaction_id)) }, modifier = Modifier.fillMaxWidth())
+                OutlinedButton(onClick = { picker.launch("image/*") }, enabled = !busy) { Text(if(receipt.isBlank()) uiText(com.example.R.string.ui_payment_proof) else "استبدال صورة الإيصال") }
                 if(receiptUrl.isNotBlank()) ReferenceImage(receiptUrl, Modifier.fillMaxWidth().height(160.dp))
                 Button(onClick = { perform {
                     val value = BigDecimal(price.trim()).movePointRight(2).intValueExact()
@@ -192,7 +192,7 @@ internal fun CommerceScreen(api: LayaliApi, kind: String, back: () -> Unit) {
                 } else Text("العجلة غير مفعّلة حتى تحدد الإدارة سعر اللفة والجوائز واحتمالاتها.")
             }
             if(!isWheel) {
-                Text("طلباتي", style = MaterialTheme.typography.titleLarge)
+                Text(uiText(com.example.R.string.ui_my_orders), style = MaterialTheme.typography.titleLarge)
                 rows.forEach { r -> Card(Modifier.fillMaxWidth()) { Column(Modifier.padding(16.dp)) {
                     Text(when(r.optString("status")) { "pending" -> "قيد المراجعة"; "approved" -> "معتمد"; "rejected" -> "مرفوض"; else -> r.optString("status") })
                     if(r.has("amount_cents")) Text("${r.optLong("amount_cents")} كوين")
@@ -215,7 +215,7 @@ internal fun CommerceScreen(api: LayaliApi, kind: String, back: () -> Unit) {
             wheelKey = java.util.UUID.randomUUID().toString()
             info = api.request("/api/promotion/wheel")
             note = if(result.optLong("prize_cents")==0L) "بدون جائزة · حاول مجددًا" else "الجائزة: ${result.optLong("prize_cents")} كوين · الرصيد: ${result.optLong("balance_cents")} كوين"
-        } }) { Text("تأكيد الخصم واللفة") } }, dismissButton = { TextButton({ confirmSpin = false }) { Text("إلغاء") } })
+        } }) { Text("تأكيد الخصم واللفة") } }, dismissButton = { TextButton({ confirmSpin = false }) { Text(uiText(com.example.R.string.ui_cancel)) } })
     }
 }
 
@@ -415,7 +415,7 @@ private fun PublicationEditor(api:LayaliApi, mode:String, accountId:Int, returnT
                     Modifier.fillMaxWidth().height(260.dp))
                 Text("هذه معاينة محلية قبل النشر.",style=MaterialTheme.typography.bodySmall)
             }
-        },confirmButton={TextButton({previewVideo=false}){Text("إغلاق")}})
+        },confirmButton={TextButton({previewVideo=false}){Text(uiText(com.example.R.string.ui_close))}})
     }
     if(trimDialog && mediaInfo!=null){
         val info=mediaInfo!!
@@ -449,7 +449,7 @@ private fun PublicationEditor(api:LayaliApi, mode:String, accountId:Int, returnT
                 coverId="";legacyCoverUri="";coverSecond=studioCoverSecond(info.seconds,a,b,coverSecond);trimDialog=false;saveDraft()
             }
         },enabled=maximum>=2f && range.endInclusive.toInt()>range.start.toInt()){Text("حفظ حدود القص")}},
-            dismissButton={TextButton({trimDialog=false}){Text("إلغاء")}})
+            dismissButton={TextButton({trimDialog=false}){Text(uiText(com.example.R.string.ui_cancel))}})
     }
     if(coverDialog && mediaInfo!=null){
         val duration=mediaInfo!!.seconds.toFloat()
@@ -470,7 +470,7 @@ private fun PublicationEditor(api:LayaliApi, mode:String, accountId:Int, returnT
         },confirmButton={TextButton({
             coverSecond=studioCoverSecond(mediaInfo!!.seconds,a.toInt(),clipEnd.toIntOrNull()?:0,chosen)
             coverId="";legacyCoverUri="";coverDialog=false;saveDraft()
-        },enabled=chosenFrame!=null){Text("اعتماد الغلاف")}},dismissButton={TextButton({coverDialog=false}){Text("إلغاء")}})
+        },enabled=chosenFrame!=null){Text("اعتماد الغلاف")}},dismissButton={TextButton({coverDialog=false}){Text(uiText(com.example.R.string.ui_cancel))}})
     }
     fun goBack(){
         if(busy||importing)return
@@ -486,7 +486,7 @@ private fun PublicationEditor(api:LayaliApi, mode:String, accountId:Int, returnT
     modeTarget?.let{target->AlertDialog(onDismissRequest={modeTarget=null},title={Text("تغيير نوع المحتوى؟")},
         text={Text("سيتم حفظ مسودة النوع الحالي بشكل منفصل دون حذف الملف.")},
         confirmButton={TextButton({saveDraft();modeTarget=null;changeMode(target)}){Text("تغيير النوع")}},
-        dismissButton={TextButton({modeTarget=null}){Text("إلغاء")}})}
+        dismissButton={TextButton({modeTarget=null}){Text(uiText(com.example.R.string.ui_cancel))}})}
     if(publishedJson.isNotEmpty()){
         val result = remember(publishedJson) { publicationDraftMedia(publishedJson) }
         if(showPhoto && photo) FullFittedPhotoDialog(result.optJSONObject("item")?.optString("media_url").orEmpty()) { showPhoto=false }
@@ -635,8 +635,8 @@ private fun PublicationEditor(api:LayaliApi, mode:String, accountId:Int, returnT
             ) {
                 if(returnToRoom!=null) TextButton({saveDraft();returnToRoom()},enabled=!busy&&!importing,modifier=Modifier.heightIn(min=44.dp)){Text("↩ العودة إلى الغرفة الصوتية",fontSize=12.sp)}
                 Row(Modifier.fillMaxWidth().heightIn(min=56.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(6.dp)){
-                    IconButton({goBack()},enabled=!busy&&!importing){Icon(Icons.AutoMirrored.Rounded.ArrowBack,"رجوع")}
-                    Text("إنشاء محتوى",Modifier.weight(1f),style=MaterialTheme.typography.titleLarge,fontWeight=FontWeight.Bold)
+                    IconButton({goBack()},enabled=!busy&&!importing){Icon(Icons.AutoMirrored.Rounded.ArrowBack, uiText(com.example.R.string.ui_back))}
+                    Text(uiText(com.example.R.string.ui_create),Modifier.weight(1f),style=MaterialTheme.typography.titleLarge,fontWeight=FontWeight.Bold)
                     TextButton({if(saveDraft()){note="تم حفظ المسودة";noteIsError=false}},enabled=!busy&&!importing){Text("مسودة")}
                 }
                 if(!createLocked && stage==1) Surface(shape=RoundedCornerShape(17.dp),color=MaterialTheme.colorScheme.surfaceVariant){
@@ -713,7 +713,7 @@ private fun PublicationEditor(api:LayaliApi, mode:String, accountId:Int, returnT
                                 else StudioLocalMedia(localSource,reel,frame,Modifier.size(70.dp))
                                 Column(Modifier.weight(1f)){Text(if(reel)"ريلز جديد" else if(photo)"منشور مصوّر" else "عرض جديد",fontWeight=FontWeight.Bold)
                                     Text(studioFileMeta(mediaInfo).ifBlank{if(publicationMediaReady(selectedMedia))"ملف جاهز" else "الملف غير متاح"},style=MaterialTheme.typography.bodySmall)}
-                                TextButton({stage=1},enabled=fieldsEnabled){Text("تعديل")}
+                                TextButton({stage=1},enabled=fieldsEnabled){Text(uiText(com.example.R.string.ui_edit))}
                             }
                         }
                     if(reel||photo) {
@@ -1088,7 +1088,7 @@ private fun PublishMediaPanel(selected:Boolean,pending:Boolean,isReel:Boolean,en
 internal fun SupportFloatingButton() {
     var open by remember { mutableStateOf(false) }
     val uri = LocalUriHandler.current
-    FloatingActionButton(onClick = { open = true }) { Text("الدعم", Modifier.padding(horizontal = 12.dp)) }
+    FloatingActionButton(onClick = { open = true }) { Text(uiText(com.example.R.string.ui_support_short), Modifier.padding(horizontal = 12.dp)) }
     if(open) AlertDialog(onDismissRequest = { open = false }, title = { Text("تواصل مع الدعم") }, text = { Text("اختر وسيلة التواصل. ستفتح المحادثة لتكتب رسالتك وترسلها بنفسك.") }, confirmButton = {
         TextButton(onClick = { open = false; runCatching { uri.openUri("https://wa.me/201145781363") } }) { Text("واتساب") }
     }, dismissButton = { TextButton(onClick = { open = false; runCatching { uri.openUri("https://t.me/RamaNUR") } }) { Text("تلجرام") } })

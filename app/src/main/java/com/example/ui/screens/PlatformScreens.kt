@@ -45,8 +45,8 @@ internal fun operationLabel(status:String) = when(status) {
 private fun PlatformPageBar(title: String, refreshing: Boolean, back: () -> Unit, reload: () -> Unit) {
     CenterAlignedTopAppBar(
         title = { Text(title, maxLines = 2, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleMedium) },
-        navigationIcon = { IconButton(back) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "رجوع") } },
-        actions = { IconButton(onClick = reload, enabled = !refreshing) { Icon(Icons.Rounded.Refresh, "تحديث") } },
+        navigationIcon = { IconButton(back) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, uiText(com.example.R.string.ui_back)) } },
+        actions = { IconButton(onClick = reload, enabled = !refreshing) { Icon(Icons.Rounded.Refresh, uiText(com.example.R.string.ui_refresh)) } },
         colors=TopAppBarDefaults.centerAlignedTopAppBarColors(containerColor=MaterialTheme.colorScheme.surface,titleContentColor=MaterialTheme.colorScheme.onSurface)
     )
 }
@@ -77,7 +77,7 @@ internal fun ReportKindSelector(selected: String, onSelect: (String) -> Unit) {
     val validSource = !service.has("source_reel_id") || sourceReelId != null
     val scope=rememberCoroutineScope();var confirm by remember{mutableStateOf(false)};var busy by remember{mutableStateOf(false)};var error by remember{mutableStateOf("")};val key=androidx.compose.runtime.saveable.rememberSaveable(service.optInt("id"),sourceReelId){UUID.randomUUID().toString()};var submitted by androidx.compose.runtime.saveable.rememberSaveable(service.optInt("id"),sourceReelId){mutableStateOf(false)}
     Column{Button({confirm=true},enabled=validSource&&!busy&&!submitted,modifier=Modifier.fillMaxWidth()){Text("حجز الخدمة")};if(error.isNotBlank())Text(error,color=MaterialTheme.colorScheme.error)}
-    if(confirm)AlertDialog(onDismissRequest={if(!busy)confirm=false},title={Text("تأكيد الحجز")},text={Column(verticalArrangement=Arrangement.spacedBy(10.dp)){Text(service.optString("title"));Text("السعر: ${usd(service.optLong("price_cents"))}");Text("المدة: ${service.optInt("duration_minutes",30)} دقيقة");Text(service.optString("terms").ifBlank{service.optString("description")});Text("يُحجز المبلغ حتى تؤكد استلام الخدمة. الإلغاء قبل قبول البائع يعيد المبلغ كاملًا.",style=MaterialTheme.typography.bodySmall)}},confirmButton={TextButton({if(!busy){busy=true;scope.launch{try{if(api.request("/health/").optInt("booking_payment_version")<1)throw IllegalStateException("update_server");api.request("/api/bookings","POST",JSONObject().put("service_id",service.optInt("id")).put("confirmed",true).put("price_cents",service.optLong("price_cents")).put("request_key",key).apply { sourceReelId?.let { put("source_reel_id",it) } });confirm=false;submitted=true}catch(e:CancellationException){throw e}catch(e:Exception){error=commerceError(e);confirm=false}finally{busy=false}}}},enabled=!busy){Text("تأكيد وحجز المبلغ")}},dismissButton={TextButton({confirm=false},enabled=!busy){Text("إلغاء")}})
+    if(confirm)AlertDialog(onDismissRequest={if(!busy)confirm=false},title={Text("تأكيد الحجز")},text={Column(verticalArrangement=Arrangement.spacedBy(10.dp)){Text(service.optString("title"));Text("السعر: ${usd(service.optLong("price_cents"))}");Text("المدة: ${service.optInt("duration_minutes",30)} دقيقة");Text(service.optString("terms").ifBlank{service.optString("description")});Text("يُحجز المبلغ حتى تؤكد استلام الخدمة. الإلغاء قبل قبول البائع يعيد المبلغ كاملًا.",style=MaterialTheme.typography.bodySmall)}},confirmButton={TextButton({if(!busy){busy=true;scope.launch{try{if(api.request("/health/").optInt("booking_payment_version")<1)throw IllegalStateException("update_server");api.request("/api/bookings","POST",JSONObject().put("service_id",service.optInt("id")).put("confirmed",true).put("price_cents",service.optLong("price_cents")).put("request_key",key).apply { sourceReelId?.let { put("source_reel_id",it) } });confirm=false;submitted=true}catch(e:CancellationException){throw e}catch(e:Exception){error=commerceError(e);confirm=false}finally{busy=false}}}},enabled=!busy){Text("تأكيد وحجز المبلغ")}},dismissButton={TextButton({confirm=false},enabled=!busy){Text(uiText(com.example.R.string.ui_cancel))}})
     if(submitted) AlertDialog(onDismissRequest={done()}, title={Text("تم تقديم الطلب، انتظر قليلًا")},
         text={Text("تم حجز المبلغ بأمان. الطلب بانتظار قبول مقدم الخدمة؛ يمكنك متابعة حالته من الحجوزات والطلبات.")},
         confirmButton={TextButton({done()}){Text("متابعة طلباتي")}})
@@ -100,14 +100,14 @@ internal fun ReportKindSelector(selected: String, onSelect: (String) -> Unit) {
             Text(row.optString("title",row.optString("service__title")),style=MaterialTheme.typography.titleMedium);Text(if(row.optBoolean("owner"))row.publicAccountName("buyer_name")else row.publicAccountName("owner_name"));Text(usd(row.optLong("price_cents")));Text(operationLabel(row.optString("status")));Text("${row.optInt("duration_minutes",30)} دقيقة");Text(row.optString("terms"),style=MaterialTheme.typography.bodySmall)
             Column(verticalArrangement=Arrangement.spacedBy(4.dp)){
                 if(row.optString("status")=="paid_reserved"){
-                    if(row.optBoolean("owner")){TextButton({decision=row to "accept"},enabled=!busy){Text("قبول")};TextButton({decision=row to "reject"},enabled=!busy){Text("رفض وإعادة المبلغ")}}
+                    if(row.optBoolean("owner")){TextButton({decision=row to "accept"},enabled=!busy){Text(uiText(com.example.R.string.ui_accept))};TextButton({decision=row to "reject"},enabled=!busy){Text("رفض وإعادة المبلغ")}}
                     else TextButton({decision=row to "cancel"},enabled=!busy){Text("إلغاء واسترداد")}
                 }
                 if(row.optString("status")=="accepted"&&!row.optBoolean("owner"))TextButton({decision=row to "complete"},enabled=!busy){Text("استلمت الخدمة")}
             }
         }}}
     }}
-    decision?.let{(row,action)->AlertDialog(onDismissRequest={decision=null},title={Text("تأكيد الإجراء")},text={Text(if(action=="complete")"تأكيد استلام الخدمة يحوّل مستحقات البائع ويُنهي الحجز. أكّد بعد تنفيذ الخدمة فقط."else"سيتم تحديث حالة الطلب وإعادة الحجز المالي عند الإلغاء أو الرفض.")},confirmButton={TextButton({decision=null;busy=true;scope.launch{try{api.request("/api/bookings/${row.getString("id")}","POST",JSONObject().put("action",action));revision++}catch(e:Exception){error=commerceError(e)}finally{busy=false}}}){Text("تأكيد")}},dismissButton={TextButton({decision=null}){Text("إلغاء")}})}
+    decision?.let{(row,action)->AlertDialog(onDismissRequest={decision=null},title={Text("تأكيد الإجراء")},text={Text(if(action=="complete")"تأكيد استلام الخدمة يحوّل مستحقات البائع ويُنهي الحجز. أكّد بعد تنفيذ الخدمة فقط."else"سيتم تحديث حالة الطلب وإعادة الحجز المالي عند الإلغاء أو الرفض.")},confirmButton={TextButton({decision=null;busy=true;scope.launch{try{api.request("/api/bookings/${row.getString("id")}","POST",JSONObject().put("action",action));revision++}catch(e:Exception){error=commerceError(e)}finally{busy=false}}}){Text(uiText(com.example.R.string.ui_confirm))}},dismissButton={TextButton({decision=null}){Text(uiText(com.example.R.string.ui_cancel))}})}
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -160,7 +160,7 @@ internal fun ReportKindSelector(selected: String, onSelect: (String) -> Unit) {
                         Text(operationLabel(row.optString("status")),color=MaterialTheme.colorScheme.onSurfaceVariant)
                         val date = row.optString("created_at").takeUnless { it == "null" }.orEmpty()
                         if (date.isNotBlank()) Text(date.take(19).replace('T',' '),style=MaterialTheme.typography.bodySmall)
-                        Text("عرض الإيصال", color=MaterialTheme.colorScheme.primary,style=MaterialTheme.typography.labelLarge)
+                        Text(uiText(com.example.R.string.ui_show_receipt), color=MaterialTheme.colorScheme.primary,style=MaterialTheme.typography.labelLarge)
                     }
                 }
             }
@@ -187,7 +187,7 @@ internal fun ReportKindSelector(selected: String, onSelect: (String) -> Unit) {
             val notice = receipt.optString("receipt_notice").takeUnless { it == "null" }.orEmpty()
             if (notice.isNotBlank()) Text(notice,style=MaterialTheme.typography.bodySmall)
         }
-    },confirmButton = { TextButton(close) { Text("إغلاق") } })
+    },confirmButton = { TextButton(close) { Text(uiText(com.example.R.string.ui_close)) } })
 }
 
 @Composable internal fun BlockedAccountRow(name: String, enabled: Boolean, onUnblock: () -> Unit) {

@@ -85,7 +85,7 @@ internal fun ChatHeader(name:String,back:()->Unit,call:()->Unit,buy:()->Unit,ena
             Column{
                 Row(Modifier.fillMaxWidth().padding(horizontal=8.dp,vertical=4.dp),verticalAlignment=Alignment.CenterVertically,
                     horizontalArrangement=Arrangement.spacedBy(RelaxiaLayout.tightGap)){
-                    IconButton(back,modifier=Modifier.size(RelaxiaLayout.controlMin)){Icon(Icons.Rounded.ArrowForward,"رجوع",tint=MaterialTheme.colorScheme.onSurface)}
+                    IconButton(back,modifier=Modifier.size(RelaxiaLayout.controlMin)){Icon(Icons.Rounded.ArrowForward, uiText(com.example.R.string.ui_back),tint=MaterialTheme.colorScheme.onSurface)}
                     Row(Modifier.weight(1f)
                         .then(if(openProfile!=null) Modifier.clickable(
                             onClickLabel = "عرض الملف الشخصي", onClick = openProfile
@@ -97,18 +97,18 @@ internal fun ChatHeader(name:String,back:()->Unit,call:()->Unit,buy:()->Unit,ena
                         ChatPeerLabel(name,publicId,verified,online,presenceKnown,Modifier.weight(1f))
                     }
                     if(!compact){
-                        FilledTonalIconButton(video,enabled=callEnabled,modifier=Modifier.size(RelaxiaLayout.controlMin)){Icon(Icons.Rounded.Videocam,"اتصال فيديو")}
-                        FilledTonalIconButton(call,enabled=callEnabled,modifier=Modifier.size(RelaxiaLayout.controlMin)){Icon(Icons.Rounded.Call,"بدء اتصال")}
+                        FilledTonalIconButton(video,enabled=callEnabled,modifier=Modifier.size(RelaxiaLayout.controlMin)){Icon(Icons.Rounded.Videocam, uiText(com.example.R.string.ui_video_call))}
+                        FilledTonalIconButton(call,enabled=callEnabled,modifier=Modifier.size(RelaxiaLayout.controlMin)){Icon(Icons.Rounded.Call, uiText(com.example.R.string.ui_start_call))}
                     }
-                    IconButton(block,modifier=Modifier.size(RelaxiaLayout.controlMin)){Icon(Icons.Rounded.MoreVert,"خيارات الخصوصية",tint=MaterialTheme.colorScheme.onSurfaceVariant)}
+                    IconButton(block,modifier=Modifier.size(RelaxiaLayout.controlMin)){Icon(Icons.Rounded.MoreVert, uiText(com.example.R.string.ui_privacy_options),tint=MaterialTheme.colorScheme.onSurfaceVariant)}
                 }
                 if(compact)Row(Modifier.fillMaxWidth().padding(horizontal=RelaxiaLayout.pageInset,vertical=4.dp),
                     horizontalArrangement=Arrangement.spacedBy(RelaxiaLayout.gap)){
                     OutlinedButton(video,enabled=callEnabled,modifier=Modifier.weight(1f).heightIn(min=RelaxiaLayout.controlMin),shape=MaterialTheme.shapes.small){
-                        Icon(Icons.Rounded.Videocam,"اتصال فيديو",Modifier.size(20.dp));Spacer(Modifier.width(6.dp));Text("فيديو",maxLines=1)
+                        Icon(Icons.Rounded.Videocam, uiText(com.example.R.string.ui_video_call),Modifier.size(20.dp));Spacer(Modifier.width(6.dp));Text(uiText(com.example.R.string.ui_video),maxLines=1)
                     }
                     OutlinedButton(call,enabled=callEnabled,modifier=Modifier.weight(1f).heightIn(min=RelaxiaLayout.controlMin),shape=MaterialTheme.shapes.small){
-                        Icon(Icons.Rounded.Call,"بدء اتصال",Modifier.size(20.dp));Spacer(Modifier.width(6.dp));Text("صوت",maxLines=1)
+                        Icon(Icons.Rounded.Call, uiText(com.example.R.string.ui_start_call),Modifier.size(20.dp));Spacer(Modifier.width(6.dp));Text(uiText(com.example.R.string.ui_audio),maxLines=1)
                     }
                 }
             }
@@ -121,7 +121,7 @@ internal fun ChatHeader(name:String,back:()->Unit,call:()->Unit,buy:()->Unit,ena
                     Text(if(priceCoins > 0) "مساحتكما الخاصة · رسائل مدفوعة" else "مساحتكما الخاصة", color = MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                     Text(if(priceCoins > 0) "$priceCoins رصيد لكل رسالة · بتأكيدك قبل الإرسال" else "رسائل وصور وتسجيلات صوتية", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
-                Button(buy, enabled = enabled, contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp), colors = ButtonDefaults.buttonColors(containerColor = colors.accent, contentColor = MaterialTheme.colorScheme.onPrimary), shape = RoundedCornerShape(20.dp)) { Text("شراء رصيد", fontSize = 12.sp) }
+                Button(buy, enabled = enabled, contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp), colors = ButtonDefaults.buttonColors(containerColor = colors.accent, contentColor = MaterialTheme.colorScheme.onPrimary), shape = RoundedCornerShape(20.dp)) { Text(uiText(com.example.R.string.ui_balance_buy), fontSize = 12.sp) }
             }
         }
 
@@ -139,20 +139,20 @@ internal fun ChatComposerWithActions(body: String, change: (String) -> Unit, bus
     Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 9.dp), verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         // Keep a stable action position: empty drafts record; written drafts send.
         Box(Modifier.size(52.dp), contentAlignment = Alignment.Center) {
-            if(body.isBlank()) FilledIconButton(record, enabled = !busy, modifier = Modifier.fillMaxSize(), shape = CircleShape, colors = IconButtonDefaults.filledIconButtonColors(containerColor = colors.accent, contentColor = MaterialTheme.colorScheme.onPrimary)) { Icon(Icons.Rounded.MicNone, "تسجيل رسالة صوتية", Modifier.size(27.dp)) }
-            else FilledIconButton(send, enabled = !busy, modifier = Modifier.fillMaxSize(), shape = CircleShape, colors = IconButtonDefaults.filledIconButtonColors(containerColor = colors.accent, contentColor = MaterialTheme.colorScheme.onPrimary)) { Icon(Icons.Rounded.Send, "إرسال الرسالة", Modifier.size(24.dp)) }
+            if(body.isBlank()) FilledIconButton(record, enabled = !busy, modifier = Modifier.fillMaxSize(), shape = CircleShape, colors = IconButtonDefaults.filledIconButtonColors(containerColor = colors.accent, contentColor = MaterialTheme.colorScheme.onPrimary)) { Icon(Icons.Rounded.MicNone, uiText(com.example.R.string.ui_record_voice), Modifier.size(27.dp)) }
+            else FilledIconButton(send, enabled = !busy, modifier = Modifier.fillMaxSize(), shape = CircleShape, colors = IconButtonDefaults.filledIconButtonColors(containerColor = colors.accent, contentColor = MaterialTheme.colorScheme.onPrimary)) { Icon(Icons.Rounded.Send, uiText(com.example.R.string.ui_send_message), Modifier.size(24.dp)) }
         }
-        OutlinedTextField(body, change, placeholder = { Text("اكتب رسالة…", fontSize = 16.sp) }, minLines = 1, maxLines = 4, enabled = !busy, shape = RoundedCornerShape(26.dp), modifier = Modifier.weight(1f),
+        OutlinedTextField(body, change, placeholder = { Text(uiText(com.example.R.string.ui_message_hint), fontSize = 16.sp) }, minLines = 1, maxLines = 4, enabled = !busy, shape = RoundedCornerShape(26.dp), modifier = Modifier.weight(1f),
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
             keyboardActions = KeyboardActions(onSend = { if(body.isNotBlank() && !busy) send() }),
             colors = OutlinedTextFieldDefaults.colors(unfocusedBorderColor = Color.Transparent, focusedBorderColor = colors.accent.copy(alpha = .35f), unfocusedContainerColor = colors.incoming, focusedContainerColor = colors.incoming))
         if(gift!=null) IconButton(onClick=gift,enabled=!busy,modifier=Modifier.size(40.dp)) {
-            Icon(Icons.Rounded.CardGiftcard,"إرسال هدية",tint=colors.accent)
+            Icon(Icons.Rounded.CardGiftcard, uiText(com.example.R.string.ui_send_gift),tint=colors.accent)
         }
         if(attach!=null) IconButton(onClick=attach,enabled=!busy,modifier=Modifier.size(40.dp)){
-            Icon(Icons.Rounded.AddCircleOutline,"إرفاق ملف",tint=MaterialTheme.colorScheme.onSurfaceVariant)
+            Icon(Icons.Rounded.AddCircleOutline, uiText(com.example.R.string.ui_attach),tint=MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        FilledIconButton(photo, enabled = !busy, modifier = Modifier.size(48.dp), shape = CircleShape, colors = IconButtonDefaults.filledIconButtonColors(containerColor = colors.soft, contentColor = MaterialTheme.colorScheme.onSurface)) { Icon(Icons.Rounded.Image, "إرسال صورة", Modifier.size(25.dp)) }
+        FilledIconButton(photo, enabled = !busy, modifier = Modifier.size(48.dp), shape = CircleShape, colors = IconButtonDefaults.filledIconButtonColors(containerColor = colors.soft, contentColor = MaterialTheme.colorScheme.onSurface)) { Icon(Icons.Rounded.Image, uiText(com.example.R.string.ui_send_photo), Modifier.size(25.dp)) }
     }
 }
 
@@ -172,7 +172,7 @@ internal fun ChatBubble(message: JSONObject, mine: Boolean, play: (String) -> Un
     val bubbleColor by animateColorAsState(if(mine)outgoing else colors.incoming,animationSpec=androidx.compose.animation.core.tween(150),label="messageColor")
     val clipboard=LocalClipboardManager.current
     var showActions by remember{mutableStateOf(false)}
-    if(showActions)AlertDialog(onDismissRequest={showActions=false},title={Text("خيارات الرسالة")},text={Column{TextButton({showActions=false;reply()}){Text("رد")};if(message.optString("body").isNotBlank())TextButton({clipboard.setText(AnnotatedString(message.optString("body")));showActions=false}){Text("نسخ النص")};if(mine&&!message.optBoolean("deleted")&&!message.optBoolean("pending"))TextButton({showActions=false;delete()}){Text("حذف للجميع")}}},confirmButton={TextButton({showActions=false}){Text("إغلاق")}})
+    if(showActions)AlertDialog(onDismissRequest={showActions=false},title={Text(uiText(com.example.R.string.ui_message_options))},text={Column{TextButton({showActions=false;reply()}){Text(uiText(com.example.R.string.ui_reply))};if(message.optString("body").isNotBlank())TextButton({clipboard.setText(AnnotatedString(message.optString("body")));showActions=false}){Text(uiText(com.example.R.string.ui_copy_text))};if(mine&&!message.optBoolean("deleted")&&!message.optBoolean("pending"))TextButton({showActions=false;delete()}){Text(uiText(com.example.R.string.ui_delete_everyone))}}},confirmButton={TextButton({showActions=false}){Text(uiText(com.example.R.string.ui_close))}})
     var showMedia by remember { mutableStateOf(false) }
     if(showMedia) ChatMediaViewer(message.optString("attachment_url"),message.optString("attachment_mime").startsWith("video/")){showMedia=false}
     val time = runCatching { Instant.parse(message.optString("created_at")).atZone(ZoneId.systemDefault()).format(DateTimeFormatter.ofPattern("HH:mm")) }.getOrDefault("")
@@ -198,7 +198,7 @@ internal fun ChatBubble(message: JSONObject, mine: Boolean, play: (String) -> Un
                         }
                         if(media.isNotBlank() && message.optString("attachment_mime").startsWith("audio/")) VoiceMessage(media,message.optString("client_key").ifBlank{"message-${message.optInt("id")}"})
                         if(message.optBoolean("failed")&&message.optString("failure_reason").isNotBlank())Text(message.optString("failure_reason"),fontSize=12.sp)
-                        if(message.optBoolean("failed")) Row { TextButton({retry(message.optString("client_key"))},colors=ButtonDefaults.textButtonColors(contentColor=if(mine)outgoingInk else MaterialTheme.colorScheme.primary)){Text("إعادة المحاولة")};TextButton({remove(message.optString("client_key"))},colors=ButtonDefaults.textButtonColors(contentColor=if(mine)outgoingInk else MaterialTheme.colorScheme.primary)){Text("حذف")}}
+                        if(message.optBoolean("failed")) Row { TextButton({retry(message.optString("client_key"))},colors=ButtonDefaults.textButtonColors(contentColor=if(mine)outgoingInk else MaterialTheme.colorScheme.primary)){Text(uiText(com.example.R.string.ui_retry))};TextButton({remove(message.optString("client_key"))},colors=ButtonDefaults.textButtonColors(contentColor=if(mine)outgoingInk else MaterialTheme.colorScheme.primary)){Text(uiText(com.example.R.string.ui_delete))}}
                         if(message.optString("call_id").isNotBlank()) {
                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                                 Icon(if(message.optString("call_mode") == "video") Icons.Rounded.Videocam else Icons.Rounded.Call, null, Modifier.size(22.dp))

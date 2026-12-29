@@ -2,6 +2,7 @@ package com.example.ui.screens
 
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.*
+import androidx.compose.foundation.layout.Column
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.unit.LayoutDirection
@@ -30,7 +31,7 @@ class RelaxiaLanguageTest {
         for ((code, text) in expected) {
             val context = relaxiaLocalizedContext(compose.activity, code)
             assertEquals(text, context.getString(R.string.ui_sign_in))
-            assertTrue(context.getString(R.string.ui_progress, 2).contains("2"))
+            assertTrue(context.getString(R.string.ui_progress, 2).any { Character.digit(it, 10) == 2 })
         }
         assertEquals("ar", supportedRelaxiaLanguage("unknown"))
         assertEquals("ar", supportedRelaxiaLanguage(null))
@@ -95,5 +96,33 @@ class RelaxiaLanguageTest {
         compose.onNodeWithText("Mein Konto").assertExists()
         compose.onNodeWithText("Markt").performClick()
         compose.waitUntil(10_000) { compose.onAllNodesWithText("Markt").fetchSemanticsNodes().size >= 2 }
+    }
+    @Test fun nativeHomeLiveWalletAndChatControlsAreLocalizedWithoutChangingActions() {
+        var liveOpen = 0
+        var filter = ""
+        var giftOpen = 0
+        var buyOpen = 0
+        compose.setContent {
+            CompositionLocalProvider(LocalRelaxiaLanguage provides "tr") {
+                MyApplicationTheme(layoutDirection = LayoutDirection.Ltr) {
+                    Column {
+                        HomeStartBroadcastButton { liveOpen++ }
+                        LiveLobbyFilters(filter) { filter = it }
+                        WalletSummary(1200L, false, "", { buyOpen++ }, {}, {})
+                        ChatComposerWithActions("", {}, false, {}, {}, gift = { giftOpen++ }, send = {})
+                    }
+                }
+            }
+        }
+        compose.onNodeWithText("Canlı yayın başlat").performClick()
+        compose.onNodeWithText("Ücretsiz").performClick()
+        compose.onNodeWithText("Bakiye mağazası").performClick()
+        compose.onNodeWithContentDescription("Hediye gönder").performClick()
+        compose.runOnIdle {
+            assertEquals(1, liveOpen)
+            assertEquals("free", filter)
+            assertEquals(1, buyOpen)
+            assertEquals(1, giftOpen)
+        }
     }
 }

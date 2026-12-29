@@ -46,7 +46,7 @@ internal fun RelaxiaActiveHomeStreams(
             Icon(Icons.Rounded.Sensors,null,Modifier.size(19.dp),tint=MaterialTheme.colorScheme.primary)
             Text(label,Modifier.weight(1f),style=MaterialTheme.typography.bodySmall,
                 color=MaterialTheme.colorScheme.onSurfaceVariant,maxLines=2,overflow=TextOverflow.Ellipsis)
-            Text("استعراض",style=MaterialTheme.typography.labelMedium,color=MaterialTheme.colorScheme.primary)
+            Text(uiText(com.example.R.string.ui_browse),style=MaterialTheme.typography.labelMedium,color=MaterialTheme.colorScheme.primary)
         }
         return
     }
@@ -63,7 +63,7 @@ internal fun RelaxiaActiveHomeStreams(
                     horizontalAlignment=Alignment.CenterHorizontally) {
                     Box(Modifier.size(width.coerceAtMost(64.dp)).border(1.5.dp,MaterialTheme.colorScheme.primary,CircleShape),contentAlignment=Alignment.Center) {
                         ReferenceAvatar(name,room.optInt("selected_frame"),(width-7.dp).coerceAtMost(57.dp).value.toInt(),room.optString("avatar_url"))
-                        Text("مباشر",Modifier.align(Alignment.BottomCenter)
+                        Text(uiText(com.example.R.string.ui_live),Modifier.align(Alignment.BottomCenter)
                             .background(Color(0xFFC62838),RoundedCornerShape(5.dp)).padding(horizontal=6.dp,vertical=1.dp),
                             fontSize=10.sp,fontWeight=FontWeight.Bold,color=Color.White)
                     }

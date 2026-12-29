@@ -390,12 +390,12 @@ fun ReelsScreen(
                     ),
                     shape = RoundedCornerShape(50)
                 ) {
-                    Text("إرسال", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                    Text(uiText(com.example.R.string.ui_send), fontSize = 12.sp, fontWeight = FontWeight.Bold)
                 }
             },
             dismissButton = {
                 TextButton(onClick = { activeCommentReel = null }) {
-                    Text("إغلاق", fontSize = 12.sp, color = SlateSecondaryText)
+                    Text(uiText(com.example.R.string.ui_close), fontSize = 12.sp, color = SlateSecondaryText)
                 }
             }
         )

@@ -291,11 +291,11 @@ internal fun CallWaitingCard(name:String,avatar:String,frame:Int,video:Boolean,s
                     },color=colors.onSurfaceVariant,textAlign=TextAlign.Center,style=MaterialTheme.typography.bodyMedium)
                 }
             }
-            if(canRetry)OutlinedButton(onRetry,Modifier.fillMaxWidth().heightIn(min=52.dp),shape=MaterialTheme.shapes.medium){Text("إعادة المحاولة")}
+            if(canRetry)OutlinedButton(onRetry,Modifier.fillMaxWidth().heightIn(min=52.dp),shape=MaterialTheme.shapes.medium){Text(uiText(com.example.R.string.ui_retry))}
             Button(onEnd,Modifier.fillMaxWidth().heightIn(min=54.dp),shape=MaterialTheme.shapes.medium,
                 colors=ButtonDefaults.buttonColors(containerColor=if(terminal)colors.primary else colors.error,contentColor=if(terminal)colors.onPrimary else colors.onError)){
                 if(!terminal){Icon(Icons.Rounded.CallEnd,null,Modifier.size(22.dp));Spacer(Modifier.width(10.dp))}
-                Text(if(terminal)"العودة إلى المحادثة" else "إنهاء المكالمة",textAlign=TextAlign.Center)
+                Text(if(terminal)uiText(com.example.R.string.ui_call_back_chat) else "إنهاء المكالمة",textAlign=TextAlign.Center)
             }
         }
     }
@@ -363,7 +363,7 @@ internal fun IncomingCallPanel(incoming:JSONObject,busy:Boolean,onAccept:()->Uni
             if(error.isNotBlank())ReferenceStatusBanner(error,true)
             Row(horizontalArrangement=Arrangement.spacedBy(8.dp),verticalAlignment=Alignment.CenterVertically){
                 Icon(Icons.Rounded.Lock,null,Modifier.size(18.dp),tint=colors.onSurfaceVariant)
-                Text("لن تعمل الوسائط قبل قبولك ومنح الإذن.",style=MaterialTheme.typography.bodySmall,color=colors.onSurfaceVariant,textAlign=TextAlign.Center)
+                Text(uiText(com.example.R.string.ui_media_permissions),style=MaterialTheme.typography.bodySmall,color=colors.onSurfaceVariant,textAlign=TextAlign.Center)
             }
             BoxWithConstraints(Modifier.fillMaxWidth()){
                 val stacked=maxWidth<250.dp||LocalDensity.current.fontScale>=1.4f
@@ -383,13 +383,13 @@ internal fun IncomingCallPanel(incoming:JSONObject,busy:Boolean,onAccept:()->Uni
 private fun IncomingAcceptButton(busy:Boolean,modifier:Modifier,onAccept:()->Unit){
     Button(onAccept,modifier.heightIn(min=54.dp),enabled=!busy,shape=MaterialTheme.shapes.medium,
         contentPadding=PaddingValues(horizontal=10.dp,vertical=8.dp)){
-        Icon(Icons.Rounded.Call,null,Modifier.size(20.dp)); Spacer(Modifier.width(7.dp)); Text("قبول",textAlign=TextAlign.Center)
+        Icon(Icons.Rounded.Call,null,Modifier.size(20.dp)); Spacer(Modifier.width(7.dp)); Text(uiText(com.example.R.string.ui_accept),textAlign=TextAlign.Center)
     }
 }
 @Composable
 private fun IncomingRejectButton(busy:Boolean,modifier:Modifier,onReject:()->Unit){
     OutlinedButton(onReject,modifier.heightIn(min=54.dp),enabled=!busy,shape=MaterialTheme.shapes.medium,
         colors=ButtonDefaults.outlinedButtonColors(contentColor=MaterialTheme.colorScheme.error),contentPadding=PaddingValues(horizontal=10.dp,vertical=8.dp)){
-        Icon(Icons.Rounded.CallEnd,null,Modifier.size(20.dp)); Spacer(Modifier.width(7.dp)); Text("رفض",textAlign=TextAlign.Center)
+        Icon(Icons.Rounded.CallEnd,null,Modifier.size(20.dp)); Spacer(Modifier.width(7.dp)); Text(uiText(com.example.R.string.ui_reject),textAlign=TextAlign.Center)
     }
 }
