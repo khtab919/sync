@@ -20,7 +20,7 @@ def can_offer_ads(dob, today, env):
 def policy(request):
     dob = Profile.objects.filter(user=request.actor).values_list("date_of_birth", flat=True).first()
     allowed = can_offer_ads(dob, timezone.localdate(), os.environ)
-    result = {"enabled": allowed, "provider": "exoclick", "age_verified": False,
+    result = {"enabled": allowed, "disabled_reason": None if allowed else ("privacy_not_ready" if os.environ.get("RELAXIA_EXOCLICK_PRIVACY_READY") != "1" else ("rollout_disabled" if os.environ.get("RELAXIA_EXOCLICK_ENABLED") != "1" else "not_eligible")), "provider": "exoclick", "age_verified": False,
               "age_status": "not_verified", "home_zone": HOME_ZONE if allowed else None,
               "reels_zone": REELS_ZONE if allowed else None, "reels_every": 6,
               "reels_minimum": 20, "reels_cooldown_seconds": 120}

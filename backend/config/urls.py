@@ -27,3 +27,7 @@ urlpatterns += [path("api/messages/<int:peer_id>/request", views.message_request
 # ExoClick authenticated config only; no schema change or server-side ad request.
 from core import exoclick_ads
 urlpatterns += [path("api/ads/exoclick", exoclick_ads.policy)]
+
+# Read-only follower list compatibility with Relaxia 11.7.51.
+from core import follow_list_compat
+urlpatterns += [path('api/people/<int:account_id>', follow_list_compat.people)]
