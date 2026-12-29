@@ -9,7 +9,9 @@ import androidx.compose.material3.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ChatBubbleOutline
 import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.Send
+import androidx.compose.material.icons.automirrored.rounded.Send
+import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.graphics.Color
@@ -88,7 +90,12 @@ internal fun PublicationComments(
                     Text(uiText(com.example.R.string.ui_comments),style=MaterialTheme.typography.titleLarge,fontWeight=FontWeight.Bold)
                     total?.let{Text(uiText(com.example.R.string.ui_comment_count, it),style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)}
                 }
-                IconButton({open=false},enabled=!sending){Icon(Icons.Rounded.Close, uiText(com.example.R.string.ui_close_comments))}
+                IconButton({load(false)},enabled=!busy,modifier=Modifier.size(48.dp).testTag("publication-comment-refresh")){
+                    Icon(Icons.Rounded.Refresh,uiText(com.example.R.string.ui_refresh))
+                }
+                IconButton({open=false},enabled=!sending,modifier=Modifier.size(48.dp)){
+                    Icon(Icons.Rounded.Close, uiText(com.example.R.string.ui_close_comments))
+                }
             }
             HorizontalDivider()
             Box(Modifier.weight(1f).fillMaxWidth()){
@@ -97,7 +104,7 @@ internal fun PublicationComments(
                     color=MaterialTheme.colorScheme.onSurfaceVariant,style=MaterialTheme.typography.bodyMedium)
                 else LazyColumn(Modifier.fillMaxSize().testTag("publication-comment-list"),state=listState,reverseLayout=true,
                     verticalArrangement=Arrangement.spacedBy(10.dp),contentPadding=PaddingValues(vertical=4.dp)){
-                    items(rows){row->
+                    items(rows,key={it.optInt("id")},contentType={"publication-comment"}){row->
                         Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.Top,horizontalArrangement=Arrangement.spacedBy(10.dp)){
                             ReferenceAvatar(row.publicAccountName("name"),row.optInt("selected_frame"),36,row.optString("avatar_url"))
                             Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(2.dp)){
@@ -110,17 +117,31 @@ internal fun PublicationComments(
             }
             if(error.isNotBlank())Row(Modifier.fillMaxWidth().semantics{liveRegion=LiveRegionMode.Polite},
                 verticalAlignment=Alignment.CenterVertically){
-                Text(error,Modifier.weight(1f),style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.error)
+                Text(localizedAppNotice(error),Modifier.weight(1f),style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.error)
                 if(!loaded)TextButton({load(false)},enabled=!busy){Text(uiText(com.example.R.string.ui_retry))}
             }
-            if(sending)LinearProgressIndicator(Modifier.fillMaxWidth())
-            Row(Modifier.fillMaxWidth().padding(bottom=8.dp),horizontalArrangement=Arrangement.spacedBy(8.dp),verticalAlignment=Alignment.CenterVertically){
-                OutlinedTextField(text,{text=it.take(500)},enabled=!sending,modifier=Modifier.weight(1f),
-                    shape=RoundedCornerShape(18.dp),maxLines=3,label={Text(uiText(com.example.R.string.ui_write_comment))})
-                Button({load(true)},enabled=!busy&&text.isNotBlank(),modifier=Modifier.heightIn(min=48.dp),
-                    contentPadding=PaddingValues(horizontal=12.dp,vertical=8.dp)){
-                    Icon(Icons.Rounded.Send,null,Modifier.size(18.dp));Spacer(Modifier.width(4.dp));Text(uiText(com.example.R.string.ui_send))
-                }
+            if(busy&&loaded)LinearProgressIndicator(Modifier.fillMaxWidth())
+            PublicationCommentComposer(text,{text=it.take(500)},sending,busy){load(true)}
+        }
+    }
+}
+
+/** Compact controls preserve room for the text field and keep the send target
+ * visible above the IME even with large translated labels or narrow screens. */
+@Composable
+internal fun PublicationCommentComposer(text:String,onText:(String)->Unit,sending:Boolean,busy:Boolean,onSend:()->Unit){
+    BoxWithConstraints(Modifier.fillMaxWidth().padding(bottom=8.dp)){
+        val compact=maxWidth<260.dp||LocalDensity.current.fontScale>=1.5f
+        val canSend=!busy&&!sending&&text.isNotBlank()
+        Row(Modifier.fillMaxWidth().testTag("publication-comment-composer"),
+            horizontalArrangement=Arrangement.spacedBy(8.dp),verticalAlignment=Alignment.CenterVertically){
+            OutlinedTextField(text,{onText(it.take(500))},enabled=!sending,modifier=Modifier.weight(1f).testTag("publication-comment-input"),
+                shape=RoundedCornerShape(18.dp),maxLines=3,label={Text(uiText(com.example.R.string.ui_write_comment))})
+            if(compact)FilledIconButton(onSend,enabled=canSend,modifier=Modifier.size(52.dp).testTag("publication-comment-send")){
+                Icon(Icons.AutoMirrored.Rounded.Send,uiText(com.example.R.string.ui_send),Modifier.size(22.dp))
+            }else Button(onSend,enabled=canSend,modifier=Modifier.heightIn(min=48.dp).testTag("publication-comment-send"),
+                contentPadding=PaddingValues(horizontal=12.dp,vertical=8.dp)){
+                Icon(Icons.AutoMirrored.Rounded.Send,null,Modifier.size(18.dp));Spacer(Modifier.width(4.dp));Text(uiText(com.example.R.string.ui_send))
             }
         }
     }

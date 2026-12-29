@@ -48,7 +48,7 @@ class PrivateCallRecoveryTest {
         }
         compose.onNodeWithText("يرنّ لدى الطرف الآخر").performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("إعادة المحاولة").assertDoesNotExist()
-        compose.onNodeWithText("إنهاء المكالمة").performScrollTo().assertIsDisplayed().performClick()
+        compose.onNodeWithTag("call-waiting-end").assertIsDisplayed().performClick()
         compose.runOnIdle{assertEquals(1,endings)}
     }
 }

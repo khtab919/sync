@@ -41,6 +41,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.testTag
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
@@ -398,41 +401,11 @@ private fun liveError(e:Exception)=when(e.message){
         }
     }
     selected?.let{row->
-        AlertDialog(
-            onDismissRequest={selected=null;roomPassword="";error=""},
-            title={Text(row.optString("title"))},
-            text={
-                Column(verticalArrangement=Arrangement.spacedBy(10.dp)){
-                    if (error.isNotBlank()) Text(localizedAppNotice(error), color = MaterialTheme.colorScheme.error)
-                    Text(row.publicAccountName("owner_name"))
-                    Text(
-                        if(row.optBoolean("private"))"سعر الدخول: ${row.optLong("price_cents")} من الرصيد"
-                        else if(row.optBoolean("invite_only"))"بث بالدعوة · مجاني"
-                        else "بث عام مجاني"
-                    )
-                    if(row.optBoolean("password_protected")){
-                        OutlinedTextField(
-                            value=roomPassword,
-                            onValueChange={roomPassword=it.take(40)},
-                            label={Text(uiText(com.example.R.string.ui_room_password))},
-                            visualTransformation=androidx.compose.ui.text.input.PasswordVisualTransformation(),
-                            singleLine=true,modifier=Modifier.fillMaxWidth()
-                        )
-                    }
-                    Text(row.optString("refund_policy"),style=MaterialTheme.typography.bodySmall)
-                    TextButton({selected=null;roomPassword="";openProfile(row.optInt("owner_id"))}){Text(uiText(com.example.R.string.ui_view_profile))}
-                }
-            },
-            confirmButton={
-                TextButton({enter(row)},enabled=!busy && (
-                    !row.optBoolean("password_protected") || roomPassword.length>=4
-                )){
-                    Text(if(row.optBoolean("private"))uiText(com.example.R.string.ui_live_join_confirm)
-                        else if(row.optString("mode")=="audio")"دخول الغرفة"else"مشاهدة")
-                }
-            },
-            dismissButton={TextButton({selected=null;roomPassword=""}){Text(uiText(com.example.R.string.ui_cancel))}}
-        )
+        LiveAdmissionDialog(row,roomPassword,busy,error,
+            onPassword={roomPassword=it},
+            onJoin={enter(row)},
+            onClose={selected=null;roomPassword="";error=""},
+            onProfile={selected=null;roomPassword="";openProfile(row.optInt("owner_id"))})
     }
     }
     if(create){LiveHostSetupScreen(onClose={if(initialCreate)back() else { create=false; error="" }},audioOnly=audioOnly,onAudioOnlyChange={if(audioOnly!=it){audioOnly=it;speakers=if(it)"9"else"1"}},title=title,onTitleChange={title=it},privateLive=privateLive,onPrivateLiveChange={privateLive=it},price=price,onPriceChange={price=it},inviteOnly=inviteOnly,onInviteOnlyChange={inviteOnly=it},invites=invites,onInvitesChange={invites=it},speakers=speakers,onSpeakersChange={speakers=it},limit=limit,onLimitChange={limit=it},minimum=minimum,onMinimumChange={minimum=it},gifts=gifts,onGiftsChange={gifts=it},giftGoal=giftGoal,onGiftGoalChange={giftGoal=it},maximumLimit=maximumLimit,busy=busy||!allowed||!available,
@@ -462,7 +435,7 @@ private fun liveError(e:Exception)=when(e.message){
                 val n=limit.toIntOrNull()?:0
                 val m=minimum.toIntOrNull()?:0
                 val t=title.trim().ifEmpty{if(audioOnly)"غرفة صوتية" else "بث مباشر"}
-                if(t.length<2||n !in 1..maximumLimit||m !in 30..3600||(privateLive&&p !in 1..1000000))
+                if(!liveHostSettingsValid(title,limit,minimum,privateLive,price,maximumLimit))
                     throw IllegalArgumentException("invalid_input")
                 val row=api.request("/api/live","POST",JSONObject()
                     .put("title",t).put("private",privateLive).put("invite_only",inviteOnly)
@@ -477,6 +450,54 @@ private fun liveError(e:Exception)=when(e.message){
             }
         })
     }
+}
+
+/** Keep the selected admission and its password/price immutable while the server
+ * is confirming a join. Never imply or initiate an admission from the dialog
+ * merely by showing it. */
+@Composable
+internal fun LiveAdmissionDialog(row:JSONObject,password:String,busy:Boolean,error:String,
+    onPassword:(String)->Unit,onJoin:()->Unit,onClose:()->Unit,onProfile:()->Unit){
+    AlertDialog(
+        onDismissRequest={if(!busy)onClose()},
+        title={Text(row.optString("title"))},
+        text={
+            Column(verticalArrangement=Arrangement.spacedBy(10.dp)){
+                if(error.isNotBlank())Text(localizedAppNotice(error),color=MaterialTheme.colorScheme.error)
+                Text(row.publicAccountName("owner_name"))
+                Text(when{
+                    row.optBoolean("private")->uiText(com.example.R.string.ui_paid_entry_price,row.optLong("price_cents").toString())
+                    row.optBoolean("invite_only")->uiText(com.example.R.string.ui_invite_only)
+                    else->uiText(com.example.R.string.ui_free_content)
+                })
+                if(row.optBoolean("password_protected")){
+                    OutlinedTextField(value=password,onValueChange={onPassword(it.take(40))},
+                        enabled=!busy,label={Text(uiText(com.example.R.string.ui_room_password))},
+                        visualTransformation=androidx.compose.ui.text.input.PasswordVisualTransformation(),
+                        singleLine=true,modifier=Modifier.fillMaxWidth().testTag("live-admission-password"))
+                }
+                Text(row.optString("refund_policy"),style=MaterialTheme.typography.bodySmall)
+                TextButton(onProfile,enabled=!busy,modifier=Modifier.heightIn(min=48.dp).testTag("live-admission-profile")){
+                    Text(uiText(com.example.R.string.ui_view_profile))
+                }
+                if(busy){
+                    LinearProgressIndicator(Modifier.fillMaxWidth())
+                    Text(uiText(com.example.R.string.ui_connecting_room),Modifier.semantics{liveRegion=LiveRegionMode.Polite},
+                        style=MaterialTheme.typography.bodySmall)
+                }
+            }
+        },
+        confirmButton={
+            TextButton(onJoin,enabled=!busy&&(!row.optBoolean("password_protected")||password.length>=4),
+                modifier=Modifier.heightIn(min=48.dp).testTag("live-admission-confirm")){
+                Text(if(row.optBoolean("private"))uiText(com.example.R.string.ui_live_join_confirm)
+                    else if(row.optString("mode")=="audio")"دخول الغرفة"else"مشاهدة")
+            }
+        },
+        dismissButton={TextButton(onClose,enabled=!busy,modifier=Modifier.heightIn(min=48.dp).testTag("live-admission-cancel")){
+            Text(uiText(com.example.R.string.ui_cancel))
+        }}
+    )
 }
 
 @Composable
@@ -1267,6 +1288,28 @@ internal fun CameraPreviewSurface(
 
 private enum class HostSettingsPanel { Advanced, Paid, Invite }
 
+/** Mirrors the existing host creation API's local validation. Empty title
+ * is allowed (the existing server request supplies its default), and the
+ * resumption path does not create or reconfigure an existing paid room. */
+internal fun liveHostSettingsValid(title:String,limit:String,minimum:String,privateLive:Boolean,price:String,maximumLimit:Int):Boolean =
+    (title.isBlank()||title.trim().length>=2) &&
+        (limit.toIntOrNull()?:0) in 1..maximumLimit &&
+        (minimum.toIntOrNull()?:0) in 30..3600 &&
+        (!privateLive||(price.toIntOrNull()?:0) in 1..1000000)
+
+internal fun liveHostCanDispatch(foreground:Boolean,busy:Boolean,checkingReadiness:Boolean,settingsPanelOpen:Boolean,valid:Boolean):Boolean =
+    foreground&&!busy&&!checkingReadiness&&!settingsPanelOpen&&valid
+
+@Composable
+internal fun HostOptionToggle(label:String,checked:Boolean,enabled:Boolean,onChange:(Boolean)->Unit,tag:String){
+    Row(Modifier.fillMaxWidth().heightIn(min=50.dp).clip(RoundedCornerShape(12.dp))
+        .toggleable(value=checked,enabled=enabled,role=Role.Switch,onValueChange=onChange).testTag(tag),
+        verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)){
+        Text(label,Modifier.weight(1f),style=MaterialTheme.typography.bodyMedium)
+        Switch(checked,onCheckedChange=null,enabled=enabled)
+    }
+}
+
 @OptIn(ExperimentalLayoutApi::class, androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable internal fun LiveHostSetupScreen(
     onClose: () -> Unit,
@@ -1320,39 +1363,56 @@ private enum class HostSettingsPanel { Advanced, Paid, Invite }
     // Selecting a video mode does not open the camera or prompt for permission.
     var previewRequested by remember(audioOnly) { mutableStateOf(false) }
     var starting by remember { mutableStateOf(false) }
+    var dispatched by remember { mutableStateOf(false) }
     val previewLifecycle = LocalLifecycleOwner.current.lifecycle
-    var foreground by remember { mutableStateOf(previewLifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) }
+    var foreground by remember(previewLifecycle) { mutableStateOf(previewLifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) }
+    val validSettings=resuming||liveHostSettingsValid(title,limit,minimum,privateLive,price,maximumLimit)
+    val canDispatch=liveHostCanDispatch(foreground,busy,checkingReadiness,settingsPanel!=null,validSettings)
+    val latestCanDispatch by rememberUpdatedState(canDispatch)
+    val latestStart by rememberUpdatedState(onStartStream)
+    val latestBusy by rememberUpdatedState(busy)
     DisposableEffect(previewLifecycle) {
         val observer = LifecycleEventObserver { _, event ->
             when (event) {
-                Lifecycle.Event.ON_START -> foreground = true
-                Lifecycle.Event.ON_STOP -> foreground = false
+                Lifecycle.Event.ON_RESUME -> {
+                    foreground = true
+                    hasCameraPermission=ContextCompat.checkSelfPermission(context,Manifest.permission.CAMERA)==PackageManager.PERMISSION_GRANTED
+                }
+                Lifecycle.Event.ON_PAUSE,Lifecycle.Event.ON_STOP -> foreground = false
                 else -> Unit
             }
         }
         previewLifecycle.addObserver(observer)
         onDispose { previewLifecycle.removeObserver(observer) }
     }
-    LaunchedEffect(starting) {
-        if (starting) {
-            // Unmount/close the native camera before the WebView/LiveKit requests it.
-            withFrameNanos { }
-            delay(280)
-            onStartStream()
+    LaunchedEffect(starting,canDispatch) {
+        if(!starting||dispatched)return@LaunchedEffect
+        // Releasing the local preview is not a server start. Cancel if the
+        // Activity loses focus/readiness before dispatch; never restart on resume.
+        if(!latestCanDispatch){starting=false;return@LaunchedEffect}
+        withFrameNanos { }
+        delay(280)
+        if(!latestCanDispatch||!previewLifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)){
+            starting=false
+            return@LaunchedEffect
         }
+        dispatched=true
+        latestStart()
     }
-    LaunchedEffect(busy) {
-        if (!busy && starting) {
-            // The parent closes this composable on success; reset only after a
-            // failed request has returned control to the user.
-            delay(150)
-            if (!busy) starting = false
+    LaunchedEffect(dispatched,busy) {
+        if(dispatched&&!busy){
+            // The parent unmounts on success. A short idle observation also
+            // handles validation failure returning before a busy frame rendered.
+            delay(320)
+            if(!latestBusy){starting=false;dispatched=false}
         }
     }
     LaunchedEffect(audioOnly, facingFront) { previewError = "" }
 
     BackHandler {
-        if (settingsPanel != null) selectSettings(null) else onClose()
+        if(!starting){
+            if (settingsPanel != null) selectSettings(null) else onClose()
+        }
     }
 
     // Reveal the selected inline section when it is below the fold. A single
@@ -1373,7 +1433,7 @@ private enum class HostSettingsPanel { Advanced, Paid, Invite }
                 Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                IconButton(onClick = onClose) { Icon(Icons.Rounded.Close, uiText(com.example.R.string.ui_close_live_setup)) }
+                IconButton(onClick = onClose,enabled=!starting,modifier=Modifier.testTag("live-host-close")) { Icon(Icons.Rounded.Close, uiText(com.example.R.string.ui_close_live_setup)) }
                 Text(uiText(com.example.R.string.ui_live_setup), Modifier.weight(1f), textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                     style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold
                 )
@@ -1495,6 +1555,7 @@ private enum class HostSettingsPanel { Advanced, Paid, Invite }
                     label = { Text(uiText(com.example.R.string.ui_live_title)) },
                     leadingIcon = { Icon(Icons.Rounded.Edit, null) },
                     enabled = !starting, singleLine = true,
+                    isError = !resuming && title.isNotBlank() && title.trim().length<2,
                     shape = MaterialTheme.shapes.small, modifier = Modifier.fillMaxWidth()
                 )
 
@@ -1542,20 +1603,18 @@ private enum class HostSettingsPanel { Advanced, Paid, Invite }
                                     Text(if (audioOnly) uiText(com.example.R.string.ui_seats_host) else uiText(com.example.R.string.ui_speaker_count))
                                     FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                         (if (audioOnly) listOf("5","9","13") else listOf("1","2","4","6","12")).forEach { n ->
-                                            FilterChip(selected = speakers == n, onClick = { onSpeakersChange(n) }, label = { Text(n) })
+                                            FilterChip(selected = speakers == n, enabled=!starting,onClick = { onSpeakersChange(n) }, label = { Text(n) })
                                         }
                                     }
                                     OutlinedTextField(value=limit, onValueChange={onLimitChange(it.filter{c->c.isDigit()}.take(3))},
                                         label={Text(uiText(com.example.R.string.ui_max_viewers, maximumLimit))}, modifier=Modifier.fillMaxWidth(),
+                                        enabled=!starting,isError=!resuming&&(limit.toIntOrNull()?:0) !in 1..maximumLimit,
                                         singleLine=true, keyboardOptions=androidx.compose.foundation.text.KeyboardOptions(keyboardType=androidx.compose.ui.text.input.KeyboardType.Number))
                                     OutlinedTextField(value=minimum, onValueChange={onMinimumChange(it.filter{c->c.isDigit()}.take(4))},
                                         label={Text(uiText(com.example.R.string.ui_service_duration_seconds))}, modifier=Modifier.fillMaxWidth(),
+                                        enabled=!starting,isError=!resuming&&(minimum.toIntOrNull()?:0) !in 30..3600,
                                         singleLine=true, keyboardOptions=androidx.compose.foundation.text.KeyboardOptions(keyboardType=androidx.compose.ui.text.input.KeyboardType.Number))
-                                    Row(Modifier.fillMaxWidth(), verticalAlignment=Alignment.CenterVertically,
-                                        horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-                                        Switch(checked=gifts, onCheckedChange=onGiftsChange)
-                                        Text(uiText(com.example.R.string.ui_allow_gifts), Modifier.weight(1f))
-                                    }
+                                    HostOptionToggle(uiText(com.example.R.string.ui_allow_gifts),gifts,!starting,onGiftsChange,"live-host-gifts")
                                     if (gifts) OutlinedTextField(
                                         value=giftGoal, onValueChange={onGiftGoalChange(it.filter{c->c.isDigit()}.take(8))},
                                         label={Text(uiText(com.example.R.string.ui_gift_goal))}, modifier=Modifier.fillMaxWidth(),
@@ -1563,23 +1622,16 @@ private enum class HostSettingsPanel { Advanced, Paid, Invite }
                                     )
                                 }
                                 HostSettingsPanel.Paid -> {
-                                    Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,
-                                        horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-                                        Switch(checked=privateLive,onCheckedChange=onPrivateLiveChange)
-                                        Text(uiText(com.example.R.string.ui_entry_fee),Modifier.weight(1f))
-                                    }
+                                    HostOptionToggle(uiText(com.example.R.string.ui_entry_fee),privateLive,!starting,onPrivateLiveChange,"live-host-paid")
                                     if(privateLive) OutlinedTextField(
                                         value=price,onValueChange={onPriceChange(it.filter{c->c.isDigit()}.take(7))},
                                         label={Text(uiText(com.example.R.string.ui_entry_price))}, modifier=Modifier.fillMaxWidth(),
+                                        enabled=!starting,isError=!resuming&&(price.toIntOrNull()?:0) !in 1..1000000,
                                         singleLine=true, keyboardOptions=androidx.compose.foundation.text.KeyboardOptions(keyboardType=androidx.compose.ui.text.input.KeyboardType.Number)
                                     )
                                 }
                                 HostSettingsPanel.Invite -> {
-                                    Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,
-                                        horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-                                        Switch(checked=inviteOnly,onCheckedChange=onInviteOnlyChange)
-                                        Text(uiText(com.example.R.string.ui_restrict_accounts),Modifier.weight(1f))
-                                    }
+                                    HostOptionToggle(uiText(com.example.R.string.ui_restrict_accounts),inviteOnly,!starting,onInviteOnlyChange,"live-host-invites")
                                     if(inviteOnly) OutlinedTextField(
                                         value=invites,onValueChange={onInvitesChange(it.take(1000))},
                                         label={Text(uiText(com.example.R.string.ui_allowed_ids))},modifier=Modifier.fillMaxWidth(),
@@ -1599,6 +1651,9 @@ private enum class HostSettingsPanel { Advanced, Paid, Invite }
             Surface(color = colors.surface, tonalElevation = 3.dp) {
                 Column {
                     HorizontalDivider(color = colors.outlineVariant)
+                    if(!validSettings)Text(uiText(com.example.R.string.ui_error_live_input),
+                        Modifier.fillMaxWidth().padding(horizontal=16.dp,vertical=4.dp).semantics{liveRegion=LiveRegionMode.Polite}.testTag("live-host-validation"),
+                        color=colors.error,style=MaterialTheme.typography.bodySmall)
                     Button(
                         onClick = {
                             if (requiresCameraPermission) {
@@ -1606,9 +1661,9 @@ private enum class HostSettingsPanel { Advanced, Paid, Invite }
                                 cameraPermissionLauncher.launch(Manifest.permission.CAMERA)
                             } else starting = true
                         },
-                        enabled = !busy && !starting && settingsPanel == null,
+                        enabled = canDispatch && !starting,
                         modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)
-                            .heightIn(min = 52.dp),
+                            .heightIn(min = 52.dp).testTag("live-host-start"),
                         shape = MaterialTheme.shapes.medium
                     ) {
                         Text(

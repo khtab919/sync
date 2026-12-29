@@ -42,7 +42,7 @@ jobs:
           PY
       - name: Test studio interactions and existing localization without production network
         run: |
-          gradle :app:testDebugUnitTest --tests com.example.ui.screens.RelaxiaLanguageTest --tests com.example.ui.screens.ReferenceDesignTest --tests com.example.ui.screens.StudioUxReviewTest -PLAYALI_API_URL=https://qa.invalid -PRELAXIA_UNSIGNED_BUILD=true --no-daemon --stacktrace
+          gradle :app:testDebugUnitTest --tests com.example.ui.screens.RelaxiaLanguageTest --tests com.example.ui.screens.ReferenceDesignTest --tests com.example.ui.screens.StudioUxReviewTest --tests com.example.ui.screens.StudioRealtimeUxTest --tests com.example.ui.screens.PrivateCallRecoveryTest --tests com.example.ui.screens.PrivateCallVisualPresentationTest --tests com.example.ui.screens.LiveRoomEndDialogTest --tests com.example.ui.screens.PublicationCommentsSheetTest -PLAYALI_API_URL=https://qa.invalid -PRELAXIA_UNSIGNED_BUILD=true --no-daemon --stacktrace
 
       - name: Verify studio-specific tests completed without skips
         run: |
@@ -53,4 +53,9 @@ jobs:
           assert int(t.attrib['tests']) == 6
           assert all(int(t.attrib[k]) == 0 for k in ('failures','errors','skipped'))
           print('Verified six studio tests with no failures, errors or skips.')
+          q=p.parent/'TEST-com.example.ui.screens.StudioRealtimeUxTest.xml'
+          t=ET.parse(q).getroot()
+          assert int(t.attrib['tests']) == 10
+          assert all(int(t.attrib[k]) == 0 for k in ('failures','errors','skipped'))
+          print('Verified ten realtime studio tests with no failures, errors or skips.')
           PY
