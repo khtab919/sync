@@ -1,12 +1,12 @@
-name: Relaxia ExoClick isolated native tests
+name: Relaxia InMobi CMP isolated native tests
 on:
   push:
-    branches: [review/relaxia-exoclick-consent-native-20261229]
+    branches: [review/relaxia-inmobi-cmp-20261229]
 permissions:
   contents: read
 jobs:
   test-only:
-    if: github.ref == 'refs/heads/review/relaxia-exoclick-consent-native-20261229'
+    if: github.ref == 'refs/heads/review/relaxia-inmobi-cmp-20261229'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -42,7 +42,7 @@ jobs:
           PY
       - name: Run ad eligibility, sponsor and home navigation regressions (no live ads)
         run: |
-          gradle :app:testDebugUnitTest --tests com.example.ui.screens.ExoClickAdsTest --tests com.example.ui.screens.ReelSponsorsTest --tests com.example.ui.screens.SponsorEligibilityAndPaymentStatusTest --tests com.example.ui.screens.ReelProfileNavigationTest -PLAYALI_API_URL=https://qa.invalid -PRELAXIA_UNSIGNED_BUILD=true --no-daemon --stacktrace
+          gradle :app:testDebugUnitTest --tests com.example.ui.screens.ExoCmpConsentTest --tests com.example.ui.screens.ExoClickAdsTest --tests com.example.ui.screens.ReelSponsorsTest --tests com.example.ui.screens.SponsorEligibilityAndPaymentStatusTest --tests com.example.ui.screens.ReelProfileNavigationTest -PLAYALI_API_URL=https://qa.invalid -PRELAXIA_UNSIGNED_BUILD=true --no-daemon --stacktrace
       - name: Build unsigned candidate with API and website gates false
         run: |
           gradle :app:assembleRelease -PLAYALI_API_URL=https://relaxia-mobile-production.up.railway.app -PRELAXIA_API_DOMAIN_VERIFIED=false -PRELAXIA_WEBSITE_VERIFIED=false -PRELAXIA_UNSIGNED_BUILD=true -PRELAXIA_NATIVE_LIVE_POC=false --no-daemon --stacktrace
@@ -51,7 +51,7 @@ jobs:
           root=pathlib.Path('app/build/outputs/apk/release')
           meta=json.loads((root/'output-metadata.json').read_text()); element=meta['elements'][0]
           assert meta['applicationId']=='com.aistudio.layalilounge.x9m4kp'
-          assert element['versionCode']==88 and element['versionName']=='11.7.47'
+          assert element['versionCode']==89 and element['versionName']=='11.7.48'
           apk=root/'app-release-unsigned.apk'
           assert apk.is_file() and apk.stat().st_size>1000000
           with zipfile.ZipFile(apk) as z:
@@ -66,5 +66,5 @@ jobs:
           assert 'RELAXIA_API_DOMAIN_VERIFIED = false' in text
           assert 'RELAXIA_WEBSITE_VERIFIED = false' in text
           assert 'LAYALI_API_URL = "https://relaxia-mobile-production.up.railway.app"' in text
-          print('Verified 11.7.47/code88, exact production package, API alias gate OFF, website gate OFF')
+          print('Verified 11.7.48/code89, exact production package, API alias gate OFF, website gate OFF')
           PY
