@@ -38,12 +38,12 @@ internal fun FollowPeopleDialog(api: LayaliApi, accountId:Int, kind:String, onDi
     }
     LaunchedEffect(accountId,kind){load()}
     AlertDialog(onDismissRequest=onDismiss,
-        title={Text(when(kind){"requests"->"طلبات المتابعة";"following"->"يتابع";else->"المتابعون"})},
+        title={Text(when(kind){"requests"->uiText(com.example.R.string.ui_follow_requests);"following"->"يتابع";else->"المتابعون"})},
         text={
             Column(Modifier.fillMaxWidth(),verticalArrangement=Arrangement.spacedBy(10.dp)){
                 if(error.isNotBlank()) {
                     Text(error,color=MaterialTheme.colorScheme.error)
-                    TextButton(onClick={scope.launch{load()}},enabled=!busy){Text("إعادة المحاولة")}
+                    TextButton(onClick={scope.launch{load()}},enabled=!busy){Text(uiText(com.example.R.string.ui_retry))}
                 }
                 if(busy) LinearProgressIndicator(Modifier.fillMaxWidth())
                 if(!busy&&people.isEmpty()&&error.isBlank())
@@ -73,16 +73,16 @@ internal fun FollowPeopleDialog(api: LayaliApi, accountId:Int, kind:String, onDi
                                             finally{busy=false}
                                         }
                                     },enabled=!busy,modifier=Modifier.weight(1f)){
-                                        Text(if(action=="accept")"قبول" else "رفض")
+                                        Text(if(action=="accept")uiText(com.example.R.string.ui_accept) else uiText(com.example.R.string.ui_reject))
                                     }
                                 }
                             }
                             HorizontalDivider(color=MaterialTheme.colorScheme.outlineVariant)
                         }
                     }
-                    if(cursor.isNotBlank()) item { TextButton(onClick={scope.launch{load(true)}},enabled=!busy){Text("عرض المزيد")} }
+                    if(cursor.isNotBlank()) item { TextButton(onClick={scope.launch{load(true)}},enabled=!busy){Text(uiText(com.example.R.string.ui_show_more))} }
                 }
             }
         },
-        confirmButton={TextButton(onClick=onDismiss){Text("إغلاق")}})
+        confirmButton={TextButton(onClick=onDismiss){Text(uiText(com.example.R.string.ui_close))}})
 }

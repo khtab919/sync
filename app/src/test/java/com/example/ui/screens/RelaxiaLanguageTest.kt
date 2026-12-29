@@ -147,4 +147,40 @@ class RelaxiaLanguageTest {
         compose.onNodeWithContentDescription("Hediye gönder").performClick()
         compose.runOnIdle { assertEquals(1, giftOpen) }
     }
+    @Test fun actualPublishingStudioSwitchesMediaModeAndShowsGermanValidation() {
+        val origin = "https://fixture.invalid"
+        val api = LayaliApi(origin, object : SessionStore {
+            override fun read(): String? = null
+            override fun write(token: String) = Unit
+            override fun clear() = Unit
+        }, fixtureRequest = { _, _, _ -> JSONObject().put("items", JSONArray()) })
+        compose.setContent {
+            CompositionLocalProvider(LocalRelaxiaLanguage provides "de") {
+                MyApplicationTheme(layoutDirection = LayoutDirection.Ltr) {
+                    SellerPublishScreen(api, back = {})
+                }
+            }
+        }
+        compose.onNodeWithText("Angebot").assertExists()
+        compose.onNodeWithText("Füge deinem Inhalt ein Foto hinzu").performScrollTo().assertExists()
+        compose.onNodeWithText("Weiter").assertIsNotEnabled()
+        compose.onNodeWithText("Reel").performClick()
+        compose.onNodeWithText("Füge dein Video hinzu").performScrollTo().assertExists()
+        compose.onNodeWithText("Weiter").assertIsNotEnabled()
+    }
+
+    @Test fun applicationOwnedValidationIsTranslatedWithoutChangingUnknownContent() {
+        compose.setContent {
+            CompositionLocalProvider(LocalRelaxiaLanguage provides "de") {
+                MyApplicationTheme {
+                    androidx.compose.foundation.layout.Column {
+                        ReferenceStatusBanner("إحدى البيانات غير صحيحة. راجع الحقول ثم حاول مجددًا.", error = true)
+                        ReferenceStatusBanner("Unknown exact fixture message.")
+                    }
+                }
+            }
+        }
+        compose.onNodeWithText("Einige Angaben sind ungültig. Überprüfe die Felder und versuche es erneut.").assertExists()
+        compose.onNodeWithText("Unknown exact fixture message.").assertExists()
+    }
 }

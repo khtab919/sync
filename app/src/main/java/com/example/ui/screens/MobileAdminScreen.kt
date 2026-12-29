@@ -211,16 +211,16 @@ internal fun MobileAdminScreen(api: LayaliApi, adminName: String, liveOnly:Boole
                         }
                     }) {
                         IconButton(onClick = { showAdminNotices = !showAdminNotices }) {
-                            Icon(Icons.Rounded.Notifications, "إشعارات الإدارة")
+                            Icon(Icons.Rounded.Notifications, uiText(com.example.R.string.ui_admin_notifications))
                         }
                     }
                 }
                 if (showAdminNotices) {
                     Card(Modifier.fillMaxWidth()) {
                         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Text("إشعارات الإدارة", style = MaterialTheme.typography.titleMedium,
+                            Text(uiText(com.example.R.string.ui_admin_notifications), style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.Bold)
-                            if (adminNotices.isEmpty()) Text("لا توجد إشعارات جديدة.")
+                            if (adminNotices.isEmpty()) Text(uiText(com.example.R.string.ui_admin_no_notifications))
                             adminNotices.take(10).forEach { notification ->
                                 Text(notification.optString("title"), fontWeight = FontWeight.SemiBold)
                                 Text(notification.optString("body"), style = MaterialTheme.typography.bodySmall)
@@ -230,44 +230,44 @@ internal fun MobileAdminScreen(api: LayaliApi, adminName: String, liveOnly:Boole
                                             .put("ids", org.json.JSONArray().put(notification.optInt("id"))))
                                         revision++
                                     }
-                                }) { Text("تعليم كمقروء") }
+                                }) { Text(uiText(com.example.R.string.ui_mark_read)) }
                                 HorizontalDivider()
                             }
                             TextButton(onClick = {
                                 showAdminNotices = false
                                 section = "السحب"
                                 revision++
-                            }) { Text("مراجعة طلبات السحب") }
+                            }) { Text(uiText(com.example.R.string.ui_admin_withdraw_review)) }
                         }
                     }
                 }
                 Text("مرحبًا، $adminName", color = MaterialTheme.colorScheme.onSurfaceVariant)
                 if(exit!=null)TextButton(onClick=exit){Text("العودة لمركز الإدارة")}
-                TextButton(onClick = logout, enabled = !busy) { Text("تسجيل الخروج") }
+                TextButton(onClick = logout, enabled = !busy) { Text(uiText(com.example.R.string.ui_logout)) }
                 Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     ((allowed?:if(liveOnly)listOf("البث المباشر")else listOf("الحسابات", "البث المباشر", "الحجوزات", "السحب", "المحتوى", "الطلبات", "العجلة", "الدفع"))+
                         (if(canSuperDiscipline)listOf("العقوبات") else emptyList())).distinct().forEach { name ->
                         FilterChip(selected = section == name, onClick = { selected = null; section = name; offset = 0 }, label = { Text(name) }, enabled = !busy)
                     }
                 }
-                OutlinedTextField(administrativeReason,{administrativeReason=it.take(300)},label={Text("سبب الإجراء الإداري")},modifier=Modifier.fillMaxWidth())
+                OutlinedTextField(administrativeReason,{administrativeReason=it.take(300)},label={Text(uiText(com.example.R.string.ui_admin_reason))},modifier=Modifier.fillMaxWidth())
                 if (error.isNotBlank()) Text(error, color = MaterialTheme.colorScheme.error)
                 if (success.isNotBlank()) Text(success, color = MaterialTheme.colorScheme.primary)
-                if (loading || busy) LuxuryLoadingStatus("جارٍ التحميل")
-                TextButton(onClick = { revision++ }, enabled = !busy && !loading) { Text("تحديث") }
+                if (loading || busy) LuxuryLoadingStatus(uiText(com.example.R.string.ui_loading))
+                TextButton(onClick = { revision++ }, enabled = !busy && !loading) { Text(uiText(com.example.R.string.ui_refresh)) }
             }
             if(section=="العقوبات"&&canSuperDiscipline) {
                 item(key="super_admin_discipline"){RelaxiaSuperAdminDiscipline(api)}
             }
             if(section=="البث المباشر") {
-                if(content.isEmpty())item{Text("لا توجد بثوث جارية.")}
+                if(content.isEmpty())item{Text(uiText(com.example.R.string.ui_admin_no_live))}
                 items(content,key={it.getString("id")}){row->Card(Modifier.fillMaxWidth()){Column(Modifier.padding(16.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
                     Text(row.optString("title"),style=MaterialTheme.typography.titleMedium);Text(row.publicAccountName("owner_name"));Text("${row.optInt("viewers")} مشاهد · "+if(row.optBoolean("private"))"خاص: ${row.optLong("price_cents")}"else"عام مجاني")
                     val reports=row.optJSONArray("reports");if(reports!=null)for(i in 0 until reports.length())Text("بلاغ: "+reports.getJSONObject(i).optString("reason"),color=MaterialTheme.colorScheme.error)
                     Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
                         TextButton({perform{liveRoom=securePost("/api/live/${row.getString("id")}/admission",JSONObject())}},enabled=!busy){Text("مشاهدة للإشراف")}
                         Text((if(row.optString("mode")=="audio")"بث صوتي"else"بث فيديو")+" · ${row.optInt("max_speakers",1)} مقاعد · هدايا: ${row.optLong("gift_total_cents")}")
-                    TextButton({liveStop=row},enabled=!busy){Text("إيقاف البث")}
+                    TextButton({liveStop=row},enabled=!busy){Text(uiText(com.example.R.string.ui_admin_stop_live))}
                         if(reports!=null&&reports.length()>0)TextButton({perform{securePost("/api/admin/live",JSONObject().put("action","resolve").put("id",row.getString("id")));revision++}},enabled=!busy){Text("تمت المراجعة")}
                     }
                     if(row.optBoolean("private")&&!liveOnly)TextButton({livePriceTarget=row;livePriceInput=row.optLong("price_cents").toString()}){Text("تعديل السعر قبل البيع")}
@@ -275,7 +275,7 @@ internal fun MobileAdminScreen(api: LayaliApi, adminName: String, liveOnly:Boole
                 }}}
             }
             if(section=="البث المباشر"&&endedLiveReports.isNotEmpty()){
-                item{Text("بلاغات بانتظار المراجعة",style=MaterialTheme.typography.titleMedium);Text("بيانات البلاغ فقط؛ لا توجد تسجيلات للبث.",style=MaterialTheme.typography.bodySmall)}
+                item{Text(uiText(com.example.R.string.ui_admin_reports_pending),style=MaterialTheme.typography.titleMedium);Text("بيانات البلاغ فقط؛ لا توجد تسجيلات للبث.",style=MaterialTheme.typography.bodySmall)}
                 items(endedLiveReports,key={"report-"+it.optLong("id")}){report->Card(Modifier.fillMaxWidth()){Column(Modifier.padding(16.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
                     Text(report.optString("title"));Text(report.publicAccountName("owner_name"));Text(report.optString("reason"))
                     Text(report.optString("reporter_name")+" · "+report.optString("created_at"),style=MaterialTheme.typography.bodySmall)
@@ -313,14 +313,14 @@ internal fun MobileAdminScreen(api: LayaliApi, adminName: String, liveOnly:Boole
                         Text("الرصيد: ${cents(account.optLong("balance_cents"))}")
                         Text("المحجوز: ${cents(account.optLong("reserved_cents"))}")
                         if (!account.optBoolean("protected")) {
-                            OutlinedButton(onClick = { confirmation = JSONObject().put("action", if (account.optBoolean("active")) "ban" else "unban").put("label", if (account.optBoolean("active")) "حظر الحساب" else "إلغاء الحظر") }, enabled = !busy) { Text(if (account.optBoolean("active")) "حظر الحساب" else "إلغاء الحظر") }
+                            OutlinedButton(onClick = { confirmation = JSONObject().put("action", if (account.optBoolean("active")) "ban" else "unban").put("label", if (account.optBoolean("active")) "حظر الحساب" else "إلغاء الحظر") }, enabled = !busy) { Text(if (account.optBoolean("active")) uiText(com.example.R.string.ui_block_account) else "إلغاء الحظر") }
                             OutlinedButton(onClick = { confirmation = JSONObject().put("action", if (account.optBoolean("publishing_allowed")) "publishing_off" else "publishing_on").put("label", if (account.optBoolean("publishing_allowed")) "إيقاف صلاحية النشر" else "تفعيل النشر والاستكشاف") }, enabled = !busy) { Text(if (account.optBoolean("publishing_allowed")) "إيقاف صلاحية النشر" else "تفعيل النشر والاستكشاف") }
                         }
                     } }
                 }
                 item {
                     Card(Modifier.fillMaxWidth()) { Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Text("إضافة رصيد", style = MaterialTheme.typography.titleLarge)
+                        Text(uiText(com.example.R.string.ui_add_balance), style = MaterialTheme.typography.titleLarge)
                         Text("رصيد داخلي بالكوينز؛ كل عملية محفوظة مع اسم المسؤول والسبب.")
                         OutlinedTextField(amount, { amount = it }, label = { Text("المبلغ بالكوينز") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), enabled = !busy, singleLine = true, modifier = Modifier.fillMaxWidth())
                         OutlinedTextField(reason, { reason = it.take(300) }, label = { Text("سبب الإضافة") }, enabled = !busy, modifier = Modifier.fillMaxWidth())
@@ -341,7 +341,7 @@ internal fun MobileAdminScreen(api: LayaliApi, adminName: String, liveOnly:Boole
             } else if (section == "الحسابات") {
                 item {
                     OutlinedTextField(query, { query = it.take(100) }, label = { Text("ابحث بالاسم أو البريد") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                    Button(onClick = { offset = 0; revision++ }, enabled = !busy && !loading) { Text("بحث") }
+                    Button(onClick = { offset = 0; revision++ }, enabled = !busy && !loading) { Text(uiText(com.example.R.string.ui_search)) }
                     Text("$total حساب")
                 }
                 items(accounts, key = { it.optInt("id") }) { row ->
@@ -375,7 +375,7 @@ internal fun MobileAdminScreen(api: LayaliApi, adminName: String, liveOnly:Boole
                         wheelPrizes.lines().filter { it.isNotBlank() }.forEach { line -> val parts = line.split(":"); require(parts.size == 2); list.put(JSONObject().put("amount_cents", BigDecimal(parts[0].trim()).intValueExact()).put("weight", parts[1].trim().toInt())) }
                         securePost("/api/admin/wheel",JSONObject().put("enabled", wheelEnabled).put("cost_cents", BigDecimal(wheelCost).intValueExact()).put("bankroll_cents", BigDecimal(wheelBank).longValueExact()).put("expected_bankroll_cents", wheelConfig.optLong("bankroll_cents")).put("prizes", list).put("price_step_cents",BigDecimal(wheelStep).intValueExact()).put("maximum_cost_cents",BigDecimal(wheelMaximum).intValueExact()).put("first_reward_cents",BigDecimal(firstReward).intValueExact()).put("grand_unlock_spend_cents",BigDecimal(grandUnlock).intValueExact()))
                         revision++; success = "تم حفظ إعدادات العجلة."
-                    } }, enabled = !busy && !loading) { Text("حفظ الإعدادات") }
+                    } }, enabled = !busy && !loading) { Text(uiText(com.example.R.string.ui_admin_save_settings)) }
                 }
             } else if (section == "الدفع") {
                 item {
@@ -387,7 +387,7 @@ internal fun MobileAdminScreen(api: LayaliApi, adminName: String, liveOnly:Boole
                     Row { listOf("USD","SYP").forEach{c->FilterChip(paymentCurrency==c,{paymentCurrency=c;if(c=="USD")paymentRate="1"},label={Text(c)})} }
                     if(paymentCurrency=="SYP")OutlinedTextField(paymentRate,{paymentRate=it},label={Text("ليرة سورية لكل دولار من الرصيد")},modifier=Modifier.fillMaxWidth())
                     OutlinedTextField(paymentInstructions,{paymentInstructions=it.take(500)},label={Text("تعليمات الدفع")},modifier=Modifier.fillMaxWidth())
-                    Button(onClick={perform { securePost("/api/admin/payment-settings",JSONObject().put("enabled",paymentEnabled).put("account",paymentAccount).put("currency",paymentCurrency).put("rate",paymentRate).put("instructions",paymentInstructions));success="تم حفظ بيانات الاستلام." }},enabled=!busy){Text("حفظ")}
+                    Button(onClick={perform { securePost("/api/admin/payment-settings",JSONObject().put("enabled",paymentEnabled).put("account",paymentAccount).put("currency",paymentCurrency).put("rate",paymentRate).put("instructions",paymentInstructions));success="تم حفظ بيانات الاستلام." }},enabled=!busy){Text(uiText(com.example.R.string.ui_save))}
                     HorizontalDivider(Modifier.padding(vertical=10.dp))
                     Text("سيريتيل كاش · دفع يدوي",style=MaterialTheme.typography.titleLarge,fontWeight=FontWeight.Bold)
                     Text("يُعرض الرقم للعميل، ثم يرفع إيصالًا برقم العملية. لا تُمنح كوينز إلا بعد تحقق المسؤول من وصول المبلغ.",
@@ -481,10 +481,10 @@ internal fun MobileAdminScreen(api: LayaliApi, adminName: String, liveOnly:Boole
                     }
                     success = "تم تنفيذ الإجراء بنجاح."
                 }
-            }, enabled = !busy && (!data.has("request_kind") || (reviewNote.trim().length >= 3 && (data.optString("request_kind") != "topup" || data.optString("decision") != "approve" || verified)))) { Text("تأكيد") }
-        }, dismissButton = { TextButton(onClick = { confirmation = null }, enabled = !busy) { Text("إلغاء") } }) }
+            }, enabled = !busy && (!data.has("request_kind") || (reviewNote.trim().length >= 3 && (data.optString("request_kind") != "topup" || data.optString("decision") != "approve" || verified)))) { Text(uiText(com.example.R.string.ui_confirm)) }
+        }, dismissButton = { TextButton(onClick = { confirmation = null }, enabled = !busy) { Text(uiText(com.example.R.string.ui_cancel)) } }) }
     }
-    liveStop?.let{row->AlertDialog(onDismissRequest={liveStop=null},title={Text("إيقاف البث للجميع")},text={Text("سيُغلق البث وتُعاد الحجوزات المالية التي لم تستوفِ مدة الخدمة. لا يُحفظ فيديو.")},confirmButton={TextButton({liveStop=null;perform{securePost("/api/admin/live",JSONObject().put("action","end").put("id",row.getString("id")));revision++}}){Text("إيقاف")}},dismissButton={TextButton({liveStop=null}){Text("إلغاء")}})}
+    liveStop?.let{row->AlertDialog(onDismissRequest={liveStop=null},title={Text("إيقاف البث للجميع")},text={Text("سيُغلق البث وتُعاد الحجوزات المالية التي لم تستوفِ مدة الخدمة. لا يُحفظ فيديو.")},confirmButton={TextButton({liveStop=null;perform{securePost("/api/admin/live",JSONObject().put("action","end").put("id",row.getString("id")));revision++}}){Text("إيقاف")}},dismissButton={TextButton({liveStop=null}){Text(uiText(com.example.R.string.ui_cancel))}})}
 
     payout?.let { row ->
         val status = row.optString("status")
@@ -540,11 +540,11 @@ internal fun MobileAdminScreen(api: LayaliApi, adminName: String, liveOnly:Boole
                         perform { securePost("/api/admin/payouts",
                             JSONObject().put("id", row.getString("id")).put("action", "reject")); revision++ }
                     }, enabled = !busy) { Text("رفض وإعادة الرصيد") }
-                } else TextButton(onClick = { payout = null }) { Text("إغلاق") }
+                } else TextButton(onClick = { payout = null }) { Text(uiText(com.example.R.string.ui_close)) }
             }
         )
     }
-    refundBooking?.let{row->AlertDialog(onDismissRequest={refundBooking=null},title={Text("استرداد الحجز")},text={Column{Text(row.optString("title"));Text(cents(row.optLong("price_cents")));OutlinedTextField(refundReason,{refundReason=it.take(300)},label={Text("سبب القرار بعد المراجعة")})}},confirmButton={TextButton({refundBooking=null;perform{securePost("/api/admin/bookings",JSONObject().put("id",row.getString("id")).put("action","refund").put("reason",refundReason));revision++}},enabled=refundReason.trim().length>=3&&!busy){Text("إعادة المبلغ")}},dismissButton={TextButton({refundBooking=null}){Text("إلغاء")}})}
-    livePriceTarget?.let{row->AlertDialog(onDismissRequest={livePriceTarget=null},title={Text("سعر دخول البث")},text={Column{Text("يمكن التعديل قبل بيع أي تذكرة فقط، حفاظًا على السعر المتفق عليه.");OutlinedTextField(livePriceInput,{livePriceInput=it.filter{c->c.isDigit()}.take(7)},label={Text("السعر من الرصيد")})}},confirmButton={TextButton({livePriceTarget=null;perform{securePost("/api/admin/live",JSONObject().put("id",row.getString("id")).put("action","price").put("price_cents",livePriceInput.toLong()));revision++}},enabled=(livePriceInput.toLongOrNull()?:0L) in 1L..1000000L&&!busy){Text("حفظ")}},dismissButton={TextButton({livePriceTarget=null}){Text("إلغاء")}})}
+    refundBooking?.let{row->AlertDialog(onDismissRequest={refundBooking=null},title={Text("استرداد الحجز")},text={Column{Text(row.optString("title"));Text(cents(row.optLong("price_cents")));OutlinedTextField(refundReason,{refundReason=it.take(300)},label={Text("سبب القرار بعد المراجعة")})}},confirmButton={TextButton({refundBooking=null;perform{securePost("/api/admin/bookings",JSONObject().put("id",row.getString("id")).put("action","refund").put("reason",refundReason));revision++}},enabled=refundReason.trim().length>=3&&!busy){Text("إعادة المبلغ")}},dismissButton={TextButton({refundBooking=null}){Text(uiText(com.example.R.string.ui_cancel))}})}
+    livePriceTarget?.let{row->AlertDialog(onDismissRequest={livePriceTarget=null},title={Text("سعر دخول البث")},text={Column{Text("يمكن التعديل قبل بيع أي تذكرة فقط، حفاظًا على السعر المتفق عليه.");OutlinedTextField(livePriceInput,{livePriceInput=it.filter{c->c.isDigit()}.take(7)},label={Text("السعر من الرصيد")})}},confirmButton={TextButton({livePriceTarget=null;perform{securePost("/api/admin/live",JSONObject().put("id",row.getString("id")).put("action","price").put("price_cents",livePriceInput.toLong()));revision++}},enabled=(livePriceInput.toLongOrNull()?:0L) in 1L..1000000L&&!busy){Text(uiText(com.example.R.string.ui_save))}},dismissButton={TextButton({livePriceTarget=null}){Text(uiText(com.example.R.string.ui_cancel))}})}
 
 }

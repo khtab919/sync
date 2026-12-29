@@ -100,30 +100,30 @@ internal fun WithdrawalForm(
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 Icon(Icons.Rounded.AccountBalanceWallet, null, tint = colors.primary, modifier = Modifier.size(28.dp))
                 Column(Modifier.weight(1f)) {
-                    Text("سحب الأرباح", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
+                    Text(uiText(com.example.R.string.ui_withdraw_earnings), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
                     Text("USDT", style = MaterialTheme.typography.labelMedium, color = colors.primary)
                 }
             }
             Surface(shape = MaterialTheme.shapes.medium, color = colors.primaryContainer) {
                 Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text("الأرباح المتاحة للسحب", style = MaterialTheme.typography.labelLarge)
+                    Text(uiText(com.example.R.string.ui_withdrawable_earnings), style = MaterialTheme.typography.labelLarge)
                     Text(withdrawable?.let { java.text.NumberFormat.getIntegerInstance(java.util.Locale.US).format(it)+" كوين" } ?: "غير متاح الآن",
                         style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold,
                         color = colors.onPrimaryContainer,
                         modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
                     if (withdrawable != null) Text("ما يعادل ${withdrawalUsdt(withdrawable)}",
                         style = MaterialTheme.typography.bodyMedium, color = colors.onPrimaryContainer)
-                    Text("أرباح الدعم والحجوزات المؤكدة فقط. الرصيد المشحون والنقاط الترويجية غير قابلين للسحب.",
+                    Text(uiText(com.example.R.string.ui_withdraw_rules),
                         style = MaterialTheme.typography.bodySmall, color = colors.onPrimaryContainer)
                 }
             }
             if (!balanceReady) {
-                Text("يجب تحديث الرصيد قبل تأكيد السحب.", color = colors.onSurfaceVariant)
-                TextButton(onClick = retryBalance, enabled = !busy) { Text("تحديث الرصيد") }
+                Text(uiText(com.example.R.string.ui_withdraw_balance_refresh), color = colors.onSurfaceVariant)
+                TextButton(onClick = retryBalance, enabled = !busy) { Text(uiText(com.example.R.string.ui_balance_update)) }
             } else if (!eligible) {
-                Text("السحب غير متاح لهذا الحساب حاليًا. يلزم استيفاء أهلية الأرباح وعدم وجود قيود على السحب.", color = colors.onSurfaceVariant)
+                Text(uiText(com.example.R.string.ui_withdraw_disabled), color = colors.onSurfaceVariant)
             }
-            Text("1 · شبكة التحويل", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+            Text(uiText(com.example.R.string.ui_transfer_network), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
             BoxWithConstraints(Modifier.fillMaxWidth()){
                 val inline=maxWidth>=244.dp&&LocalDensity.current.fontScale<1.25f
                 if(inline) Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(7.dp)){
@@ -138,10 +138,10 @@ internal fun WithdrawalForm(
                     }
                 }
             }
-            Text("2 · مبلغ التحويل", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+            Text(uiText(com.example.R.string.ui_transfer_amount), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
             OutlinedTextField(
                 value = amount, onValueChange = onAmountChange, enabled = !busy,
-                modifier = Modifier.fillMaxWidth(), label = { Text("المبلغ · USDT") }, singleLine = true,
+                modifier = Modifier.fillMaxWidth(), label = { Text(uiText(com.example.R.string.ui_amount_usdt)) }, singleLine = true,
                 textStyle = LocalTextStyle.current.copy(textDirection = TextDirection.Ltr),
                 isError = amount.isNotBlank() && !validAmount,
                 supportingText = {
@@ -155,10 +155,10 @@ internal fun WithdrawalForm(
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Next),
                 shape = MaterialTheme.shapes.small
             )
-            Text("3 · عنوان المحفظة", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+            Text(uiText(com.example.R.string.ui_transfer_wallet), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
             OutlinedTextField(
                 value = address, onValueChange = onAddressChange, enabled = !busy,
-                modifier = Modifier.fillMaxWidth(), label = { Text("عنوان الاستلام") },
+                modifier = Modifier.fillMaxWidth(), label = { Text(uiText(com.example.R.string.ui_recipient_address)) },
                 textStyle = LocalTextStyle.current.copy(textDirection = TextDirection.Ltr),
                 isError = address.isNotBlank() && !validAddress, maxLines = 3,
                 supportingText = {
@@ -172,7 +172,7 @@ internal fun WithdrawalForm(
             Surface(shape = MaterialTheme.shapes.medium, color = colors.surfaceContainerLow) {
                 Row(Modifier.padding(12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Icon(Icons.Rounded.Info, null, tint = colors.primary, modifier = Modifier.size(20.dp))
-                    Text("الرسوم والمبلغ الصافي غير متاحين هنا. يعتمد الطلب على مراجعة الإدارة، ولا تُرسل الأموال عند تقديم الطلب.",
+                    Text(uiText(com.example.R.string.ui_withdraw_explain),
                         Modifier.weight(1f), style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
                 }
             }
@@ -187,14 +187,14 @@ internal fun WithdrawalForm(
     review?.let { snapshot ->
         AlertDialog(
             onDismissRequest = { review = null },
-            title = { Text("تأكيد طلب السحب") },
+            title = { Text(uiText(com.example.R.string.ui_withdraw_confirm)) },
             text = {
                 Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(withdrawalUsdt(snapshot.cents.toLong()), style = MaterialTheme.typography.titleLarge)
                     Text(withdrawalNetworkLabel(snapshot.network), fontWeight = FontWeight.SemiBold)
-                    Text("عنوان الاستلام", style = MaterialTheme.typography.labelLarge)
+                    Text(uiText(com.example.R.string.ui_recipient_address), style = MaterialTheme.typography.labelLarge)
                     Text(snapshot.address, style = LocalTextStyle.current.copy(textDirection = TextDirection.Ltr))
-                    Text("تأكد من تطابق الشبكة والعنوان. سيُحجز المبلغ بعد التسجيل إلى أن تُراجع الإدارة الطلب. لم تُرسل الأموال بعد.",
+                    Text(uiText(com.example.R.string.ui_withdraw_confirm_explain),
                         style = MaterialTheme.typography.bodyMedium)
                 }
             },
@@ -202,9 +202,9 @@ internal fun WithdrawalForm(
                 TextButton(onClick = {
                     review = null
                     if (ready && draft == snapshot) onSubmit(snapshot)
-                }, enabled = ready && draft == snapshot) { Text("تأكيد وإرسال الطلب") }
+                }, enabled = ready && draft == snapshot) { Text(uiText(com.example.R.string.ui_confirm_send_request)) }
             },
-            dismissButton = { TextButton(onClick = { review = null }) { Text("تعديل") } }
+            dismissButton = { TextButton(onClick = { review = null }) { Text(uiText(com.example.R.string.ui_edit)) } }
         )
     }
 }
@@ -237,7 +237,7 @@ internal fun WithdrawalHistoryCard(row: JSONObject) {
             if (address.isNotBlank()) Text(address, style = MaterialTheme.typography.bodySmall.copy(textDirection = TextDirection.Ltr))
             val reference = row.optString("payout_reference").takeUnless { it == "null" }.orEmpty()
             if (reference.isNotBlank()) {
-                Text("مرجع التحويل", style = MaterialTheme.typography.labelMedium)
+                Text(uiText(com.example.R.string.ui_transfer_reference), style = MaterialTheme.typography.labelMedium)
                 Text(reference, style = MaterialTheme.typography.bodySmall.copy(textDirection = TextDirection.Ltr))
             }
         }

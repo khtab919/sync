@@ -21,7 +21,7 @@ internal fun LuxuryLoadingStatus(label: String) {
     Row(Modifier.fillMaxWidth().semantics{liveRegion=LiveRegionMode.Polite}.padding(horizontal=RelaxiaLayout.pageInset,vertical=6.dp),
         horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
         CircularProgressIndicator(Modifier.size(16.dp),strokeWidth=2.dp)
-        Text(label, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(localizedAppNotice(label), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 

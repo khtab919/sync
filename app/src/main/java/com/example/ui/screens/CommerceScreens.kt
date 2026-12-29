@@ -154,7 +154,7 @@ internal fun CommerceScreen(api: LayaliApi, kind: String, back: () -> Unit) {
             TextButton(back, enabled = !busy) { Text(uiText(com.example.R.string.ui_back)) }
             Text(if(isWheel) "يا نصيب" else kind, style = MaterialTheme.typography.headlineLarge)
             if(busy) LuxuryLoadingStatus(uiText(com.example.R.string.ui_loading))
-            if(note.isNotBlank()) Text(note, color = MaterialTheme.colorScheme.primary)
+            if(note.isNotBlank()) Text(localizedAppNotice(note), color = MaterialTheme.colorScheme.primary)
             if(kind == "شحن الرصيد") {
                 Text("USDT · BEP20 فقط", style = MaterialTheme.typography.titleLarge)
                 Text("عروض الشحن: 25 USDT مع 4% رصيد إضافي، و50 مع 6%، و100 مع 8%. المكافأة تعتمد مع الدفع.")
@@ -165,7 +165,7 @@ internal fun CommerceScreen(api: LayaliApi, kind: String, back: () -> Unit) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { listOf("10", "25", "50").forEach { p -> FilterChip(price == p, { price = p }, label = { Text("$p USDT") }) } }
                 OutlinedTextField(price, { price = it }, label = { Text("المبلغ المحوّل USDT") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.fillMaxWidth())
                 OutlinedTextField(tx, { tx = it.trim() }, label = { Text(uiText(com.example.R.string.ui_transaction_id)) }, modifier = Modifier.fillMaxWidth())
-                OutlinedButton(onClick = { picker.launch("image/*") }, enabled = !busy) { Text(if(receipt.isBlank()) uiText(com.example.R.string.ui_payment_proof) else "استبدال صورة الإيصال") }
+                OutlinedButton(onClick = { picker.launch("image/*") }, enabled = !busy) { Text(if(receipt.isBlank()) uiText(com.example.R.string.ui_payment_proof) else uiText(com.example.R.string.ui_replace_receipt)) }
                 if(receiptUrl.isNotBlank()) ReferenceImage(receiptUrl, Modifier.fillMaxWidth().height(160.dp))
                 Button(onClick = { perform {
                     val value = BigDecimal(price.trim()).movePointRight(2).intValueExact()
@@ -409,11 +409,11 @@ private fun PublicationEditor(api:LayaliApi, mode:String, accountId:Int, returnT
         drafts.edit().putString("title",title).putString("description",description).putString("caption",caption).putString("reelPrice",reelPrice).putString("duration",duration).putString("terms",terms).putString("price",price).putString("category",category).putString("offerJson",offerJson).putString("reelJson",reelJson).putString("reelUri",reelUri).putString("offerUri",offerUri).putString("videoSource",videoSource).putBoolean("reelPaid",reelPaid).apply()
     }
     if(previewVideo && localSource.isNotBlank()){
-        AlertDialog(onDismissRequest={previewVideo=false}, title={Text("معاينة الفيديو")},text={
+        AlertDialog(onDismissRequest={previewVideo=false}, title={Text(uiText(com.example.R.string.ui_preview_video))},text={
             Column(verticalArrangement=Arrangement.spacedBy(8.dp)){
                 StudioVideoPlayer(localSource,clipStart.toIntOrNull()?:0,clipEnd.toIntOrNull()?:0,
                     Modifier.fillMaxWidth().height(260.dp))
-                Text("هذه معاينة محلية قبل النشر.",style=MaterialTheme.typography.bodySmall)
+                Text(uiText(com.example.R.string.ui_preview_local),style=MaterialTheme.typography.bodySmall)
             }
         },confirmButton={TextButton({previewVideo=false}){Text(uiText(com.example.R.string.ui_close))}})
     }
@@ -423,10 +423,10 @@ private fun PublicationEditor(api:LayaliApi, mode:String, accountId:Int, returnT
         val initialStart=(clipStart.toFloatOrNull()?:0f).coerceIn(0f,(maximum-1f).coerceAtLeast(0f))
         val initialEnd=(clipEnd.toFloatOrNull()?.takeIf{it>0f}?:maximum).coerceIn((initialStart+1f).coerceAtMost(maximum),maximum)
         var range by remember(info.uri,clipStart,clipEnd){mutableStateOf(initialStart..initialEnd)}
-        AlertDialog(onDismissRequest={trimDialog=false},title={Text("قص المقطع")},text={
+        AlertDialog(onDismissRequest={trimDialog=false},title={Text(uiText(com.example.R.string.ui_trim_clip))},text={
             Column(verticalArrangement=Arrangement.spacedBy(12.dp)){
-                Text("حدد البداية والنهاية · دقة القص ثانية واحدة",style=MaterialTheme.typography.bodySmall)
-                if(info.seconds>600)Text("يدعم الخادم القص ضمن أول عشر دقائق. يمكن إبقاء الملف الأصلي.")
+                Text(uiText(com.example.R.string.ui_trim_precision),style=MaterialTheme.typography.bodySmall)
+                if(info.seconds>600)Text(uiText(com.example.R.string.ui_trim_limits))
                 StudioLocalMedia(localSource,true,frame,Modifier.fillMaxWidth().height(132.dp))
                 RangeSlider(value=range,onValueChange={next->
                     val a=next.start.coerceIn(0f,(maximum-1f).coerceAtLeast(0f))
@@ -439,7 +439,7 @@ private fun PublicationEditor(api:LayaliApi, mode:String, accountId:Int, returnT
                 }
                 Text("المدة "+studioTime((range.endInclusive-range.start).toLong()),style=MaterialTheme.typography.bodyMedium)
                 TextButton({clipStart="";clipEnd="";reelJson="{}";reelUri=localSource;coverId="";legacyCoverUri="";trimDialog=false;saveDraft()}){
-                    Text("استعادة الفيديو الأصلي")
+                    Text(uiText(com.example.R.string.ui_restore_video))
                 }
             }
         },confirmButton={TextButton({
@@ -448,7 +448,7 @@ private fun PublicationEditor(api:LayaliApi, mode:String, accountId:Int, returnT
                 clipStart=a.toString();clipEnd=b.toString();reelJson="{}";reelUri=localSource
                 coverId="";legacyCoverUri="";coverSecond=studioCoverSecond(info.seconds,a,b,coverSecond);trimDialog=false;saveDraft()
             }
-        },enabled=maximum>=2f && range.endInclusive.toInt()>range.start.toInt()){Text("حفظ حدود القص")}},
+        },enabled=maximum>=2f && range.endInclusive.toInt()>range.start.toInt()){Text(uiText(com.example.R.string.ui_save_trim))}},
             dismissButton={TextButton({trimDialog=false}){Text(uiText(com.example.R.string.ui_cancel))}})
     }
     if(coverDialog && mediaInfo!=null){
@@ -460,17 +460,17 @@ private fun PublicationEditor(api:LayaliApi, mode:String, accountId:Int, returnT
             kotlinx.coroutines.delay(100L)
             value=studioFrame(context,android.net.Uri.parse(localSource),studioCoverSecond(mediaInfo!!.seconds,a.toInt(),clipEnd.toIntOrNull()?:0,chosen))
         }
-        AlertDialog(onDismissRequest={coverDialog=false},title={Text("اختيار الغلاف")},text={
+        AlertDialog(onDismissRequest={coverDialog=false},title={Text(uiText(com.example.R.string.ui_select_cover))},text={
             Column(verticalArrangement=Arrangement.spacedBy(10.dp)){
                 StudioLocalMedia(localSource,true,chosenFrame,Modifier.fillMaxWidth().height(210.dp))
                 Slider(value=chosen,onValueChange={chosen=it},valueRange=a..b)
                 Text("الإطار المختار · "+studioTime(chosen.toLong()))
-                Text("الغلاف المخصص للريلز المجاني العام فقط؛ المحتوى المدفوع يحتفظ بمعاينة الخادم المموّهة.",style=MaterialTheme.typography.bodySmall)
+                Text(uiText(com.example.R.string.ui_cover_restriction),style=MaterialTheme.typography.bodySmall)
             }
         },confirmButton={TextButton({
             coverSecond=studioCoverSecond(mediaInfo!!.seconds,a.toInt(),clipEnd.toIntOrNull()?:0,chosen)
             coverId="";legacyCoverUri="";coverDialog=false;saveDraft()
-        },enabled=chosenFrame!=null){Text("اعتماد الغلاف")}},dismissButton={TextButton({coverDialog=false}){Text(uiText(com.example.R.string.ui_cancel))}})
+        },enabled=chosenFrame!=null){Text(uiText(com.example.R.string.ui_apply_cover))}},dismissButton={TextButton({coverDialog=false}){Text(uiText(com.example.R.string.ui_cancel))}})
     }
     fun goBack(){
         if(busy||importing)return
@@ -479,13 +479,13 @@ private fun PublicationEditor(api:LayaliApi, mode:String, accountId:Int, returnT
         else back()
     }
     BackHandler { goBack() }
-    if(leaveDialog)AlertDialog(onDismissRequest={leaveDialog=false},title={Text("حفظ المسودة؟")},
-        text={Text("سيتم حفظ الوسائط والتفاصيل لهذا الحساب محليًا.")},
-        confirmButton={TextButton({saveDraft();leaveDialog=false;back()}){Text("حفظ وخروج")}},
-        dismissButton={TextButton({leaveDialog=false}){Text("متابعة التحرير")}})
-    modeTarget?.let{target->AlertDialog(onDismissRequest={modeTarget=null},title={Text("تغيير نوع المحتوى؟")},
-        text={Text("سيتم حفظ مسودة النوع الحالي بشكل منفصل دون حذف الملف.")},
-        confirmButton={TextButton({saveDraft();modeTarget=null;changeMode(target)}){Text("تغيير النوع")}},
+    if(leaveDialog)AlertDialog(onDismissRequest={leaveDialog=false},title={Text(uiText(com.example.R.string.ui_save_draft_question))},
+        text={Text(uiText(com.example.R.string.ui_save_draft_desc))},
+        confirmButton={TextButton({saveDraft();leaveDialog=false;back()}){Text(uiText(com.example.R.string.ui_save_exit))}},
+        dismissButton={TextButton({leaveDialog=false}){Text(uiText(com.example.R.string.ui_continue_edit))}})
+    modeTarget?.let{target->AlertDialog(onDismissRequest={modeTarget=null},title={Text(uiText(com.example.R.string.ui_change_type_question))},
+        text={Text(uiText(com.example.R.string.ui_change_type_desc))},
+        confirmButton={TextButton({saveDraft();modeTarget=null;changeMode(target)}){Text(uiText(com.example.R.string.ui_change_type))}},
         dismissButton={TextButton({modeTarget=null}){Text(uiText(com.example.R.string.ui_cancel))}})}
     if(publishedJson.isNotEmpty()){
         val result = remember(publishedJson) { publicationDraftMedia(publishedJson) }
@@ -603,29 +603,29 @@ private fun PublicationEditor(api:LayaliApi, mode:String, accountId:Int, returnT
     }
     if(viewerDialog){
         val selectedService=bookingChoices.firstOrNull{it.positiveServerId("id")==bookingServiceId}
-        AlertDialog(onDismissRequest={viewerDialog=false},title={Text("معاينة المشاهد")},text={
+        AlertDialog(onDismissRequest={viewerDialog=false},title={Text(uiText(com.example.R.string.ui_viewer_preview))},text={
             Column(verticalArrangement=Arrangement.spacedBy(10.dp)){
                 if(privatePost||((reel||photo)&&reelPaid)){
                     Surface(Modifier.fillMaxWidth().height(180.dp),shape=RoundedCornerShape(20.dp),color=MaterialTheme.colorScheme.primaryContainer){
                         Column(Modifier.fillMaxSize().padding(12.dp),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.Center){
                             Icon(Icons.Rounded.Lock,null,Modifier.size(38.dp),tint=MaterialTheme.colorScheme.onPrimaryContainer)
-                            Text(if(privatePost)"محتوى خاص · أنت فقط" else "محتوى مدفوع",fontWeight=FontWeight.Bold)
+                            Text(if(privatePost)uiText(com.example.R.string.ui_private_content) else uiText(com.example.R.string.ui_paid_content_title),fontWeight=FontWeight.Bold)
                             if(!privatePost)Text(if(validReelPrice)"فتح المحتوى · "+reelPrice+" كوينز" else "حدد السعر أولًا")
-                            Text("معاينة محمية دون إظهار الملف الأصلي",style=MaterialTheme.typography.bodySmall,textAlign=TextAlign.Center)
+                            Text(uiText(com.example.R.string.ui_protected_preview),style=MaterialTheme.typography.bodySmall,textAlign=TextAlign.Center)
                         }
                     }
                 }else StudioLocalMedia(localSource,reel,frame,Modifier.fillMaxWidth().height(190.dp))
-                Text(if(reel||photo)caption.ifBlank{"وصف المحتوى"}else title.ifBlank{"عنوان العرض"},maxLines=3,overflow=TextOverflow.Ellipsis)
+                Text(if(reel||photo)caption.ifBlank{uiText(com.example.R.string.ui_content_desc)}else title.ifBlank{uiText(com.example.R.string.ui_offer_title)},maxLines=3,overflow=TextOverflow.Ellipsis)
                 if(reel&&bookingMode&&selectedService!=null&&bookingSelectionValid){
                     Surface(shape=RoundedCornerShape(16.dp),color=MaterialTheme.colorScheme.surfaceVariant){
                         Column(Modifier.fillMaxWidth().padding(12.dp),verticalArrangement=Arrangement.spacedBy(6.dp)){
                             Text(selectedService.optString("title"),fontWeight=FontWeight.Bold)
-                            Text("معاينة زر احجز الآن · لا يتم تقديم طلب أو خصم رصيد.",style=MaterialTheme.typography.bodySmall)
+                            Text(uiText(com.example.R.string.ui_booking_preview),style=MaterialTheme.typography.bodySmall)
                         }
                     }
                 }
             }
-        },confirmButton={TextButton({viewerDialog=false}){Text("إغلاق المعاينة")}})
+        },confirmButton={TextButton({viewerDialog=false}){Text(uiText(com.example.R.string.ui_close_preview))}})
     }
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
         Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
@@ -637,7 +637,7 @@ private fun PublicationEditor(api:LayaliApi, mode:String, accountId:Int, returnT
                 Row(Modifier.fillMaxWidth().heightIn(min=56.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(6.dp)){
                     IconButton({goBack()},enabled=!busy&&!importing){Icon(Icons.AutoMirrored.Rounded.ArrowBack, uiText(com.example.R.string.ui_back))}
                     Text(uiText(com.example.R.string.ui_create),Modifier.weight(1f),style=MaterialTheme.typography.titleLarge,fontWeight=FontWeight.Bold)
-                    TextButton({if(saveDraft()){note="تم حفظ المسودة";noteIsError=false}},enabled=!busy&&!importing){Text("مسودة")}
+                    TextButton({if(saveDraft()){note="تم حفظ المسودة";noteIsError=false}},enabled=!busy&&!importing){Text(uiText(com.example.R.string.ui_draft))}
                 }
                 if(!createLocked && stage==1) Surface(shape=RoundedCornerShape(17.dp),color=MaterialTheme.colorScheme.surfaceVariant){
                 Row(
@@ -671,16 +671,16 @@ private fun PublicationEditor(api:LayaliApi, mode:String, accountId:Int, returnT
                                 else MaterialTheme.colorScheme.primaryContainer
                         ) {
                             Text(
-                                note, Modifier.fillMaxWidth().padding(12.dp).semantics { liveRegion = LiveRegionMode.Polite },
+                                localizedAppNotice(note), Modifier.fillMaxWidth().padding(12.dp).semantics { liveRegion = LiveRegionMode.Polite },
                                 color = if(noteIsError) MaterialTheme.colorScheme.onErrorContainer
                                     else MaterialTheme.colorScheme.onPrimaryContainer, style = MaterialTheme.typography.bodySmall
                             )
                         }
                     }
                     if(stage==1){
-                        Text(if(reel)"أضف الفيديو" else if(photo)"أضف الصورة" else "أضف صورة العرض",
+                        Text(if(reel)uiText(com.example.R.string.ui_add_video) else if(photo)uiText(com.example.R.string.ui_add_photo) else uiText(com.example.R.string.ui_add_offer_photo),
                             style=MaterialTheme.typography.titleLarge,fontWeight=FontWeight.Bold)
-                        Text(if(reel)"اختر فيديو من هاتفك، ثم عدّل المعاينة قبل النشر." else "اختر صورة من المعرض أو التقط صورة جديدة.",color=MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(if(reel)uiText(com.example.R.string.ui_pick_video) else uiText(com.example.R.string.ui_pick_photo),color=MaterialTheme.colorScheme.onSurfaceVariant)
                         PublishMediaPanel(selected=readyMedia,pending=importing,isReel=reel,enabled=fieldsEnabled,
                             preparing=importing,failed=mediaFailure,imageUrl=if(reel)"" else offerMedia.optString("url"),
                             onPick={picker.launch(PickVisualMediaRequest(if(reel)ActivityResultContracts.PickVisualMedia.SingleMimeType("video/mp4") else ActivityResultContracts.PickVisualMedia.ImageOnly))},
@@ -693,25 +693,25 @@ private fun PublicationEditor(api:LayaliApi, mode:String, accountId:Int, returnT
                             },localUri=localSource,frame=frame,meta=studioFileMeta(mediaInfo),
                             onPreview=if(reel&&mediaInfo!=null)({previewVideo=true})else null)
                         if(reel&&legacyCoverUri.isNotBlank()){
-                            TextButton({legacyCoverUri="";coverId="";saveDraft()},enabled=fieldsEnabled){Text("استعادة الغلاف التلقائي")}
+                            TextButton({legacyCoverUri="";coverId="";saveDraft()},enabled=fieldsEnabled){Text(uiText(com.example.R.string.ui_restore_auto_cover))}
                         }
                         if(reel&&mediaInfo!=null){
                             Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(6.dp)){
-                                OutlinedButton({trimDialog=true},enabled=fieldsEnabled,modifier=Modifier.weight(1f),contentPadding=PaddingValues(4.dp)){Text("قص المقطع")}
-                                OutlinedButton({coverDialog=true},enabled=fieldsEnabled,modifier=Modifier.weight(1f),contentPadding=PaddingValues(4.dp)){Text("الغلاف")}
-                                OutlinedButton({previewVideo=true},enabled=fieldsEnabled,modifier=Modifier.weight(1f),contentPadding=PaddingValues(4.dp)){Text("معاينة")}
+                                OutlinedButton({trimDialog=true},enabled=fieldsEnabled,modifier=Modifier.weight(1f),contentPadding=PaddingValues(4.dp)){Text(uiText(com.example.R.string.ui_trim_clip))}
+                                OutlinedButton({coverDialog=true},enabled=fieldsEnabled,modifier=Modifier.weight(1f),contentPadding=PaddingValues(4.dp)){Text(uiText(com.example.R.string.ui_cover))}
+                                OutlinedButton({previewVideo=true},enabled=fieldsEnabled,modifier=Modifier.weight(1f),contentPadding=PaddingValues(4.dp)){Text(uiText(com.example.R.string.ui_preview))}
                             }
                             if(clipStart.isNotBlank()||clipEnd.isNotBlank())Text("القص: "+studioTime(clipStart.toLongOrNull()?:0L)+" – "+studioTime(clipEnd.toLongOrNull()?.takeIf{it>0}?:mediaInfo!!.seconds),style=MaterialTheme.typography.bodySmall)
                             Text(if(legacyCoverUri.isNotBlank())"غلاف سابق محفوظ. اختر إطارًا جديدًا لتغييره." else "يُجهّز الفيديو والغلاف تلقائيًا عند النشر.",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }else{
-                        Text("تفاصيل النشر",style=MaterialTheme.typography.titleLarge,fontWeight=FontWeight.Bold)
+                        Text(uiText(com.example.R.string.ui_publish_details),style=MaterialTheme.typography.titleLarge,fontWeight=FontWeight.Bold)
                         Surface(shape=RoundedCornerShape(20.dp),color=MaterialTheme.colorScheme.surfaceContainerLow,
                             border=BorderStroke(1.dp,MaterialTheme.colorScheme.outlineVariant)){
                             Row(Modifier.fillMaxWidth().padding(10.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)){
                                 if(!reel&&mediaInfo==null&&offerMedia.optString("url").isNotBlank())ReferenceImage(offerMedia.optString("url"),Modifier.size(70.dp),ContentScale.Fit)
                                 else StudioLocalMedia(localSource,reel,frame,Modifier.size(70.dp))
-                                Column(Modifier.weight(1f)){Text(if(reel)"ريلز جديد" else if(photo)"منشور مصوّر" else "عرض جديد",fontWeight=FontWeight.Bold)
+                                Column(Modifier.weight(1f)){Text(if(reel)uiText(com.example.R.string.ui_new_reel) else if(photo)uiText(com.example.R.string.ui_photo_post) else uiText(com.example.R.string.ui_new_offer),fontWeight=FontWeight.Bold)
                                     Text(studioFileMeta(mediaInfo).ifBlank{if(publicationMediaReady(selectedMedia))"ملف جاهز" else "الملف غير متاح"},style=MaterialTheme.typography.bodySmall)}
                                 TextButton({stage=1},enabled=fieldsEnabled){Text(uiText(com.example.R.string.ui_edit))}
                             }
@@ -770,14 +770,14 @@ private fun PublicationEditor(api:LayaliApi, mode:String, accountId:Int, returnT
                         }
                     }
                     PublicationSection("إعدادات النشر"){
-                            Text("من يمكنه المشاهدة؟",fontWeight=FontWeight.Medium,style=MaterialTheme.typography.titleSmall)
+                            Text(uiText(com.example.R.string.ui_view_audience),fontWeight=FontWeight.Medium,style=MaterialTheme.typography.titleSmall)
                             Row(Modifier.fillMaxWidth().selectableGroup(),horizontalArrangement=Arrangement.spacedBy(6.dp)){
                                 PublishSegment("الجميع",!privatePost,fieldsEnabled,Modifier.weight(1f)){privatePost=false}
                                 PublishSegment("أنا فقط",privatePost,fieldsEnabled&&!bookingMode,Modifier.weight(1f)){privatePost=true}
                             }
                             HorizontalDivider(color=MaterialTheme.colorScheme.outlineVariant)
                             PublicationToggle("السماح بالتعليقات","",allowComments,fieldsEnabled){allowComments=it}
-                            OutlinedButton({viewerDialog=true},enabled=!busy&&readyMedia,modifier=Modifier.fillMaxWidth()){Text("معاينة كما يراها المشاهد")}
+                            OutlinedButton({viewerDialog=true},enabled=!busy&&readyMedia,modifier=Modifier.fillMaxWidth()){Text(uiText(com.example.R.string.ui_preview_like_viewer))}
                     }
                     }
                     Spacer(Modifier.height(6.dp))
@@ -789,12 +789,12 @@ private fun PublicationEditor(api:LayaliApi, mode:String, accountId:Int, returnT
                     verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     if (!busy && readinessHint.isNotBlank()) {
-                        Text(readinessHint, style = MaterialTheme.typography.bodySmall,
+                        Text(localizedAppNotice(readinessHint), style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier=Modifier.semantics { liveRegion=LiveRegionMode.Polite })
                     }
                     if(busy) {
-                        Text(publicationWorkStatus(operation,uploadProgress),modifier=Modifier.semantics{liveRegion=LiveRegionMode.Polite})
+                        Text(localizedPublicationWorkStatus(operation,uploadProgress),modifier=Modifier.semantics{liveRegion=LiveRegionMode.Polite})
                         if(uploadProgress >= 0f) {
                             LinearProgressIndicator(
                                 progress = { uploadProgress.coerceIn(0f, 1f) },
@@ -804,7 +804,7 @@ private fun PublicationEditor(api:LayaliApi, mode:String, accountId:Int, returnT
                     }
                     if((busy && operation!=PublicationWork.PUBLISH)||importing){
                         TextButton({cancelRequested=true;activeJob?.cancel()},enabled=!cancelRequested,modifier=Modifier.fillMaxWidth()){
-                            Text(if(cancelRequested)"جارٍ إيقاف المتابعة…" else "إلغاء · حفظ المسودة")
+                            Text(if(cancelRequested)uiText(com.example.R.string.ui_stop_followup) else uiText(com.example.R.string.ui_cancel_save_draft))
                         }
                     }
                     Button(
@@ -812,7 +812,7 @@ private fun PublicationEditor(api:LayaliApi, mode:String, accountId:Int, returnT
                         enabled=if(stage==1)readyMedia&&fieldsEnabled else publishEnabled,
                         modifier=Modifier.fillMaxWidth().heightIn(min=52.dp).testTag("publicationSubmit"),
                         shape=RoundedCornerShape(18.dp)
-                    ){Text(if(busy)publicationWorkStatus(operation,uploadProgress) else if(importing)"جارٍ قراءة الملف…" else if(stage==1)"متابعة" else if(createLocked)"تأكيد نتيجة النشر" else "نشر الآن",
+                    ){Text(if(busy)localizedPublicationWorkStatus(operation,uploadProgress) else if(importing)uiText(com.example.R.string.ui_read_file) else if(stage==1)uiText(com.example.R.string.ui_publication_step_next) else if(createLocked)uiText(com.example.R.string.ui_confirm_publication_result) else uiText(com.example.R.string.ui_publish_now),
                         fontWeight=FontWeight.Bold,fontSize=16.sp)}
                 }
             }
@@ -825,7 +825,7 @@ private fun PublicationSection(title:String,content:@Composable ColumnScope.()->
     val colors=MaterialTheme.colorScheme
     Surface(Modifier.fillMaxWidth(),shape=RoundedCornerShape(20.dp),color=colors.surface,border=BorderStroke(1.dp,colors.outlineVariant)){
         Column(Modifier.fillMaxWidth().padding(12.dp),verticalArrangement=Arrangement.spacedBy(9.dp)){
-            Text(title,style=MaterialTheme.typography.titleSmall,fontWeight=FontWeight.Bold)
+            Text(publishingUiLabel(title),style=MaterialTheme.typography.titleSmall,fontWeight=FontWeight.Bold)
             content()
         }
     }
@@ -844,15 +844,15 @@ private fun PublicationAdditions(reel:Boolean,selected:String,enabled:Boolean,pa
         }
         if(selected=="paid"){
             PublishInput(paidPrice,onPaidPrice,"سعر فتح المحتوى بالكوينز",Modifier.fillMaxWidth(),numeric=true,enabled=enabled)
-            Text("تظهر معاينة محمية قبل الشراء.",style=MaterialTheme.typography.bodySmall,color=colors.onSurfaceVariant)
+            Text(uiText(com.example.R.string.ui_protected_preview_notice),style=MaterialTheme.typography.bodySmall,color=colors.onSurfaceVariant)
         }
         if(reel&&booking){
-            Text("يرتبط الفيديو بخدمة معتمدة؛ المشاهدة مجانية.",style=MaterialTheme.typography.bodySmall,color=colors.onSurfaceVariant)
+            Text(uiText(com.example.R.string.ui_booking_link_notice),style=MaterialTheme.typography.bodySmall,color=colors.onSurfaceVariant)
             if(loading)LinearProgressIndicator(Modifier.fillMaxWidth())
-            if(error.isNotBlank())Text(error,color=colors.error,style=MaterialTheme.typography.bodySmall)
+            if(error.isNotBlank())Text(localizedAppNotice(error),color=colors.error,style=MaterialTheme.typography.bodySmall)
             if(ready&&services.isEmpty()){
-                Text("لا توجد خدمة مؤهلة حاليًا.",style=MaterialTheme.typography.bodySmall)
-                OutlinedButton(onCreateService,enabled=enabled){Text("إنشاء خدمة للمراجعة")}
+                Text(uiText(com.example.R.string.ui_no_service_eligible),style=MaterialTheme.typography.bodySmall)
+                OutlinedButton(onCreateService,enabled=enabled){Text(uiText(com.example.R.string.ui_create_service_review))}
             }
             services.forEach{s->
                 val id=s.positiveServerId("id")?:return@forEach
@@ -869,7 +869,7 @@ private fun PublicationAdditions(reel:Boolean,selected:String,enabled:Boolean,pa
                     }
                 }
             }
-            TextButton(onRefresh,enabled=enabled&&!loading){Text("تحديث خدماتي")}
+            TextButton(onRefresh,enabled=enabled&&!loading){Text(uiText(com.example.R.string.ui_refresh_services))}
         }
     }
 }
@@ -885,7 +885,7 @@ private fun PublicationChoice(title:String,icon:androidx.compose.ui.graphics.vec
             Surface(shape=RoundedCornerShape(10.dp),color=if(selected)colors.primary else colors.surfaceVariant){
                 Icon(icon,null,Modifier.padding(6.dp).size(20.dp),tint=if(selected)colors.onPrimary else colors.onSurfaceVariant)
             }
-            Text(title,fontWeight=FontWeight.Bold,style=MaterialTheme.typography.labelLarge,maxLines=2,textAlign=TextAlign.Center)
+            Text(publishingUiLabel(title),fontWeight=FontWeight.Bold,style=MaterialTheme.typography.labelLarge,maxLines=2,textAlign=TextAlign.Center)
         }
     }
 }
@@ -899,7 +899,7 @@ private fun StudioStep(number:String,title:String,active:Boolean,modifier:Modifi
             Surface(shape=RoundedCornerShape(20.dp),color=if(active)MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant){
                 Text(number,Modifier.padding(horizontal=9.dp,vertical=4.dp),color=if(active)MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            Text(title,style=MaterialTheme.typography.bodySmall,fontWeight=if(active)FontWeight.Bold else FontWeight.Medium)
+            Text(publishingUiLabel(title),style=MaterialTheme.typography.bodySmall,fontWeight=if(active)FontWeight.Bold else FontWeight.Medium)
         }
     }
 }
@@ -927,7 +927,7 @@ private fun PublishSegment(
                 Spacer(Modifier.width(3.dp))
             }
             Text(
-                title, fontWeight = if(selected) FontWeight.Bold else FontWeight.Medium,
+                publishingUiLabel(title), fontWeight = if(selected) FontWeight.Bold else FontWeight.Medium,
                 style = MaterialTheme.typography.labelLarge, maxLines = 2, overflow = TextOverflow.Ellipsis,
                 textAlign = TextAlign.Center
             )
@@ -945,8 +945,8 @@ private fun PublishInput(
     OutlinedTextField(
         value = value, onValueChange = onChange,
         modifier = modifier,
-        label = { Text(label, maxLines = 2) },
-        placeholder = { if(hint.isNotBlank()) Text(hint) },
+        label = { Text(publishingUiLabel(label), maxLines = 2) },
+        placeholder = { if(hint.isNotBlank()) Text(publishingUiLabel(hint)) },
         supportingText = if(counter.isNotBlank()) ({ Text(counter,Modifier.fillMaxWidth(),textAlign=TextAlign.End) }) else null,
         shape = RoundedCornerShape(com.example.ui.theme.RelaxiaLayout.fieldRadius),
         minLines = lines, maxLines = if(lines == 1) 1 else 5,
@@ -980,6 +980,14 @@ internal fun publicationWorkStatus(work:PublicationWork,progress:Float):String =
     else -> "رفع ${if(work==PublicationWork.COVER) "الغلاف" else "الملف"} · ${(progress.coerceIn(0f,1f)*100).toInt()}٪"
 }
 
+@Composable
+private fun localizedPublicationWorkStatus(work: PublicationWork, progress: Float): String = when {
+    work == PublicationWork.PUBLISH -> uiText(com.example.R.string.ui_upload_wait)
+    progress < 0f -> uiText(if (work == PublicationWork.COVER) com.example.R.string.ui_read_cover else com.example.R.string.ui_read_file)
+    progress >= 1f -> uiText(if (work == PublicationWork.COVER) com.example.R.string.ui_prepare_cover else com.example.R.string.ui_prepare_file)
+    else -> uiText(if (work == PublicationWork.COVER) com.example.R.string.ui_upload_cover_fmt else com.example.R.string.ui_upload_file_fmt, (progress.coerceIn(0f,1f)*100).toInt())
+}
+
 internal fun publicationConfirmed(response: JSONObject): Boolean =
     response.optString("status") == "published" && response.optInt("id") > 0
 
@@ -995,20 +1003,20 @@ internal fun PublicationSuccess(mode:String,privatePost:Boolean,canView:Boolean,
                 modifier=Modifier.size(84.dp)) {
                 Box(contentAlignment=Alignment.Center){Icon(Icons.Rounded.CheckCircle,null,Modifier.size(42.dp))}
             }
-            Text("تم النشر بنجاح",style=MaterialTheme.typography.headlineSmall,fontWeight=FontWeight.Bold,textAlign=TextAlign.Center)
-            Text(when(mode){"photo"->"الصورة";"reel"->"الريلز";else->"العرض"}+" · أكد الخادم إنشاء المنشور",
+            Text(uiText(com.example.R.string.ui_publish_success),style=MaterialTheme.typography.headlineSmall,fontWeight=FontWeight.Bold,textAlign=TextAlign.Center)
+            Text(uiText(com.example.R.string.ui_publish_server_confirm, when(mode){"photo"->uiText(com.example.R.string.ui_photo_article);"reel"->uiText(com.example.R.string.ui_reel_singular);else->uiText(com.example.R.string.ui_offer_article)}),
                 style=MaterialTheme.typography.bodyMedium,color=colors.onSurfaceVariant,textAlign=TextAlign.Center)
             Surface(Modifier.fillMaxWidth(),shape=RoundedCornerShape(18.dp),color=colors.surface,
                 contentColor=colors.onSurface,border=BorderStroke(1.dp,colors.outlineVariant)){
                 Column(Modifier.padding(16.dp),verticalArrangement=Arrangement.spacedBy(6.dp)){
-                    Text("حالة النشر",style=MaterialTheme.typography.titleSmall,fontWeight=FontWeight.Bold)
-                    Text(if(privatePost) "خاص · أنت فقط" else "حسب إعدادات الخصوصية والمراجعة",style=MaterialTheme.typography.bodyMedium)
-                    Text("يمكنك متابعة المنشور من حسابك.",style=MaterialTheme.typography.bodySmall,color=colors.onSurfaceVariant)
+                    Text(uiText(com.example.R.string.ui_publish_status),style=MaterialTheme.typography.titleSmall,fontWeight=FontWeight.Bold)
+                    Text(if(privatePost) uiText(com.example.R.string.ui_published_private) else uiText(com.example.R.string.ui_publish_privacy_status),style=MaterialTheme.typography.bodyMedium)
+                    Text(uiText(com.example.R.string.ui_publish_account_notice),style=MaterialTheme.typography.bodySmall,color=colors.onSurfaceVariant)
                 }
             }
-            Button(onView,enabled=canView,modifier=Modifier.fillMaxWidth().heightIn(min=48.dp)){Text("مشاهدة المنشور")}
-            OutlinedButton(onHome,modifier=Modifier.fillMaxWidth().heightIn(min=48.dp)){Text("العودة إلى الرئيسية")}
-            TextButton(onNew,modifier=Modifier.fillMaxWidth().heightIn(min=48.dp)){Text("إنشاء منشور آخر")}
+            Button(onView,enabled=canView,modifier=Modifier.fillMaxWidth().heightIn(min=48.dp)){Text(uiText(com.example.R.string.ui_view_post))}
+            OutlinedButton(onHome,modifier=Modifier.fillMaxWidth().heightIn(min=48.dp)){Text(uiText(com.example.R.string.ui_back_home))}
+            TextButton(onNew,modifier=Modifier.fillMaxWidth().heightIn(min=48.dp)){Text(uiText(com.example.R.string.ui_new_post))}
         }
     }
 }
@@ -1018,7 +1026,7 @@ private fun PublicationToggle(title:String,subtitle:String,checked:Boolean,enabl
     Row(Modifier.fillMaxWidth().heightIn(min=50.dp),verticalAlignment=Alignment.CenterVertically,
         horizontalArrangement=Arrangement.spacedBy(8.dp)){
         Column(Modifier.weight(1f)){
-            Text(title,fontWeight=FontWeight.Medium,style=MaterialTheme.typography.bodyMedium)
+            Text(publishingUiLabel(title),fontWeight=FontWeight.Medium,style=MaterialTheme.typography.bodyMedium)
             if(subtitle.isNotBlank()) Text(subtitle,style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
         }
         Switch(checked,onChange,enabled=enabled)
@@ -1040,7 +1048,7 @@ private fun PublishMediaPanel(selected:Boolean,pending:Boolean,isReel:Boolean,en
                         null,Modifier.padding(10.dp).size(22.dp))
                 }
                 Column(Modifier.weight(1f)){
-                    Text(if(selected)"الملف جاهز" else if(preparing)"جارٍ تجهيز الملف…" else if(pending&&failed)"تعذّر تجهيز الملف · أعد المحاولة" else if(pending)"تم اختيار الملف" else if(isReel)"أضف الفيديو الخاص بك" else "أضف صورة لمحتواك",
+                    Text(if(selected)uiText(com.example.R.string.ui_selected_file_ready) else if(preparing)uiText(com.example.R.string.ui_prepare_file) else if(pending&&failed)uiText(com.example.R.string.ui_file_preparation_failed) else if(pending)uiText(com.example.R.string.ui_file_selected) else if(isReel)uiText(com.example.R.string.ui_add_your_video) else uiText(com.example.R.string.ui_add_photo_to_content),
                         style=MaterialTheme.typography.titleSmall,fontWeight=FontWeight.Bold)
                     Text(if(isReel)"MP4 · حتى 96MB" else "JPG / PNG / WEBP · حتى 8MB",
                         style=MaterialTheme.typography.bodySmall,color=colors.onSurfaceVariant)
@@ -1053,8 +1061,8 @@ private fun PublishMediaPanel(selected:Boolean,pending:Boolean,isReel:Boolean,en
                     contentAlignment=Alignment.Center){
                     Column(horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(8.dp)){
                         Icon(if(isReel)Icons.Rounded.SmartDisplay else Icons.Rounded.PhotoCamera,null,Modifier.size(42.dp),tint=colors.primary)
-                        Text(if(isReel)"أضف فيديو من هاتفك" else "أضف صورة من هاتفك",fontWeight=FontWeight.Medium,color=colors.onSurface)
-                        Text("لا يبدأ الرفع إلا عند النشر",style=MaterialTheme.typography.bodySmall,color=colors.onSurfaceVariant)
+                        Text(if(isReel)uiText(com.example.R.string.ui_choose_video_phone) else uiText(com.example.R.string.ui_choose_photo_phone),fontWeight=FontWeight.Medium,color=colors.onSurface)
+                        Text(uiText(com.example.R.string.ui_no_upload_until_publish),style=MaterialTheme.typography.bodySmall,color=colors.onSurfaceVariant)
                     }
                 }
             }
@@ -1062,7 +1070,7 @@ private fun PublishMediaPanel(selected:Boolean,pending:Boolean,isReel:Boolean,en
                 Box(Modifier.fillMaxWidth().height(224.dp)){
                     StudioLocalMedia(localUri,isReel,frame,Modifier.fillMaxSize())
                     if(onPreview!=null)Button(onPreview,modifier=Modifier.align(Alignment.Center),contentPadding=PaddingValues(horizontal=16.dp,vertical=10.dp)){
-                        Text("تشغيل المعاينة")
+                        Text(uiText(com.example.R.string.ui_play_preview))
                     }
                 }
                 if(meta.isNotBlank())Text(meta,style=MaterialTheme.typography.bodySmall,color=colors.onSurfaceVariant)
@@ -1072,14 +1080,14 @@ private fun PublishMediaPanel(selected:Boolean,pending:Boolean,isReel:Boolean,en
             Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(6.dp)){
                 OutlinedButton(onPick,enabled=enabled,modifier=Modifier.weight(1f).heightIn(min=48.dp),
                     contentPadding=PaddingValues(horizontal=6.dp,vertical=6.dp)){
-                    Text(if(hasMedia)"استبدال الملف" else "من المعرض",textAlign=TextAlign.Center)
+                    Text(if(hasMedia)uiText(com.example.R.string.ui_replace_file) else uiText(com.example.R.string.ui_from_gallery),textAlign=TextAlign.Center)
                 }
                 OutlinedButton(onCamera,enabled=enabled,modifier=Modifier.weight(1f).heightIn(min=48.dp),
                     contentPadding=PaddingValues(horizontal=6.dp,vertical=6.dp)){
-                    Text("الكاميرا",textAlign=TextAlign.Center)
+                    Text(uiText(com.example.R.string.ui_camera),textAlign=TextAlign.Center)
                 }
             }
-            if(hasMedia) TextButton(onRemove,enabled=enabled,modifier=Modifier.heightIn(min=48.dp)){Text("إزالة الملف")}
+            if(hasMedia) TextButton(onRemove,enabled=enabled,modifier=Modifier.heightIn(min=48.dp)){Text(uiText(com.example.R.string.ui_remove_file))}
         }
     }
 }

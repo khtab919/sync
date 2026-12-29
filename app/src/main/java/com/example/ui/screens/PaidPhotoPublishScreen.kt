@@ -51,15 +51,15 @@ internal fun PaidPhotoPublishScreen(api:LayaliApi,back:()->Unit) {
     Surface(Modifier.fillMaxSize(),color=MaterialTheme.colorScheme.background){
         Column(Modifier.fillMaxSize().safeDrawingPadding().imePadding().padding(horizontal=18.dp)){
             Box(Modifier.fillMaxWidth().height(60.dp),contentAlignment=Alignment.Center){
-                Text("نشر صورة مدفوعة",style=MaterialTheme.typography.titleLarge,
+                Text(uiText(com.example.R.string.ui_publish_photo_paid),style=MaterialTheme.typography.titleLarge,
                     fontWeight=FontWeight.Bold)
                 IconButton(onClick=back,modifier=Modifier.align(Alignment.CenterEnd)){
-                    Icon(Icons.Rounded.ArrowBack,"رجوع")
+                    Icon(Icons.Rounded.ArrowBack, uiText(com.example.R.string.ui_back))
                 }
             }
             Column(Modifier.weight(1f).fillMaxWidth(),
                 verticalArrangement=Arrangement.spacedBy(14.dp)){
-                Text("يشاهد الزوار معاينة مموّهة فقط، ولا تظهر الصورة الأصلية إلا بعد دفع الكوينز.",
+                Text(uiText(com.example.R.string.ui_paid_photo_explain),
                     style=MaterialTheme.typography.bodyMedium,
                     color=MaterialTheme.colorScheme.onSurfaceVariant)
                 Surface(onClick={picker.launch("image/*")},enabled=!busy,
@@ -77,11 +77,11 @@ internal fun PaidPhotoPublishScreen(api:LayaliApi,back:()->Unit) {
                     }
                 }
                 OutlinedTextField(value=caption,onValueChange={caption=it.take(500)},
-                    label={Text("وصف الصورة")},modifier=Modifier.fillMaxWidth(),
+                    label={Text(uiText(com.example.R.string.ui_photo_caption))},modifier=Modifier.fillMaxWidth(),
                     minLines=2,maxLines=4,enabled=!busy,shape=RoundedCornerShape(18.dp))
                 OutlinedTextField(value=price,
                     onValueChange={price=it.filter(Char::isDigit).take(7)},
-                    label={Text("سعر فتح الصورة (كوين)")},
+                    label={Text(uiText(com.example.R.string.ui_photo_unlock_price))},
                     modifier=Modifier.fillMaxWidth(),singleLine=true,enabled=!busy,
                     shape=RoundedCornerShape(18.dp))
                 if(error.isNotBlank())Text(error,color=MaterialTheme.colorScheme.error)
@@ -99,7 +99,7 @@ internal fun PaidPhotoPublishScreen(api:LayaliApi,back:()->Unit) {
                 colors=ButtonDefaults.buttonColors(containerColor=navy)){
                 Icon(Icons.Rounded.Lock,null)
                 Spacer(Modifier.width(8.dp))
-                Text("نشر الآن",fontWeight=FontWeight.Bold)
+                Text(uiText(com.example.R.string.ui_publish_now),fontWeight=FontWeight.Bold)
             }
             Spacer(Modifier.height(10.dp))
         }

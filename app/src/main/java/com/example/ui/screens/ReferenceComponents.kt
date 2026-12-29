@@ -161,7 +161,7 @@ internal fun ReferenceStatusBanner(message:String,error:Boolean=false,modifier:M
         Row(Modifier.padding(horizontal=RelaxiaLayout.rowInset,vertical=8.dp),verticalAlignment=Alignment.CenterVertically,
             horizontalArrangement=Arrangement.spacedBy(RelaxiaLayout.tightGap)){
             Icon(if(error)Icons.Rounded.ErrorOutline else Icons.Rounded.Info,null,Modifier.size(18.dp))
-            Text(message,Modifier.weight(1f),style=MaterialTheme.typography.bodySmall)
+            Text(localizedAppNotice(message),Modifier.weight(1f),style=MaterialTheme.typography.bodySmall)
             if(actionLabel!=null&&onAction!=null)TextButton(onClick=onAction,enabled=actionEnabled){Text(actionLabel)}
         }
     }

@@ -32,8 +32,8 @@ internal fun PaymentGatewayAdmin(api:LayaliApi){
     suspend fun reload(){data=api.request("/api/admin/control/payment-gateways")}
     LaunchedEffect(api){try{reload()}catch(e:CancellationException){throw e}catch(_:Exception){note="متاحة لمالك التطبيق فقط بعد تحديث الخادم."}}
     Column(Modifier.fillMaxWidth(),verticalArrangement=Arrangement.spacedBy(12.dp)){
-        Text("بوابات الدفع",style=MaterialTheme.typography.headlineSmall,fontWeight=FontWeight.Bold)
-        Text("المفاتيح محفوظة على الخادم فقط، ولا يعاد عرضها بعد الحفظ.")
+        Text(uiText(com.example.R.string.ui_admin_payment_gateways),style=MaterialTheme.typography.headlineSmall,fontWeight=FontWeight.Bold)
+        Text(uiText(com.example.R.string.ui_admin_gateway_secrets))
         if(!data.optBoolean("vault_ready")) Text("خزنة المفاتيح غير مهيأة بعد.",color=MaterialTheme.colorScheme.error)
         if(note.isNotBlank())Text(note,color=MaterialTheme.colorScheme.onSurfaceVariant)
         val arr=data.optJSONArray("items")
@@ -46,12 +46,12 @@ internal fun PaymentGatewayAdmin(api:LayaliApi){
                     Text(if(row.optBoolean("enabled"))"مفعّلة لإنشاء عمليات جديدة" else "متوقفة للعمليات الجديدة")
                     if(row.optBoolean("rotation_requires_review"))Text("استبدال حساب قائم يتطلب تسوية الطلبات السابقة.",style=MaterialTheme.typography.bodySmall)
                     Button(onClick={clear();selected=row;enabled=row.optBoolean("enabled");note=""},enabled=!busy&&data.optBoolean("vault_ready")){
-                        Text("إدارة البوابة")
+                        Text(uiText(com.example.R.string.ui_admin_gateway_manage))
                     }
                 }
             }
         }
-        TextButton(onClick={scope.launch{try{reload()}catch(e:CancellationException){throw e}catch(_:Exception){note="تعذر تحديث البوابات."}}},enabled=!busy){Text("تحديث")}
+        TextButton(onClick={scope.launch{try{reload()}catch(e:CancellationException){throw e}catch(_:Exception){note="تعذر تحديث البوابات."}}},enabled=!busy){Text(uiText(com.example.R.string.ui_refresh))}
     }
     selected?.let{row->
         // Sensitive input is never saved across process state, including dark/light administration.
@@ -65,10 +65,10 @@ internal fun PaymentGatewayAdmin(api:LayaliApi){
         AlertDialog(onDismissRequest={if(!busy)clear()},title={Text("إعداد "+row.optString("provider"))},
             text={Column(verticalArrangement=Arrangement.spacedBy(8.dp)){
                 Row(verticalAlignment=Alignment.CenterVertically){Text("تفعيل الطلبات الجديدة",Modifier.weight(1f));Switch(enabled,{enabled=it})}
-                OutlinedTextField(key,{key=it.take(512)},label={Text("المفتاح السري الجديد")},visualTransformation=PasswordVisualTransformation(),keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Password),singleLine=true)
-                OutlinedTextField(signingSecret,{signingSecret=it.take(512)},label={Text("مفتاح توقيع Webhook / IPN")},visualTransformation=PasswordVisualTransformation(),keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Password),singleLine=true)
+                OutlinedTextField(key,{key=it.take(512)},label={Text(uiText(com.example.R.string.ui_admin_gateway_secret))},visualTransformation=PasswordVisualTransformation(),keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Password),singleLine=true)
+                OutlinedTextField(signingSecret,{signingSecret=it.take(512)},label={Text(uiText(com.example.R.string.ui_admin_gateway_signing))},visualTransformation=PasswordVisualTransformation(),keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Password),singleLine=true)
                 Text("اترك الحقلين فارغين لتغيير حالة التفعيل فقط.",style=MaterialTheme.typography.bodySmall)
-                OutlinedTextField(password,{password=it.take(128)},label={Text("كلمة مرور حساب المالك")},visualTransformation=PasswordVisualTransformation(),keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Password),singleLine=true)
+                OutlinedTextField(password,{password=it.take(128)},label={Text(uiText(com.example.R.string.ui_admin_gateway_owner))},visualTransformation=PasswordVisualTransformation(),keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Password),singleLine=true)
                 if(note.isNotBlank())Text(note,color=MaterialTheme.colorScheme.error)
             }},confirmButton={Button(onClick={
                 busy=true;note=""
@@ -89,7 +89,7 @@ internal fun PaymentGatewayAdmin(api:LayaliApi){
                     };key="";signingSecret=""}
                     finally{busy=false}
                 }
-            },enabled=!busy&&password.isNotBlank()&&(key.isBlank()==signingSecret.isBlank())){Text("حفظ")}},
-            dismissButton={TextButton(onClick={clear()},enabled=!busy){Text("إلغاء")}})
+            },enabled=!busy&&password.isNotBlank()&&(key.isBlank()==signingSecret.isBlank())){Text(uiText(com.example.R.string.ui_save))}},
+            dismissButton={TextButton(onClick={clear()},enabled=!busy){Text(uiText(com.example.R.string.ui_cancel))}})
     }
 }

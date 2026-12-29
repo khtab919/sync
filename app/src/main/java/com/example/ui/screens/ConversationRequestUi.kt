@@ -11,11 +11,11 @@ import androidx.compose.ui.unit.dp
 internal fun ConversationInboxSelector(selected:String, unread:Int, select:(String)->Unit) {
     LazyRow(contentPadding=PaddingValues(horizontal=16.dp),
         horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-        item{FilterChip(selected=="main",{select("main")},{Text("المحادثات")})}
+        item{FilterChip(selected=="main",{select("main")},{Text(uiText(com.example.R.string.ui_chat_list))})}
         item{FilterChip(selected=="requests",{select("requests")},{
             Text(if(unread>0) "الطلبات · " + (if(unread>99)"99+" else unread.toString()) else "الطلبات")
         })}
-        item{FilterChip(selected=="ignored",{select("ignored")},{Text("المخفية")})}
+        item{FilterChip(selected=="ignored",{select("ignored")},{Text(uiText(com.example.R.string.ui_hidden_messages))})}
     }
 }
 
@@ -29,12 +29,12 @@ internal fun ConversationRequestBanner(state:ConversationRequestState, busy:Bool
             Text(state.message,style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSecondaryContainer)
             if(state.isIncoming) {
                 Button(onClick={onDecision("accept")},enabled=!busy,modifier=Modifier.fillMaxWidth()){
-                    Text("قبول طلب المراسلة")
+                    Text(uiText(com.example.R.string.ui_accept_message_request))
                 }
                 Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(4.dp)){
-                    TextButton(onClick={onDecision("ignore")},enabled=!busy,modifier=Modifier.weight(1f),contentPadding=PaddingValues(horizontal=2.dp)){Text("تجاهل")}
-                    TextButton(onClick={onDecision("decline")},enabled=!busy,modifier=Modifier.weight(1f),contentPadding=PaddingValues(horizontal=2.dp)){Text("رفض")}
-                    TextButton(onClick=onBlock,enabled=!busy,modifier=Modifier.weight(1f),contentPadding=PaddingValues(horizontal=2.dp)){Text("حظر")}
+                    TextButton(onClick={onDecision("ignore")},enabled=!busy,modifier=Modifier.weight(1f),contentPadding=PaddingValues(horizontal=2.dp)){Text(uiText(com.example.R.string.ui_ignore))}
+                    TextButton(onClick={onDecision("decline")},enabled=!busy,modifier=Modifier.weight(1f),contentPadding=PaddingValues(horizontal=2.dp)){Text(uiText(com.example.R.string.ui_reject))}
+                    TextButton(onClick=onBlock,enabled=!busy,modifier=Modifier.weight(1f),contentPadding=PaddingValues(horizontal=2.dp)){Text(uiText(com.example.R.string.ui_block))}
                 }
             }
         }

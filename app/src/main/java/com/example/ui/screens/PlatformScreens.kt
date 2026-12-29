@@ -92,8 +92,8 @@ internal fun ReportKindSelector(selected: String, onSelect: (String) -> Unit) {
         if(error.isNotBlank() || loading)item{PlatformListStatus(loading,error,false,""){revision++}}
         if(!loading && rows.isEmpty() && error.isBlank())item{
             ReferenceCard {
-                ReferenceEmpty(Icons.Rounded.ShoppingBag,"لا توجد حجوزات بعد","اكتشف الخدمات والجلسات والمنتجات، وتابع طلباتك هنا.")
-                Box(Modifier.padding(18.dp)){ReferencePrimary("استكشاف الخدمات",onClick=explore)}
+                ReferenceEmpty(Icons.Rounded.ShoppingBag, uiText(com.example.R.string.ui_no_booking),"اكتشف الخدمات والجلسات والمنتجات، وتابع طلباتك هنا.")
+                Box(Modifier.padding(18.dp)){ReferencePrimary(uiText(com.example.R.string.ui_explore_services),onClick=explore)}
             }
         }
         items(rows,key={it.getString("id")}){row->Card(Modifier.fillMaxWidth()){Column(Modifier.padding(16.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){

@@ -208,7 +208,7 @@ fun ProfileSettingsDialog(
                             item {
                                 HorizontalDivider()
                                 TextButton(onClick = { onDismiss(); onSignOut() }, modifier = Modifier.fillMaxWidth()) {
-                                    Text("تسجيل الخروج", color = MaterialTheme.colorScheme.error)
+                                    Text(uiText(com.example.R.string.ui_logout), color = MaterialTheme.colorScheme.error)
                                 }
                             }
                         }
@@ -227,7 +227,7 @@ fun ProfileSettingsDialog(
                     colors = ButtonDefaults.buttonColors(containerColor = DeepTealPrimary)
                 ) { Text("حفظ تسعير الرسائل") }
             } else {
-                TextButton(onClick = onDismiss) { Text("إغلاق") }
+                TextButton(onClick = onDismiss) { Text(uiText(com.example.R.string.ui_close)) }
             }
         }
     )

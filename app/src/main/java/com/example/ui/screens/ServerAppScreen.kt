@@ -578,7 +578,7 @@ internal fun ServerAppScreenContent(baseUrl: String, testApi: LayaliApi? = null)
                 com.example.notifications.NotificationRoutes.incomingAction.value=null
         }
     }
-    insights?.let { data -> AlertDialog(onDismissRequest={insights=null},title={Text("إحصاءات محتواك")},text={Column(verticalArrangement=Arrangement.spacedBy(12.dp)){
+    insights?.let { data -> AlertDialog(onDismissRequest={insights=null},title={Text(uiText(com.example.R.string.ui_my_content_stats))},text={Column(verticalArrangement=Arrangement.spacedBy(12.dp)){
         Text("الريلز: "+data.optInt("reels"));Text("الإعجابات: "+data.optInt("likes"));Text("مشاهدون مختلفون: "+data.optInt("viewers"));Text("ثواني مشاهدة مسجّلة: "+data.optLong("watch_seconds"))
         Text("المشاهدات المسجّلة من مستخدمين دخلوا حساباتهم، ولا تُستخدم لاحتساب أرباح.",style=MaterialTheme.typography.bodySmall)
     }},confirmButton={TextButton(onClick={insights=null}){Text(uiText(com.example.R.string.ui_close))}}) }
@@ -1112,7 +1112,7 @@ internal fun ServerAppScreenContent(baseUrl: String, testApi: LayaliApi? = null)
                 Column(Modifier.safeDrawingPadding().padding(28.dp), verticalArrangement = Arrangement.spacedBy(20.dp)) {
                     Text(uiText(com.example.R.string.ui_login_title), style = MaterialTheme.typography.headlineLarge)
                     Text("دخولك محفوظ. تعذّر الاتصال بالخادم الآن، ولا تحتاج لإعادة كتابة كلمة المرور.")
-                    if (notice.isNotBlank()) Text(notice, color = MaterialTheme.colorScheme.error)
+                    if (notice.isNotBlank()) Text(localizedAppNotice(notice), color = MaterialTheme.colorScheme.error)
                     ReferencePrimary(uiText(com.example.R.string.ui_retry), !submitting) { resumeRevision++ }
                     TextButton(onClick = { perform { api.forgetSession(); remembered = false; notice = "" } }, enabled = !submitting) { Text("استخدام حساب آخر") }
                 }
@@ -1614,7 +1614,7 @@ internal fun ServerAppScreenContent(baseUrl: String, testApi: LayaliApi? = null)
                                 Text(selected.optString("description"), style = MaterialTheme.typography.bodyLarge)
                                 ReferenceRow(Icons.Rounded.PersonOutline, selected.publicAccountName("owner_name"), "عرض الملف الشخصي") { showCreator(selected.optInt("owner_id")) }
                                 ServiceBookingButton(api,selected){open("الحجوزات");notice="حُجز المبلغ بانتظار قبول مقدم الخدمة."}
-                                OutlinedButton(onClick = { reportKind = "service"; reportId = selected.optInt("id").toString(); open("إرسال بلاغ") }, modifier = Modifier.fillMaxWidth()) { Text("الإبلاغ عن العرض") }
+                                OutlinedButton(onClick = { reportKind = "service"; reportId = selected.optInt("id").toString(); open("إرسال بلاغ") }, modifier = Modifier.fillMaxWidth()) { Text(uiText(com.example.R.string.ui_report_offer)) }
                             } }
                         }
                         "دردشة" -> {
@@ -1650,7 +1650,7 @@ internal fun ServerAppScreenContent(baseUrl: String, testApi: LayaliApi? = null)
                         "محادثة جديدة" -> {
                             item { ConversationSearchField(query) { query = it } }
                             if(query.trim().length>=2 && accountMatches.isEmpty() && !searchLoading && contentError.isBlank())
-                                item { Text("لا توجد حسابات مطابقة، أو لا يُسمح بالتواصل معها.",Modifier.padding(horizontal=20.dp),color=MaterialTheme.colorScheme.onSurfaceVariant) }
+                                item { Text(uiText(com.example.R.string.ui_no_matching_accounts),Modifier.padding(horizontal=20.dp),color=MaterialTheme.colorScheme.onSurfaceVariant) }
                             items(if(searchLoading) emptyList() else accountMatches,key={it.optInt("id")}){person->Box(Modifier.padding(horizontal=20.dp)){
                                 Surface(onClick={startChat(person.optInt("id"),person.publicAccountName())},shape=RoundedCornerShape(17.dp),color=MaterialTheme.colorScheme.surface){
                                     Row(Modifier.fillMaxWidth().padding(14.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)){
@@ -1664,7 +1664,7 @@ internal fun ServerAppScreenContent(baseUrl: String, testApi: LayaliApi? = null)
                                 }
                             }}
                             item { FormColumn {
-                                Text("أو افتح محادثة برقم الحساب", style = MaterialTheme.typography.titleMedium)
+                                Text(uiText(com.example.R.string.ui_chat_account_id), style = MaterialTheme.typography.titleMedium)
                                 Field(publicIdInput, { if(it.length<=5) publicIdInput=it }, "رقم حساب المستلم", numeric = true)
                                 ReferencePrimary(uiText(com.example.R.string.ui_open_account_number), normalizeTypedPublicId(publicIdInput).isNotBlank() && !submitting) { openChatByPublicId(publicIdInput) }
                             } }
@@ -1738,7 +1738,7 @@ internal fun ServerAppScreenContent(baseUrl: String, testApi: LayaliApi? = null)
                                             ReferenceRow(Icons.Rounded.Lock, uiText(com.example.R.string.ui_account_security)) {
                                                 securityDialog = true
                                             }
-                                            ReferenceRow(Icons.Rounded.Insights, "إحصاءات المحتوى") {
+                                            ReferenceRow(Icons.Rounded.Insights, uiText(com.example.R.string.ui_content_stats)) {
                                                 perform { insights = api.request("/api/creator/insights") }
                                             }
                                             ReferenceRow(
@@ -1748,7 +1748,7 @@ internal fun ServerAppScreenContent(baseUrl: String, testApi: LayaliApi? = null)
                                             ) { moreAccountActions = !moreAccountActions }
                                             AnimatedVisibility(visible = moreAccountActions) {
                                                 Column {
-                                                    ReferenceRow(Icons.Rounded.ShoppingBag, "نشاطي",
+                                                    ReferenceRow(Icons.Rounded.ShoppingBag, uiText(com.example.R.string.ui_my_activity),
                                                         "الحجوزات والبث وسجل العمليات") { open("نشاطي") }
                                                     ReferenceRow(Icons.Rounded.Notifications,
                                                         "إعدادات إشعارات الهاتف") {
@@ -1852,7 +1852,7 @@ internal fun ServerAppScreenContent(baseUrl: String, testApi: LayaliApi? = null)
                                     Icon(Icons.Rounded.Badge, null)
                                     Column { Text("رقم الحساب: ${profile.optString("public_id", "—")}",
                                         fontWeight = FontWeight.SemiBold)
-                                        Text("معرّف ثابت لا يمكن تعديله", fontSize = 12.sp,
+                                        Text(uiText(com.example.R.string.ui_profile_number), fontSize = 12.sp,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant)
                                     }
                                 }
@@ -1862,11 +1862,11 @@ internal fun ServerAppScreenContent(baseUrl: String, testApi: LayaliApi? = null)
                             TextButton(onClick = { advanced = !advanced }) {
                                 Icon(if (advanced) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore, null)
                                 Spacer(Modifier.width(6.dp))
-                                Text("بيانات الحساب والإعدادات المتقدمة")
+                                Text(uiText(com.example.R.string.ui_profile_advanced))
                             }
                             if (advanced) {
                                 Field(profileEmail, { profileEmail = it }, "البريد الإلكتروني لتسجيل الدخول")
-                                if(profileEmail.trim()!=profile.optString("email"))OutlinedTextField(emailPassword,{emailPassword=it},label={Text("كلمة المرور لتأكيد تغيير البريد")},visualTransformation=PasswordVisualTransformation())
+                                if(profileEmail.trim()!=profile.optString("email"))OutlinedTextField(emailPassword,{emailPassword=it},label={Text(uiText(com.example.R.string.ui_confirm_email_password))},visualTransformation=PasswordVisualTransformation())
                                 if (profile.optBoolean("publishing_allowed"))
                                     Field(chatPrice, { chatPrice = it }, "رسوم المحادثة بالكوينز · 0 للمجانية", numeric = true)
                             }
@@ -1896,7 +1896,7 @@ internal fun ServerAppScreenContent(baseUrl: String, testApi: LayaliApi? = null)
                         "نشاطي" -> item { FormColumn {
                             ReferenceRow(Icons.Rounded.Sensors, uiText(com.example.R.string.ui_live_stream)){open("البث المباشر")}
                             ReferenceRow(Icons.Rounded.ShoppingBag, uiText(com.example.R.string.ui_my_bookings)){open("الحجوزات")}
-                            ReferenceRow(Icons.Rounded.ReceiptLong,"سجل العمليات"){open("سجل العمليات")}
+                            ReferenceRow(Icons.Rounded.ReceiptLong, uiText(com.example.R.string.ui_transactions)){open("سجل العمليات")}
                             ReferenceRow(Icons.Rounded.BookmarkBorder, uiText(com.example.R.string.ui_saved)){open("المحفوظات")}
                             ReferenceRow(Icons.Rounded.Casino,"يا نصيب"){open("يا نصيب")}
                         } }
@@ -1918,7 +1918,7 @@ internal fun ServerAppScreenContent(baseUrl: String, testApi: LayaliApi? = null)
                             if (screen == "من نحن") OfficialWebsiteRow()
                         } }
                         "الحجوزات" -> {
-                            if (rows.isEmpty() && !loading && contentError.isBlank()) item { ReferenceEmpty(Icons.Rounded.ShoppingBag, "لا توجد حجوزات بعد", "اكتشف الخدمات واختر ما يناسبك."); Box(Modifier.padding(horizontal = 24.dp)) { ReferencePrimary("استكشاف الخدمات") { tab = 2; back() } } }
+                            if (rows.isEmpty() && !loading && contentError.isBlank()) item { ReferenceEmpty(Icons.Rounded.ShoppingBag, uiText(com.example.R.string.ui_no_booking), "اكتشف الخدمات واختر ما يناسبك."); Box(Modifier.padding(horizontal = 24.dp)) { ReferencePrimary(uiText(com.example.R.string.ui_explore_services)) { tab = 2; back() } } }
                             items(rows) { row -> Box(Modifier.padding(horizontal = 18.dp)) { ReferenceCard { Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                                 Text(row.optString("service__title", "حجز #${row.optString("id").take(8)}"), style = MaterialTheme.typography.titleMedium)
                                 Text(usd(row.optLong("price_cents")), fontWeight = FontWeight.Bold)
@@ -2020,9 +2020,9 @@ internal fun ServerAppScreenContent(baseUrl: String, testApi: LayaliApi? = null)
                                         Icon(Icons.Rounded.PersonAdd,null,tint=MaterialTheme.colorScheme.primary)
                                         Column(Modifier.weight(1f)) {
                                             Text(uiText(com.example.R.string.ui_follow_requests),style=MaterialTheme.typography.titleMedium,fontWeight=FontWeight.Bold)
-                                            Text("قبول الطلبات أو رفضها",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+                                            Text(uiText(com.example.R.string.ui_follow_requests_desc),style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
                                         }
-                                        Icon(Icons.Rounded.ChevronLeft,"فتح الطلبات")
+                                        Icon(Icons.Rounded.ChevronLeft, uiText(com.example.R.string.ui_open_requests))
                                     }
                                 }
                             }
@@ -2067,20 +2067,20 @@ internal fun ServerAppScreenContent(baseUrl: String, testApi: LayaliApi? = null)
                                                                     .put("following",updated.optBoolean("following"))) else current
                                                         }
                                                     }},enabled=!submitting){
-                                                    Text(if(actor.optBoolean("following"))"تتابعه"else"متابعة")
+                                                    Text(if(actor.optBoolean("following"))uiText(com.example.R.string.ui_following)else uiText(com.example.R.string.ui_follow))
                                                 }
                                             }
                                         }
                                         "live_invite", "live_gift" -> TextButton(onClick = {
                                             selectedHomeRoomId = target
                                             open("البث المباشر")
-                                        }) { Text("عرض البث") }
+                                        }) { Text(uiText(com.example.R.string.ui_view_stream)) }
                                         "published" -> if (target.startsWith("reel:")) {
                                             target.substringAfter(':').toIntOrNull()?.let { id ->
-                                                TextButton(onClick = { directReel = id.toString(); page = ""; tab = 1; revision++ }) { Text("عرض الريل") }
+                                                TextButton(onClick = { directReel = id.toString(); page = ""; tab = 1; revision++ }) { Text(uiText(com.example.R.string.ui_view_reel)) }
                                             }
                                         } else if (target.startsWith("photo:") || target.startsWith("service:")) {
-                                            TextButton(onClick = { open("حسابي") }) { Text("عرض منشوراتي") }
+                                            TextButton(onClick = { open("حسابي") }) { Text(uiText(com.example.R.string.ui_view_my_posts)) }
                                         }
                                     }
                                     if (row.has("read_at")&&row.isNull("read_at")) TextButton(enabled=!loading&&!submitting,onClick = { perform {
@@ -2104,7 +2104,7 @@ internal fun ServerAppScreenContent(baseUrl: String, testApi: LayaliApi? = null)
                             } }
                             if (noticeCursor.isNotEmpty()) item {
                                 TextButton(enabled = !loading && requestedNoticeCursor.isEmpty(), onClick = { requestedNoticeCursor = noticeCursor }) {
-                                    Text(if (requestedNoticeCursor.isEmpty()) "عرض إشعارات أقدم" else "جارٍ التحميل…")
+                                    Text(if (requestedNoticeCursor.isEmpty()) uiText(com.example.R.string.ui_older_notifications) else "جارٍ التحميل…")
                                 }
                             }
                         }
@@ -2271,7 +2271,7 @@ private fun FormColumn(content: @Composable ColumnScope.() -> Unit) {
 }
 @Composable
 internal fun Field(value: String, change: (String) -> Unit, label: String, lines: Int = 1, numeric: Boolean = false) {
-    OutlinedTextField(value, change, label = { Text(label) }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(RelaxiaLayout.fieldRadius), minLines = lines, maxLines = if (lines == 1) 1 else 6, keyboardOptions = KeyboardOptions(keyboardType = if (numeric) KeyboardType.Decimal else KeyboardType.Text), colors = OutlinedTextFieldDefaults.colors(unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow, focusedContainerColor = MaterialTheme.colorScheme.surface, unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant, focusedBorderColor = MaterialTheme.colorScheme.primary))
+    OutlinedTextField(value, change, label = { Text(profileUiLabel(label)) }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(RelaxiaLayout.fieldRadius), minLines = lines, maxLines = if (lines == 1) 1 else 6, keyboardOptions = KeyboardOptions(keyboardType = if (numeric) KeyboardType.Decimal else KeyboardType.Text), colors = OutlinedTextFieldDefaults.colors(unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow, focusedContainerColor = MaterialTheme.colorScheme.surface, unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant, focusedBorderColor = MaterialTheme.colorScheme.primary))
 }
 @Composable
 private fun SearchField(value: String, change: (String) -> Unit, hint: String) {
@@ -2404,7 +2404,7 @@ internal fun ProfileHero(
                 overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyMedium,
                 onTextLayout = { if (!bioExpanded) bioOverflows = it.hasVisualOverflow })
             if (bioOverflows || bioExpanded) TextButton(onClick = { bioExpanded = !bioExpanded }) {
-                Text(if (bioExpanded) "عرض أقل" else "عرض المزيد")
+                Text(if (bioExpanded) "عرض أقل" else uiText(com.example.R.string.ui_show_more))
             }
         }
         Surface(
@@ -3323,7 +3323,7 @@ internal fun RelaxiaLiveNow(
                         Column(Modifier.padding(13.dp),verticalArrangement=Arrangement.spacedBy(7.dp)){
                             Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(6.dp)){
                                 Icon(if(audio)Icons.Rounded.Mic else Icons.Rounded.Videocam,null,Modifier.size(17.dp),tint=MaterialTheme.colorScheme.primary)
-                                Text(if(audio)"غرفة صوتية" else "بث فيديو",fontSize=12.sp,fontWeight=FontWeight.SemiBold)
+                                Text(if(audio)uiText(com.example.R.string.ui_audio_room) else uiText(com.example.R.string.ui_video_broadcast),fontSize=12.sp,fontWeight=FontWeight.SemiBold)
                             }
                             Text(room.optString("title").ifBlank{"غرفة مباشرة"},fontSize=14.sp,fontWeight=FontWeight.SemiBold,maxLines=1,overflow=TextOverflow.Ellipsis)
                             Text("${room.publicAccountName("owner_name")} · ${room.optInt("viewers")} مشاهد",fontSize=11.sp,color=MaterialTheme.colorScheme.onSurfaceVariant,maxLines=1,overflow=TextOverflow.Ellipsis)

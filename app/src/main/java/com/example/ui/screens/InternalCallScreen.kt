@@ -283,19 +283,19 @@ internal fun CallWaitingCard(name:String,avatar:String,frame:Int,video:Boolean,s
                         LinearProgressIndicator(Modifier.fillMaxWidth(.38f).height(3.dp),color=colors.primary,trackColor=colors.surfaceVariant)
                     }
                     if(error.isNotBlank()) ReferenceStatusBanner(error,true)
-                    else Text(when{
+                    else Text(localizedAppNotice(when{
                         status=="ringing"->"لا يُشغّل الميكروفون أو الكاميرا حتى قبول المكالمة."
                         terminal->"يمكنك العودة إلى المحادثة."
                         status=="accepted"->"تم قبول الطلب. جارٍ تجهيز الوسائط؛ الاتصال لم يتأكد بعد."
                         else->"ننتظر التحقق من حالة المكالمة."
-                    },color=colors.onSurfaceVariant,textAlign=TextAlign.Center,style=MaterialTheme.typography.bodyMedium)
+                    }),color=colors.onSurfaceVariant,textAlign=TextAlign.Center,style=MaterialTheme.typography.bodyMedium)
                 }
             }
             if(canRetry)OutlinedButton(onRetry,Modifier.fillMaxWidth().heightIn(min=52.dp),shape=MaterialTheme.shapes.medium){Text(uiText(com.example.R.string.ui_retry))}
             Button(onEnd,Modifier.fillMaxWidth().heightIn(min=54.dp),shape=MaterialTheme.shapes.medium,
                 colors=ButtonDefaults.buttonColors(containerColor=if(terminal)colors.primary else colors.error,contentColor=if(terminal)colors.onPrimary else colors.onError)){
                 if(!terminal){Icon(Icons.Rounded.CallEnd,null,Modifier.size(22.dp));Spacer(Modifier.width(10.dp))}
-                Text(if(terminal)uiText(com.example.R.string.ui_call_back_chat) else "إنهاء المكالمة",textAlign=TextAlign.Center)
+                Text(if(terminal)uiText(com.example.R.string.ui_call_back_chat) else uiText(com.example.R.string.ui_call_end),textAlign=TextAlign.Center)
             }
         }
     }
@@ -307,7 +307,7 @@ private fun CallTypeBadge(video:Boolean,incoming:Boolean){
     Surface(shape=CircleShape,color=colors.primaryContainer,contentColor=colors.onPrimaryContainer){
         Row(Modifier.padding(horizontal=14.dp,vertical=9.dp),horizontalArrangement=Arrangement.spacedBy(8.dp),verticalAlignment=Alignment.CenterVertically){
             Icon(if(video)Icons.Rounded.Videocam else Icons.Rounded.Call,null,Modifier.size(18.dp))
-            Text(if(video)(if(incoming)"مكالمة فيديو واردة"else"مكالمة فيديو خاصة")else(if(incoming)"مكالمة صوتية واردة"else"مكالمة صوتية خاصة"),style=MaterialTheme.typography.labelLarge)
+            Text(if(video)(if(incoming)uiText(com.example.R.string.ui_incoming_video)else uiText(com.example.R.string.ui_private_video_call))else(if(incoming)uiText(com.example.R.string.ui_incoming_audio)else uiText(com.example.R.string.ui_private_voice_call)),style=MaterialTheme.typography.labelLarge)
         }
     }
 }
@@ -332,7 +332,7 @@ private fun CallStateBadge(label:String,terminal:Boolean,error:Boolean){
     val background=if(error)colors.errorContainer else if(terminal)colors.surfaceVariant else colors.primaryContainer
     val foreground=if(error)colors.onErrorContainer else if(terminal)colors.onSurfaceVariant else colors.onPrimaryContainer
     Surface(color=background,contentColor=foreground,shape=MaterialTheme.shapes.medium){
-        Text(label,Modifier.padding(horizontal=14.dp,vertical=9.dp).semantics{liveRegion=LiveRegionMode.Polite},
+        Text(localizedAppNotice(label),Modifier.padding(horizontal=14.dp,vertical=9.dp).semantics{liveRegion=LiveRegionMode.Polite},
             style=MaterialTheme.typography.titleMedium,fontWeight=FontWeight.SemiBold,textAlign=TextAlign.Center)
     }
 }

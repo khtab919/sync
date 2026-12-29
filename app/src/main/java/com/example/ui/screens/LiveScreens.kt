@@ -340,7 +340,7 @@ private fun liveError(e:Exception)=when(e.message){
                 ) {
                     Icon(Icons.Rounded.Add, null, Modifier.size(20.dp))
                     Spacer(Modifier.width(8.dp))
-                    Text(if (resumableHostRoom.isNotBlank()) "متابعة البث الحالي" else "ابدأ بث")
+                    Text(if (resumableHostRoom.isNotBlank()) uiText(com.example.R.string.ui_resume_live) else uiText(com.example.R.string.ui_start_live))
                 }
             }
             if (busy) item(key = "action_loading") { LuxuryLoadingStatus(uiText(com.example.R.string.ui_connecting_room)) }
@@ -427,7 +427,7 @@ private fun liveError(e:Exception)=when(e.message){
                 TextButton({enter(row)},enabled=!busy && (
                     !row.optBoolean("password_protected") || roomPassword.length>=4
                 )){
-                    Text(if(row.optBoolean("private"))"تأكيد الدخول وحجز المبلغ"
+                    Text(if(row.optBoolean("private"))uiText(com.example.R.string.ui_live_join_confirm)
                         else if(row.optString("mode")=="audio")"دخول الغرفة"else"مشاهدة")
                 }
             },
@@ -486,11 +486,11 @@ internal fun LiveRoomEndDialog(pending:Boolean,error:String,onCancel:()->Unit,on
         title={Text(uiText(com.example.R.string.ui_end_live))},
         text={Column(verticalArrangement=Arrangement.spacedBy(12.dp)){
             Text(uiText(com.example.R.string.ui_end_live_confirm))
-            if(pending)Text("جارٍ طلب إنهاء البث من الخادم…",modifier=Modifier.semantics{liveRegion=LiveRegionMode.Polite})
+            if(pending)Text(uiText(com.example.R.string.ui_live_end_wait),modifier=Modifier.semantics{liveRegion=LiveRegionMode.Polite})
             if(error.isNotBlank())Text(error,color=MaterialTheme.colorScheme.error,modifier=Modifier.semantics{liveRegion=LiveRegionMode.Polite})
         }},
         dismissButton={TextButton(onClick=onCancel,enabled=!pending){Text(uiText(com.example.R.string.ui_cancel))}},
-        confirmButton={Button(onClick=onConfirm,enabled=!pending,colors=ButtonDefaults.buttonColors(containerColor=MaterialTheme.colorScheme.error,contentColor=MaterialTheme.colorScheme.onError)){Text(if(pending)"جارٍ الإنهاء…" else uiText(com.example.R.string.ui_confirm))}}
+        confirmButton={Button(onClick=onConfirm,enabled=!pending,colors=ButtonDefaults.buttonColors(containerColor=MaterialTheme.colorScheme.error,contentColor=MaterialTheme.colorScheme.onError)){Text(if(pending)uiText(com.example.R.string.ui_live_ending) else uiText(com.example.R.string.ui_confirm))}}
     )
 }
 
@@ -1417,7 +1417,7 @@ private enum class HostSettingsPanel { Advanced, Paid, Invite }
                                 )
                             }
                             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                Text(if (audioOnly) "الميكروفون فقط" else "الكاميرا",
+                                Text(if (audioOnly) uiText(com.example.R.string.ui_mic_only) else uiText(com.example.R.string.ui_camera),
                                     style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                                 Text(
                                     if (audioOnly) "الكاميرا لا تُستخدم في الغرفة الصوتية."
@@ -1449,7 +1449,7 @@ private enum class HostSettingsPanel { Advanced, Paid, Invite }
                                     TextButton(
                                         onClick = { facingFront = !facingFront },
                                         modifier = Modifier.heightIn(min = 48.dp)
-                                    ) { Text(if (facingFront) "عرض الكاميرا الخلفية" else "عرض الكاميرا الأمامية") }
+                                    ) { Text(if (facingFront) uiText(com.example.R.string.ui_rear_camera) else uiText(com.example.R.string.ui_front_camera)) }
                                 } else {
                                     TextButton(
                                         onClick = {
@@ -1459,7 +1459,7 @@ private enum class HostSettingsPanel { Advanced, Paid, Invite }
                                         },
                                         enabled = !starting,
                                         modifier = Modifier.heightIn(min = 48.dp)
-                                    ) { Text(if (previewError.isNotBlank()) "إعادة محاولة المعاينة" else "معاينة الكاميرا") }
+                                    ) { Text(if (previewError.isNotBlank()) uiText(com.example.R.string.ui_retry_preview) else uiText(com.example.R.string.ui_camera_preview)) }
                                 }
                             }
                         }
@@ -1486,7 +1486,7 @@ private enum class HostSettingsPanel { Advanced, Paid, Invite }
                             if (retryReadiness != null) TextButton(
                                 onClick = retryReadiness, enabled = !checkingReadiness && !starting,
                                 modifier = Modifier.heightIn(min = 48.dp)
-                            ) { Text(if (checkingReadiness) "جارٍ التحقق…" else "إعادة التحقق", color = colors.onErrorContainer) }
+                            ) { Text(if (checkingReadiness) uiText(com.example.R.string.ui_checking_wait) else uiText(com.example.R.string.ui_recheck), color = colors.onErrorContainer) }
                         }
                     }
                 }
@@ -1507,12 +1507,12 @@ private enum class HostSettingsPanel { Advanced, Paid, Invite }
                 ) {
                     FilterChip(
                         selected = privateLive, enabled = !starting, onClick = { selectSettings(HostSettingsPanel.Paid) },
-                        label = { Text(if (privateLive) "دخول مدفوع: $price رصيد" else "دخول مدفوع") },
+                        label = { Text(if (privateLive) uiText(com.example.R.string.ui_paid_entry_price, price) else uiText(com.example.R.string.ui_paid_entry)) },
                         leadingIcon = { Icon(Icons.Rounded.AttachMoney, null, Modifier.size(16.dp)) }
                     )
                     FilterChip(
                         selected = inviteOnly, enabled = !starting, onClick = { selectSettings(HostSettingsPanel.Invite) },
-                        label = { Text(if (inviteOnly) "للمدعوين فقط (مفعّل)" else "للمدعوين فقط") },
+                        label = { Text(if (inviteOnly) uiText(com.example.R.string.ui_invite_only_enabled) else uiText(com.example.R.string.ui_invite_only)) },
                         leadingIcon = { Icon(Icons.Rounded.PersonAdd, null, Modifier.size(16.dp)) }
                     )
                     AssistChip(
@@ -1540,17 +1540,17 @@ private enum class HostSettingsPanel { Advanced, Paid, Invite }
                             )
                             when (panel) {
                                 HostSettingsPanel.Advanced -> {
-                                    Text(if (audioOnly) "المقاعد شاملة المضيف" else "عدد المتحدثين المسموح به:")
+                                    Text(if (audioOnly) uiText(com.example.R.string.ui_seats_host) else uiText(com.example.R.string.ui_speaker_count))
                                     FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                         (if (audioOnly) listOf("5","9","13") else listOf("1","2","4","6","12")).forEach { n ->
                                             FilterChip(selected = speakers == n, onClick = { onSpeakersChange(n) }, label = { Text(n) })
                                         }
                                     }
                                     OutlinedTextField(value=limit, onValueChange={onLimitChange(it.filter{c->c.isDigit()}.take(3))},
-                                        label={Text("أقصى عدد مشاهدين (حتى $maximumLimit)")}, modifier=Modifier.fillMaxWidth(),
+                                        label={Text(uiText(com.example.R.string.ui_max_viewers, maximumLimit))}, modifier=Modifier.fillMaxWidth(),
                                         singleLine=true, keyboardOptions=androidx.compose.foundation.text.KeyboardOptions(keyboardType=androidx.compose.ui.text.input.KeyboardType.Number))
                                     OutlinedTextField(value=minimum, onValueChange={onMinimumChange(it.filter{c->c.isDigit()}.take(4))},
-                                        label={Text("مدة استحقاق الخدمة بالثواني (30 فأكثر)")}, modifier=Modifier.fillMaxWidth(),
+                                        label={Text(uiText(com.example.R.string.ui_service_duration_seconds))}, modifier=Modifier.fillMaxWidth(),
                                         singleLine=true, keyboardOptions=androidx.compose.foundation.text.KeyboardOptions(keyboardType=androidx.compose.ui.text.input.KeyboardType.Number))
                                     Row(Modifier.fillMaxWidth(), verticalAlignment=Alignment.CenterVertically,
                                         horizontalArrangement=Arrangement.spacedBy(8.dp)) {
@@ -1591,7 +1591,7 @@ private enum class HostSettingsPanel { Advanced, Paid, Invite }
                             TextButton(
                                 onClick = { selectSettings(null) },
                                 modifier = Modifier.align(Alignment.End).heightIn(min = 48.dp)
-                            ) { Text(if (panel == HostSettingsPanel.Advanced) "تم" else "حفظ") }
+                            ) { Text(if (panel == HostSettingsPanel.Advanced) "تم" else uiText(com.example.R.string.ui_save)) }
                         }
                     }
                 }

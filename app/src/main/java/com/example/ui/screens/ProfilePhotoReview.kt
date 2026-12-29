@@ -51,5 +51,5 @@ internal fun ProfilePhotoDecisionDialog(deleting:Boolean, ready:Boolean,onCancel
                 style=MaterialTheme.typography.bodyMedium)
         }},
         confirmButton={TextButton(onClick=onConfirm,enabled=ready){Text(if(deleting)"تأكيد الحذف" else "تأكيد الصورة")}},
-        dismissButton={TextButton(onClick=onCancel){Text("إلغاء")}})
+        dismissButton={TextButton(onClick=onCancel){Text(uiText(com.example.R.string.ui_cancel))}})
 }
