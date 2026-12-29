@@ -741,3 +741,23 @@ class ReelPreference(models.Model):
     watch_seconds=models.PositiveIntegerField(default=0)
     class Meta:
         constraints=[models.UniqueConstraint(fields=['user','reel'],name='unique_reel_preference')]
+
+
+class FollowRequest(models.Model):
+    requester = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="outgoing_follow_requests")
+    recipient = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="incoming_follow_requests")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["requester", "recipient"], name="unique_pending_follow"),
+            models.CheckConstraint(condition=~Q(requester=models.F("recipient")), name="no_self_pending_follow"),
+        ]
+
+
+class PaymentGatewayConfig(models.Model):
+    provider = models.CharField(max_length=24, primary_key=True)
+    ciphertext = models.TextField(blank=True, editable=False)
+    enabled = models.BooleanField(default=False)
+    updated_at = models.DateTimeField(auto_now=True)
+    updated_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, null=True, editable=False)

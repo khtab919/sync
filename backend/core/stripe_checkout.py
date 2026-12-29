@@ -31,23 +31,25 @@ PAYMENT_EVENTS = {
 REVIEW_EVENTS = {'charge.refunded', 'charge.dispute.created', 'charge.dispute.closed'}
 
 
+from .gateway_vault import secret as gateway_secret, provider_enabled
+
 def configured():
     """Feature is opt-in; a configured account is not proof of Stripe approval."""
-    key = os.environ.get('STRIPE_SECRET_KEY', '').strip()
-    secret = os.environ.get('STRIPE_WEBHOOK_SECRET', '').strip()
+    key = gateway_secret('STRIPE_SECRET_KEY').strip()
+    secret = gateway_secret('STRIPE_WEBHOOK_SECRET').strip()
     return (
-        os.environ.get('STRIPE_ENABLED') == '1'
+        provider_enabled('stripe')
         and key.startswith(('sk_test_', 'sk_live_', 'rk_test_', 'rk_live_')) and len(key) > 12
         and secret.startswith('whsec_') and len(secret) > 12
     )
 
 
 def _live_mode():
-    return os.environ.get('STRIPE_SECRET_KEY', '').strip().startswith(('sk_live_', 'rk_live_'))
+    return gateway_secret('STRIPE_SECRET_KEY').strip().startswith(('sk_live_', 'rk_live_'))
 
 
 def _stripe_api_create(quote, request):
-    key = os.environ['STRIPE_SECRET_KEY'].strip()
+    key = gateway_secret('STRIPE_SECRET_KEY').strip()
     origin = request.build_absolute_uri('/').rstrip('/')
     fields = {
         'mode': 'payment',
@@ -195,7 +197,7 @@ def status(request, quote_id):
 
 
 def _verify_signature(payload, header):
-    secret = os.environ.get('STRIPE_WEBHOOK_SECRET', '').strip()
+    secret = gateway_secret('STRIPE_WEBHOOK_SECRET').strip()
     if not secret or len(payload) > 65536 or not isinstance(header, str):
         return False
     timestamp = None
@@ -284,7 +286,7 @@ def _review_charge(data, event_type):
 def webhook(request):
     if request.method != 'POST':
         return HttpResponse(status=405)
-    if not os.environ.get('STRIPE_WEBHOOK_SECRET', '').strip():
+    if not gateway_secret('STRIPE_WEBHOOK_SECRET').strip():
         return HttpResponse(status=503)
     if len(request.body) > 65536:
         return HttpResponse(status=413)

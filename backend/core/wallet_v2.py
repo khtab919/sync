@@ -23,6 +23,8 @@ from .views import endpoint, ApiError, text, amount, User
 from .mobile_admin import require_admin
 from .admin_security import event, scopes
 
+from .gateway_vault import secret as gateway_secret
+
 NETWORK_PATTERNS = {
     "usdttrc20": r"T[1-9A-HJ-NP-Za-km-z]{33}",
     "usdtbsc": r"0x[a-fA-F0-9]{40}",
@@ -128,7 +130,7 @@ def withdrawals(request):
 
 
 def _provider(path, payload, token=None):
-    headers = {"x-api-key": os.environ["NOWPAYMENTS_API_KEY"], "Content-Type": "application/json"}
+    headers = {"x-api-key": gateway_secret("NOWPAYMENTS_API_KEY"), "Content-Type": "application/json"}
     if token:
         headers["Authorization"] = "Bearer " + token
     req = Request("https://api.nowpayments.io/v1/" + path,
@@ -142,7 +144,7 @@ def _provider(path, payload, token=None):
 
 
 def _auth_token():
-    if not all(os.environ.get(k) for k in
+    if not all(gateway_secret(k) for k in
                ("NOWPAYMENTS_API_KEY", "NOWPAYMENTS_PAYOUT_EMAIL", "NOWPAYMENTS_PAYOUT_PASSWORD")):
         raise ApiError("payout_gateway_not_configured", 503)
     token = _provider("auth", {
@@ -234,7 +236,7 @@ def payouts(request):
         elif action == "dispatch":
             if row.status != "approved" or not valid_address(row.network, row.destination):
                 raise ApiError("invalid_payout_transition", 409)
-            if not all(os.environ.get(k) for k in
+            if not all(gateway_secret(k) for k in
                        ("NOWPAYMENTS_API_KEY", "NOWPAYMENTS_PAYOUT_EMAIL", "NOWPAYMENTS_PAYOUT_PASSWORD", "NOWPAYMENTS_IPN_SECRET")):
                 raise ApiError("payout_gateway_not_configured", 503)
             if wallet.reserved_cents < row.amount_cents:
@@ -294,7 +296,7 @@ def payouts(request):
 def payout_ipn(request):
     if request.method != "POST":
         return HttpResponse(status=405)
-    secret = os.environ.get("NOWPAYMENTS_IPN_SECRET", "")
+    secret = gateway_secret("NOWPAYMENTS_IPN_SECRET")
     if not secret:
         return JsonResponse({"error": "gateway_not_configured"}, status=503)
     if len(request.body) > 65536:

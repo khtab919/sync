@@ -15,12 +15,17 @@ from .views import endpoint,ApiError,text
 from .models import GatewayInvoice,TopUpQuote,Wallet
 
 
+from .gateway_vault import secret as gateway_secret, provider_enabled
+
+def credentials_ready():
+    return bool(gateway_secret('NOWPAYMENTS_API_KEY').strip() and gateway_secret('NOWPAYMENTS_IPN_SECRET').strip())
+
 def configured():
-    return bool(os.environ.get('NOWPAYMENTS_API_KEY','').strip() and os.environ.get('NOWPAYMENTS_IPN_SECRET','').strip())
+    return provider_enabled('nowpayments') and credentials_ready()
 
 
 def provider_request(path,body=None):
-    request=Request('https://api.nowpayments.io/v1/'+path,data=json.dumps(body,separators=(',',':')).encode() if body is not None else None,headers={'x-api-key':os.environ['NOWPAYMENTS_API_KEY'].strip(),'Content-Type':'application/json','Accept':'application/json'},method='POST' if body is not None else 'GET')
+    request=Request('https://api.nowpayments.io/v1/'+path,data=json.dumps(body,separators=(',',':')).encode() if body is not None else None,headers={'x-api-key':gateway_secret('NOWPAYMENTS_API_KEY').strip(),'Content-Type':'application/json','Accept':'application/json'},method='POST' if body is not None else 'GET')
     class NoRedirect(HTTPRedirectHandler):
         def redirect_request(self,*args,**kwargs):return None
     with build_opener(NoRedirect()).open(request,timeout=12) as response:
@@ -197,7 +202,7 @@ def apply_payment(data):
 @csrf_exempt
 def ipn(request):
     if request.method!='POST':return HttpResponse(status=405)
-    if not configured():return JsonResponse({'error':'gateway_not_configured'},status=503)
+    if not credentials_ready():return JsonResponse({'error':'gateway_not_configured'},status=503)
     if len(request.body)>65536:return HttpResponse(status=413)
     signature=request.headers.get('x-nowpayments-sig','')
     if not re.fullmatch('[0-9a-fA-F]{128}',signature):return HttpResponse(status=403)
@@ -205,7 +210,7 @@ def ipn(request):
         data=json.loads(request.body)
         if not isinstance(data,dict):raise ValueError()
         canonical=json.dumps(data,sort_keys=True,separators=(',',':'),ensure_ascii=False,allow_nan=False).encode()
-        expected=hmac.new(os.environ['NOWPAYMENTS_IPN_SECRET'].strip().encode(),canonical,hashlib.sha512).hexdigest()
+        expected=hmac.new(gateway_secret('NOWPAYMENTS_IPN_SECRET').strip().encode(),canonical,hashlib.sha512).hexdigest()
         if not hmac.compare_digest(expected,signature.lower()):return HttpResponse(status=403)
         apply_payment(data)
     except (ValueError,TypeError,InvalidOperation,IntegrityError):return JsonResponse({'error':'payment_validation_failed'},status=400)
@@ -217,7 +222,7 @@ def status(request,quote_id):
     invoice=GatewayInvoice.objects.select_related('quote').filter(quote_id=quote_id,quote__user=request.actor).first()
     if not invoice:raise ApiError('invoice_unavailable',404)
     details=None
-    if invoice.payment_id and not invoice.credited_at and configured():
+    if invoice.payment_id and not invoice.credited_at and credentials_ready():
         try:
             details=provider_request('payment/'+invoice.payment_id)
             invoice=apply_payment(details)

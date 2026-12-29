@@ -32,6 +32,9 @@ def endpoint(methods, authenticated=True):
                 response['Allow'] = ', '.join(methods)
                 return response
             try:
+                from .app_release import gate
+                update = gate(request)
+                if update is not None: return update
                 if authenticated:
                     # Only a private, server-created adapter can attach a web
                     # session marker; never accept this from headers or body.
@@ -135,6 +138,11 @@ def create_registered_user(p):
     if gender not in ('male','female'):raise ApiError('invalid_gender')
     modern='display_name' in p
     display_name=text(p,'display_name' if modern else 'username',2,100 if modern else 50)
+    from .ai_moderation import require_allowed
+    # Registration has no authenticated actor yet; moderate public names after
+    # syntax validation through a harmless synthetic audit identifier.
+    from types import SimpleNamespace
+    require_allowed(actor=SimpleNamespace(pk=0),surface="registration",texts=[display_name])
     if modern:
         username='member_'+secrets.token_hex(8)
     else:
@@ -221,6 +229,7 @@ def logout(request):
 def profile_json(user, viewer):
     profile = Profile.objects.get(user=user)
     from .public_presence import public_presence
+    from .follow_requests import pending
     identity = public_presence(user)
     return {
         'account_restricted':__import__('core.admin_security',fromlist=['blocked']).blocked(user,'ban') if user==viewer else False,
@@ -240,6 +249,7 @@ def profile_json(user, viewer):
         'service_count': Service.objects.filter(owner=user, approved=True, active=True).count(),
         'reel_count': Reel.objects.filter(owner=user, approved=True).count(),
         'following': Follow.objects.filter(user=viewer, creator=user).exists(),
+        'follow_pending': pending(viewer, user),
         'is_staff': user.is_staff if user == viewer else False,
         'is_admin': bool(__import__('core.admin_security',fromlist=['scopes']).scopes(user)) if user==viewer else False,
         'admin_permissions':__import__('core.admin_security',fromlist=['scopes']).scopes(user) if user==viewer else [],
@@ -309,6 +319,11 @@ def me(request):
         bio = text(p, 'bio', 0, 300) if 'bio' in p else profile.bio
         name = text(p, 'display_name', 1, 100) if 'display_name' in p else profile.display_name
         if handle!=request.actor.username and not name:name=request.actor.username
+        from .ai_moderation import require_allowed
+        require_allowed(actor=request.actor,surface="profile",
+            texts=[name if 'display_name' in p else '',bio if 'bio' in p else ''],
+            media=[media] if 'avatar_id' in p else [],
+            external_media=bool('avatar_url' in p and avatar_url and avatar_url != profile.avatar_url and 'avatar_id' not in p))
         profile.gender = p.get("gender", profile.gender)
         profile.bio, profile.display_name = bio, name
         profile.avatar_url = avatar_url
@@ -387,6 +402,10 @@ def services(request):
     if type(duration) is not int or not 1<=duration<=1440:raise ApiError('invalid_duration')
     terms=p.get('terms','')
     if not isinstance(terms,str) or len(terms)>600:raise ApiError('invalid_terms')
+    from .ai_moderation import require_allowed
+    require_allowed(actor=request.actor,surface="service",
+        texts=[p.get('title'),p.get('description'),terms],media=[media],
+        external_media=bool(image_url and media is None))
     from .publication import options,notify
     key=uuid.UUID(str(p['publish_key'])) if p.get('publish_key') else None
     with transaction.atomic():
@@ -449,10 +468,8 @@ def creator_detail(request, creator_id):
 
 @transaction.atomic
 def record_follow(actor, creator):
-    from .wallet_v2 import notice
-    _, created = Follow.objects.get_or_create(user=actor, creator=creator)
-    if created:
-        notice(creator, "متابع جديد", public_name(actor), "follow", actor.pk)
+    from .follow_requests import request_or_follow
+    request_or_follow(actor, creator)
 
 @endpoint(['POST'])
 def follow(request, creator_id):
@@ -467,7 +484,8 @@ def follow(request, creator_id):
     if enabled:
         record_follow(request.actor, creator)
     else:
-        Follow.objects.filter(user=request.actor, creator=creator).delete()
+        from .follow_requests import cancel
+        cancel(request.actor, creator)
     return JsonResponse(profile_json(creator, request.actor))
 
 @endpoint(['GET'])
@@ -662,6 +680,10 @@ def reels(request):
             raise ApiError('invalid_price_cents')
         caption=request.payload.get('caption','')
         if not isinstance(caption,str) or len(caption)>500:raise ApiError('invalid_caption')
+        from .ai_moderation import require_allowed
+        from .publication import cover
+        selected_cover=cover(request.payload,request.actor)
+        require_allowed(actor=request.actor,surface="reel",texts=[caption],media=[media,selected_cover])
         booking_service_id=request.payload.get('booking_service_id')
         if 'booking_service_id' in request.payload and (
             type(booking_service_id) is not int or booking_service_id <= 0 or not feature_enabled()
@@ -685,7 +707,6 @@ def reels(request):
                     raise ApiError('media_already_published',409)
                 return JsonResponse({'id':existing.pk,'status':'published'})
             from .publication import options,notify,cover
-            selected_cover=cover(request.payload,request.actor)
             preview=(_photo_preview(selected_cover or media) if price>0 else selected_cover)
             reel=Reel.objects.create(
                 owner=request.actor,media=media,booking_service=booking_service,
@@ -881,7 +902,10 @@ def reel_detail(request,reel_id):
         row.active=False;row.owner_only=False;row.save(update_fields=['active','owner_only'])
         return JsonResponse({'deleted':True})
     if set(request.payload)-{'caption','price_cents'}:raise ApiError('unsupported_reel_field')
-    if 'caption' in request.payload:row.caption=text(request.payload,'caption',0,500)
+    if 'caption' in request.payload:
+        row.caption=text(request.payload,'caption',0,500)
+        from .ai_moderation import require_allowed
+        require_allowed(actor=request.actor,surface="reel_edit",texts=[row.caption])
     if 'price_cents' in request.payload:
         value=request.payload['price_cents']
         if type(value) is not int or not 0<=value<=1000000:raise ApiError('invalid_price_cents')
@@ -914,5 +938,8 @@ def service_detail(request,service_id):
     if 'category' in p:
         if p['category'] not in ('خدمة','جلسة','منتج'):raise ApiError('invalid_category')
         row.category=p['category']
+    from .ai_moderation import require_allowed
+    if set(p)&{'title','description','terms'}:
+        require_allowed(actor=request.actor,surface="service_edit",texts=[row.title,row.description,row.terms])
     row.save(update_fields=['title','description','price_cents','duration_minutes','terms','category'])
     return JsonResponse(service_json(row,request.actor))

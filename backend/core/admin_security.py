@@ -78,7 +78,7 @@ def check_operation(request):
               (p == '/api/upload' and request.payload.get('purpose') in ('offer', 'reel'))):
             kind='store';feature='store'
         elif p=='/api/withdrawals':kind='withdrawals';feature='withdrawals'
-        elif p.startswith(('/api/topup','/api/nowpayments/invoices','/api/promotion/wheel')):feature='payments'
+        elif p.startswith(('/api/topup','/api/nowpayments/invoices','/api/nowpayments/direct','/api/stripe/checkout','/api/promotion/wheel')):feature='payments'
         if kind and blocked(request.actor,kind):raise ApiError('feature_restricted',403)
         if feature and AdminFeature.objects.filter(key=feature,enabled=False).exists():raise ApiError('feature_maintenance',503)
 

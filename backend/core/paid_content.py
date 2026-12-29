@@ -204,6 +204,8 @@ def paid_posts(request):
     if type(cost) is not int or not 0<=cost<=1000000:raise ApiError('invalid_price_cents')
     caption=request.payload.get('caption','')
     if not isinstance(caption,str) or len(caption)>500:raise ApiError('invalid_caption')
+    from .ai_moderation import require_allowed
+    require_allowed(actor=request.actor,surface="photo",texts=[caption],media=[media])
     with transaction.atomic():
         UploadedMedia.objects.select_for_update().get(pk=media.pk)
         existing=PaidPost.objects.filter(media=media).first()
@@ -235,7 +237,10 @@ def paid_post_detail(request,post_id):
         row.active=False;row.owner_only=False;row.save(update_fields=['active','owner_only'])
         return JsonResponse({'deleted':True})
     if set(request.payload)-{'caption','price_cents'}:raise ApiError('unsupported_post_field')
-    if 'caption' in request.payload:row.caption=text(request.payload,'caption',0,500)
+    if 'caption' in request.payload:
+        row.caption=text(request.payload,'caption',0,500)
+        from .ai_moderation import require_allowed
+        require_allowed(actor=request.actor,surface="photo_edit",texts=[row.caption])
     if 'price_cents' in request.payload:row.price_cents=amount(request.payload,'price_cents')
     row.save(update_fields=['caption','price_cents'])
     return JsonResponse({'item':post_json(row,request)})

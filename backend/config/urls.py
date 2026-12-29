@@ -23,3 +23,12 @@ urlpatterns += [path("web/",web_portal.portal,name="relaxia-web"),
     path("web/session-room/",web_full.room,name="relaxia-web-room")]
 
 urlpatterns += [path("api/messages/<int:peer_id>/request", views.message_request_decision), path("api/message-requests/count",views.message_request_count)]
+
+
+from core import app_release, follow_requests, gateway_vault
+urlpatterns += [
+    path("api/app-version", app_release.version),
+    path("api/admin/control/payment-gateways", gateway_vault.settings),
+    path("api/people/<int:account_id>", follow_requests.people),
+    path("api/follow-requests/<int:requester_id>", follow_requests.decide),
+]

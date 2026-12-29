@@ -32,7 +32,10 @@ def comments(request,kind,item_id):
     if request.method=="POST":
         from .admin_security import blocked
         if blocked(request.actor,"messages"):raise ApiError("feature_restricted",403)
-        PublicationComment.objects.create(kind=kind,item_id=item_id,user=request.actor,body=text(request.payload,"body",1,500))
+        body=text(request.payload,"body",1,500)
+        from .ai_moderation import require_allowed
+        require_allowed(actor=request.actor,surface="publication_comment",texts=[body])
+        PublicationComment.objects.create(kind=kind,item_id=item_id,user=request.actor,body=body)
     qs=PublicationComment.objects.filter(kind=kind,item_id=item_id,user__is_active=True).exclude(user_id__in=visible_owners(request.actor)).select_related("user__profile").order_by("-id")
     count=qs.count()
     rows=list(qs[:100])

@@ -220,6 +220,8 @@ def broadcasts(request):
         speakers = 9 if mode == 'audio' and requested_speakers not in (5, 9, 13) else requested_speakers
         names=p.get('invite_names',[])
         if not isinstance(names,list) or len(names)>100 or not all(isinstance(n,str) and 1<=len(n)<=100 for n in names):raise ApiError('invalid_invitations')
+        from .ai_moderation import require_allowed
+        require_allowed(actor=request.actor,surface="live_title",texts=[text(p,'title',2,120)])
         with transaction.atomic():
             User.objects.select_for_update().get(pk=request.actor.pk)
             from django.db import connection
@@ -412,6 +414,8 @@ def room_events(request,broadcast_id):
             if last and (timezone.now()-last.created_at).total_seconds()<row.chat_slow_seconds and request.actor.pk!=row.owner_id:
                 raise ApiError('room_slow_mode',429)
             if LiveComment.objects.filter(user=request.actor,created_at__gt=timezone.now()-timedelta(seconds=10)).count()>=5:raise ApiError('slow_down',429)
+            from .ai_moderation import require_allowed
+            require_allowed(actor=request.actor,surface="live_comment",texts=[body])
             LiveComment.objects.create(broadcast=row,user=request.actor,text=body)
         elif action=='like':LiveLike.objects.get_or_create(broadcast=row,user=request.actor)
         elif action=='audience_page':
@@ -441,14 +445,16 @@ def room_events(request,broadcast_id):
             if blocked(target,'ban') or UserBlock.objects.filter(Q(user=request.actor,blocked=target)|Q(user=target,blocked=request.actor)).exists():
                 raise ApiError('participant_unavailable',404)
             if request.payload.get('following') is False:
-                Follow.objects.filter(user=request.actor,creator=target).delete()
+                from .follow_requests import cancel
+                cancel(request.actor,target)
             else:
                 record_follow(request.actor,target)
         elif action=='follow':
             from .models import Follow
             if request.actor.pk==row.owner_id:raise ApiError('invalid_action')
             if request.payload.get('following') is False:
-                Follow.objects.filter(user=request.actor,creator=row.owner).delete()
+                from .follow_requests import cancel
+                cancel(request.actor,row.owner)
             else:
                 record_follow(request.actor,row.owner)
         elif action in ('report','report_user'):
