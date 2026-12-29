@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="call_error_permission">È necessaria l’autorizzazione al microfono e, per le videochiamate, anche alla fotocamera.</string>
+    <string name="call_error_status">Impossibile verificare lo stato della chiamata. Controlla la connessione.</string>
+    <string name="call_error_preparation">Impossibile preparare la chiamata. Riprova o torna alla conversazione.</string>
+    <string name="call_error_background">Impossibile avviare il servizio audio in background.</string>
+    <string name="call_error_engine">Il motore delle chiamate si è arrestato. Torna indietro e avvia una nuova chiamata.</string>
+    <string name="call_error_certificate">Il certificato di sicurezza del server non è valido. La connessione non è stata aperta.</string>
+    <string name="call_error_load">Impossibile caricare la schermata di chiamata. Controlla la connessione Internet.</string>
+    <string name="call_error_expiration">L’accesso alla chiamata è scaduto. Chiudila e richiama.</string>
+    <string name="call_error_origin">È stato bloccato un indirizzo di chiamata esterno al server.</string>
+</resources>

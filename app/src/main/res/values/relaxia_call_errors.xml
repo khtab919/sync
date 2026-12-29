@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="call_error_permission">يلزم السماح بالميكروفون، وبالكاميرا لمكالمة الفيديو.</string>
+    <string name="call_error_status">تعذّر التحقق من حالة المكالمة. تحقق من الاتصال.</string>
+    <string name="call_error_preparation">تعذّر تجهيز الاتصال. أعد المحاولة أو ارجع إلى المحادثة.</string>
+    <string name="call_error_background">تعذّر تشغيل خدمة الصوت في الخلفية.</string>
+    <string name="call_error_engine">توقّف محرك المكالمة. ارجع وابدأ مكالمة جديدة.</string>
+    <string name="call_error_certificate">شهادة أمان الخادم غير صالحة. لم يُفتح الاتصال.</string>
+    <string name="call_error_load">تعذّر تحميل شاشة الاتصال. تحقق من الإنترنت.</string>
+    <string name="call_error_expiration">انتهت صلاحية فتح المكالمة. أغلقها وأعد الاتصال.</string>
+    <string name="call_error_origin">رفض فتح عنوان اتصال غير تابع للخادم.</string>
+</resources>

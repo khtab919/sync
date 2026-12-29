@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="call_error_permission">Se necesita permiso para usar el micrófono y, en videollamadas, también la cámara.</string>
+    <string name="call_error_status">No se pudo comprobar el estado de la llamada. Comprueba tu conexión.</string>
+    <string name="call_error_preparation">No se pudo preparar la llamada. Inténtalo de nuevo o vuelve a la conversación.</string>
+    <string name="call_error_background">No se pudo iniciar el servicio de audio en segundo plano.</string>
+    <string name="call_error_engine">El motor de llamadas se detuvo. Vuelve atrás e inicia una nueva llamada.</string>
+    <string name="call_error_certificate">El certificado de seguridad del servidor no es válido. No se abrió la conexión.</string>
+    <string name="call_error_load">No se pudo cargar la pantalla de llamada. Comprueba tu conexión a Internet.</string>
+    <string name="call_error_expiration">El acceso a la llamada ha caducado. Ciérrala y vuelve a llamar.</string>
+    <string name="call_error_origin">Se bloqueó una dirección de llamada ajena al servidor.</string>
+</resources>

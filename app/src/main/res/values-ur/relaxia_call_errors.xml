@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="call_error_permission">مائیکروفون کی اجازت ضروری ہے، اور ویڈیو کال کے لیے کیمرے کی اجازت بھی۔</string>
+    <string name="call_error_status">کال کی حالت کی تصدیق نہیں ہو سکی۔ اپنا رابطہ چیک کریں۔</string>
+    <string name="call_error_preparation">کال کی تیاری نہیں ہو سکی۔ دوبارہ کوشش کریں یا گفتگو میں واپس جائیں۔</string>
+    <string name="call_error_background">پس منظر کی آڈیو سروس شروع نہیں ہو سکی۔</string>
+    <string name="call_error_engine">کال کا انجن رک گیا۔ واپس جا کر نئی کال شروع کریں۔</string>
+    <string name="call_error_certificate">سرور کا حفاظتی سرٹیفکیٹ درست نہیں۔ رابطہ نہیں کھولا گیا۔</string>
+    <string name="call_error_load">کال کی اسکرین لوڈ نہیں ہو سکی۔ انٹرنیٹ کا رابطہ چیک کریں۔</string>
+    <string name="call_error_expiration">کال تک رسائی کا وقت ختم ہو گیا ہے۔ کال بند کر کے دوبارہ ملائیں۔</string>
+    <string name="call_error_origin">سرور سے باہر کا کال ایڈریس روک دیا گیا۔</string>
+</resources>

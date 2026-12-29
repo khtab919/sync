@@ -15,6 +15,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
@@ -1022,19 +1023,23 @@ internal fun PublicationSuccess(mode:String,privatePost:Boolean,canView:Boolean,
 }
 
 @Composable
-private fun PublicationToggle(title:String,subtitle:String,checked:Boolean,enabled:Boolean,onChange:(Boolean)->Unit){
-    Row(Modifier.fillMaxWidth().heightIn(min=50.dp),verticalAlignment=Alignment.CenterVertically,
+internal fun PublicationToggle(title:String,subtitle:String,checked:Boolean,enabled:Boolean,onChange:(Boolean)->Unit){
+    // One semantic switch and a full-width hit area; the child is visual only.
+    Row(Modifier.fillMaxWidth().heightIn(min=50.dp)
+        .clip(RoundedCornerShape(12.dp))
+        .toggleable(value=checked, enabled=enabled, role=Role.Switch, onValueChange=onChange)
+        .testTag("publication-toggle"),verticalAlignment=Alignment.CenterVertically,
         horizontalArrangement=Arrangement.spacedBy(8.dp)){
         Column(Modifier.weight(1f)){
             Text(publishingUiLabel(title),fontWeight=FontWeight.Medium,style=MaterialTheme.typography.bodyMedium)
             if(subtitle.isNotBlank()) Text(subtitle,style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        Switch(checked,onChange,enabled=enabled)
+        Switch(checked,onCheckedChange=null,enabled=enabled)
     }
 }
 
 @Composable
-private fun PublishMediaPanel(selected:Boolean,pending:Boolean,isReel:Boolean,enabled:Boolean,preparing:Boolean,failed:Boolean,imageUrl:String,
+internal fun PublishMediaPanel(selected:Boolean,pending:Boolean,isReel:Boolean,enabled:Boolean,preparing:Boolean,failed:Boolean,imageUrl:String,
     onPick:()->Unit,onCamera:()->Unit,onRemove:()->Unit,localUri:String="",frame:android.graphics.Bitmap?=null,meta:String="",onPreview:(()->Unit)?=null){
     val colors=MaterialTheme.colorScheme
     val hasMedia=selected||pending
@@ -1055,14 +1060,18 @@ private fun PublishMediaPanel(selected:Boolean,pending:Boolean,isReel:Boolean,en
                 }
             }
             if(!hasMedia){
-                Box(Modifier.fillMaxWidth().height(164.dp).clip(RoundedCornerShape(18.dp)).background(colors.surfaceContainerLow)
+                Box(Modifier.fillMaxWidth().heightIn(min=164.dp).clip(RoundedCornerShape(18.dp)).background(colors.surfaceContainerLow)
+                    // The entire dashed media surface is the previously implied gallery action.
+                    // It is disabled during a pending write, just like the explicit button.
+                    .clickable(enabled=enabled, role=Role.Button, onClick=onPick)
+                    .testTag("studio-media-dropzone")
                     .drawBehind { drawRoundRect(colors.outlineVariant,cornerRadius=CornerRadius(18.dp.toPx()),
                         style=Stroke(1.dp.toPx(),pathEffect=PathEffect.dashPathEffect(floatArrayOf(12f,8f)))) },
                     contentAlignment=Alignment.Center){
-                    Column(horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(8.dp)){
+                    Column(Modifier.padding(16.dp),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(8.dp)){
                         Icon(if(isReel)Icons.Rounded.SmartDisplay else Icons.Rounded.PhotoCamera,null,Modifier.size(42.dp),tint=colors.primary)
-                        Text(if(isReel)uiText(com.example.R.string.ui_choose_video_phone) else uiText(com.example.R.string.ui_choose_photo_phone),fontWeight=FontWeight.Medium,color=colors.onSurface)
-                        Text(uiText(com.example.R.string.ui_no_upload_until_publish),style=MaterialTheme.typography.bodySmall,color=colors.onSurfaceVariant)
+                        Text(if(isReel)uiText(com.example.R.string.ui_choose_video_phone) else uiText(com.example.R.string.ui_choose_photo_phone),fontWeight=FontWeight.Medium,color=colors.onSurface,textAlign=TextAlign.Center)
+                        Text(uiText(com.example.R.string.ui_no_upload_until_publish),style=MaterialTheme.typography.bodySmall,color=colors.onSurfaceVariant,textAlign=TextAlign.Center)
                     }
                 }
             }

@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="call_error_permission">माइक्रोफ़ोन की अनुमति आवश्यक है और वीडियो कॉल के लिए कैमरे की अनुमति भी।</string>
+    <string name="call_error_status">कॉल की स्थिति जाँची नहीं जा सकी। अपना कनेक्शन जाँचें।</string>
+    <string name="call_error_preparation">कॉल तैयार नहीं हो सकी। फिर कोशिश करें या बातचीत पर लौटें।</string>
+    <string name="call_error_background">बैकग्राउंड ऑडियो सेवा शुरू नहीं हो सकी।</string>
+    <string name="call_error_engine">कॉल इंजन बंद हो गया। वापस जाकर नई कॉल शुरू करें।</string>
+    <string name="call_error_certificate">सर्वर का सुरक्षा प्रमाणपत्र अमान्य है। कनेक्शन नहीं खोला गया।</string>
+    <string name="call_error_load">कॉल स्क्रीन लोड नहीं हो सकी। इंटरनेट कनेक्शन जाँचें।</string>
+    <string name="call_error_expiration">कॉल की पहुँच समाप्त हो गई है। कॉल बंद करें और फिर से कॉल करें।</string>
+    <string name="call_error_origin">सर्वर से बाहर के कॉल पते को ब्लॉक किया गया।</string>
+</resources>

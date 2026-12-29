@@ -198,6 +198,15 @@ internal fun localizedAppNotice(value: String): String = when (value) {
     "تحقق من أرقام الحسابات العامة للمدعوين (5 أرقام)." -> uiText(com.example.R.string.ui_error_invited_id)
     "أُعيد مبلغ هذه الجلسة؛ لا يتاح دخولها بهذا الطلب." -> uiText(com.example.R.string.ui_error_admission_refund)
     "هذا الحساب غير مخوّل لبدء بث حاليًا." -> uiText(com.example.R.string.ui_error_live_not_allowed)
+    "يلزم السماح بالميكروفون، وبالكاميرا لمكالمة الفيديو." -> uiText(com.example.R.string.call_error_permission)
+    "تعذّر التحقق من حالة المكالمة. تحقق من الاتصال." -> uiText(com.example.R.string.call_error_status)
+    "تعذّر تجهيز الاتصال. أعد المحاولة أو ارجع إلى المحادثة." -> uiText(com.example.R.string.call_error_preparation)
+    "تعذّر تشغيل خدمة الصوت في الخلفية." -> uiText(com.example.R.string.call_error_background)
+    "توقّف محرك المكالمة. ارجع وابدأ مكالمة جديدة." -> uiText(com.example.R.string.call_error_engine)
+    "شهادة أمان الخادم غير صالحة. لم يُفتح الاتصال." -> uiText(com.example.R.string.call_error_certificate)
+    "تعذّر تحميل شاشة الاتصال. تحقق من الإنترنت." -> uiText(com.example.R.string.call_error_load)
+    "انتهت صلاحية فتح المكالمة. أغلقها وأعد الاتصال." -> uiText(com.example.R.string.call_error_expiration)
+    "رفض فتح عنوان اتصال غير تابع للخادم." -> uiText(com.example.R.string.call_error_origin)
     "شهادة أمان الخادم غير صالحة." -> uiText(com.example.R.string.ui_error_ssl)
     else -> value
 }

@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="call_error_permission">Необходимо разрешить доступ к микрофону, а для видеовызовов — и к камере.</string>
+    <string name="call_error_status">Не удалось проверить состояние вызова. Проверьте подключение.</string>
+    <string name="call_error_preparation">Не удалось подготовить вызов. Повторите попытку или вернитесь в чат.</string>
+    <string name="call_error_background">Не удалось запустить фоновую аудиослужбу.</string>
+    <string name="call_error_engine">Модуль звонков остановился. Вернитесь назад и начните новый вызов.</string>
+    <string name="call_error_certificate">Сертификат безопасности сервера недействителен. Соединение не открыто.</string>
+    <string name="call_error_load">Не удалось загрузить экран вызова. Проверьте подключение к интернету.</string>
+    <string name="call_error_expiration">Срок доступа к вызову истёк. Закройте вызов и позвоните снова.</string>
+    <string name="call_error_origin">Адрес вызова за пределами сервера заблокирован.</string>
+</resources>

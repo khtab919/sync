@@ -274,4 +274,19 @@ class RelaxiaLanguageTest {
         compose.onNodeWithText("خوش آمدید").assertExists()
         compose.runOnIdle { assertEquals("ur", chosen) }
     }
+
+    @Test fun privateCallErrorsUseSelectedLanguageWithoutChangingSecurityMessage() {
+        compose.setContent {
+            CompositionLocalProvider(LocalRelaxiaLanguage provides "de") {
+                MyApplicationTheme(layoutDirection = LayoutDirection.Ltr) {
+                    ReferenceStatusBanner("شهادة أمان الخادم غير صالحة. لم يُفتح الاتصال.", true)
+                }
+            }
+        }
+        compose.onNodeWithText("Das Sicherheitszertifikat des Servers ist ungültig. Es wurde keine Verbindung aufgebaut.").assertExists()
+        for (language in RelaxiaUiLanguages.keys) {
+            val c = relaxiaLocalizedContext(compose.activity, language)
+            assertTrue(c.getString(com.example.R.string.call_error_certificate).length > 20)
+        }
+    }
 }

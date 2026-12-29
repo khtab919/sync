@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="call_error_permission">L’autorisation du microphone est nécessaire, ainsi que celle de la caméra pour les appels vidéo.</string>
+    <string name="call_error_status">Impossible de vérifier l’état de l’appel. Vérifiez votre connexion.</string>
+    <string name="call_error_preparation">Impossible de préparer l’appel. Réessayez ou revenez à la conversation.</string>
+    <string name="call_error_background">Impossible de démarrer le service audio en arrière-plan.</string>
+    <string name="call_error_engine">Le moteur d’appel s’est arrêté. Revenez en arrière et lancez un nouvel appel.</string>
+    <string name="call_error_certificate">Le certificat de sécurité du serveur est invalide. La connexion n’a pas été ouverte.</string>
+    <string name="call_error_load">Impossible de charger l’écran d’appel. Vérifiez votre connexion Internet.</string>
+    <string name="call_error_expiration">L’accès à l’appel a expiré. Fermez l’appel et rappelez.</string>
+    <string name="call_error_origin">Une adresse d’appel extérieure au serveur a été bloquée.</string>
+</resources>

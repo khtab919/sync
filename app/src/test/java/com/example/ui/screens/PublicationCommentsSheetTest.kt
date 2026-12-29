@@ -49,7 +49,7 @@ class PublicationCommentsSheetTest {
                 }
             }
         }
-        compose.onNodeWithText("تعليق 1").performClick()
+        compose.onNodeWithTag("publication-comment-trigger").assertIsDisplayed().performClick()
         compose.onNodeWithTag("publication-comment-sheet").assertIsDisplayed()
         compose.waitUntil(10000){compose.onAllNodesWithText("تعليق أول").fetchSemanticsNodes().isNotEmpty()}
         compose.onNodeWithText("تعليق أول").assertIsDisplayed()

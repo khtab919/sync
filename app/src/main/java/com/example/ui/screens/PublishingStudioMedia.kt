@@ -24,6 +24,9 @@ import coil.request.ImageRequest
 import coil.request.CachePolicy
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import coil.compose.AsyncImage
 import com.example.data.api.ApiException
 import kotlinx.coroutines.Dispatchers
@@ -157,22 +160,77 @@ internal fun StudioLocalMedia(raw:String,reel:Boolean,frame:Bitmap?,modifier:Mod
     }
 }
 
+/** A local publishing preview may auto-start once after the user's explicit
+ * preview tap, but a delayed decoder callback must never start media after
+ * the Activity has been paused or after a previous playback attempt. */
+internal class StudioPreviewPlaybackGate(initiallyResumed:Boolean){
+    private var resumed=initiallyResumed
+    private var pendingAutoplay=true
+    fun resume(){resumed=true}
+    fun pause(){resumed=false;pendingAutoplay=false}
+    fun prepared():Boolean {
+        val start=resumed&&pendingAutoplay
+        pendingAutoplay=false
+        return start
+    }
+}
+
 @Composable
 internal fun StudioVideoPlayer(raw:String,start:Int,end:Int,modifier:Modifier=Modifier){
-    var error by remember(raw){mutableStateOf(false)}
-    var player by remember(raw){mutableStateOf<VideoView?>(null)}
+    val owner=LocalLifecycleOwner.current
+    val gate=remember(raw,owner){StudioPreviewPlaybackGate(owner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED))}
+    var error by remember(raw,owner){mutableStateOf(false)}
+    var player by remember(raw,owner){mutableStateOf<VideoView?>(null)}
+    var mediaControls by remember(raw,owner){mutableStateOf<MediaController?>(null)}
+    var prepared by remember(raw,owner){mutableStateOf(false)}
+    val currentStart by rememberUpdatedState(start)
+    DisposableEffect(owner,gate){
+        val observer=LifecycleEventObserver{_,event->
+            when(event){
+                Lifecycle.Event.ON_RESUME->gate.resume()
+                Lifecycle.Event.ON_PAUSE,Lifecycle.Event.ON_STOP->{
+                    gate.pause()
+                    player?.pause()
+                    mediaControls?.hide()
+                }
+                else->Unit
+            }
+        }
+        owner.lifecycle.addObserver(observer)
+        onDispose{
+            owner.lifecycle.removeObserver(observer)
+            gate.pause()
+            player?.pause()
+            mediaControls?.hide()
+        }
+    }
     if(error)Text(uiText(com.example.R.string.ui_studio_preview_error),color=MaterialTheme.colorScheme.error)
-    AndroidView(factory={ctx->VideoView(ctx).apply{
-        val controls=MediaController(ctx);controls.setAnchorView(this);setMediaController(controls)
-        setOnPreparedListener{seekTo(start*1000);this@apply.start();controls.show()}
-        setOnErrorListener{_,_,_->error=true;true}
-        setVideoURI(Uri.parse(raw));player=this
-    }},modifier=modifier,onReset=null,onRelease={it.stopPlayback();if(player===it)player=null})
-    LaunchedEffect(player,start,end){
+    // A changed draft must not retain the old AndroidView or decoder.
+    key(raw,owner){
+        AndroidView(factory={ctx->VideoView(ctx).apply{
+            val controls=MediaController(ctx);controls.setAnchorView(this);setMediaController(controls)
+            mediaControls=controls
+            setOnPreparedListener{
+                prepared=true
+                seekTo(currentStart.coerceIn(0,600)*1000)
+                if(gate.prepared()){this@apply.start();controls.show()}
+            }
+            setOnErrorListener{_,_,_->error=true;prepared=false;true}
+            setVideoURI(Uri.parse(raw));player=this
+        }},modifier=modifier,onReset=null,onRelease={
+            // Ignore delayed native callbacks from a released preview; hide any overlay.
+            it.setOnPreparedListener(null);it.setOnErrorListener(null)
+            val wasCurrent=player===it
+            if(wasCurrent){mediaControls?.hide();mediaControls=null;player=null;prepared=false}
+            it.stopPlayback()
+        })
+    }
+    LaunchedEffect(player,start,end,prepared){
         val view=player ?: return@LaunchedEffect
+        if(!prepared)return@LaunchedEffect
         while(true){
             kotlinx.coroutines.delay(250L)
-            if(end>0 && view.currentPosition>=end*1000){view.pause();view.seekTo(start*1000)}
+            if(end>0 && view.currentPosition>=end.coerceIn(0,600)*1000){view.pause();view.seekTo(start.coerceIn(0,600)*1000)}
         }
     }
 }

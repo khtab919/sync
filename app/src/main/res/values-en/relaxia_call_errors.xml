@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="call_error_permission">Microphone permission is required, and camera permission is required for video calls.</string>
+    <string name="call_error_status">Unable to check call status. Check your connection.</string>
+    <string name="call_error_preparation">Unable to prepare the call. Retry or return to the conversation.</string>
+    <string name="call_error_background">Unable to start the background audio service.</string>
+    <string name="call_error_engine">The call engine stopped. Go back and start a new call.</string>
+    <string name="call_error_certificate">The server security certificate is invalid. The connection was not opened.</string>
+    <string name="call_error_load">Unable to load the call screen. Check your internet connection.</string>
+    <string name="call_error_expiration">Call access has expired. Close the call and dial again.</string>
+    <string name="call_error_origin">A call address outside the server was blocked.</string>
+</resources>

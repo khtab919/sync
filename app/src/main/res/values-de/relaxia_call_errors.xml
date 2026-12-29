@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="call_error_permission">Mikrofonzugriff ist erforderlich, für Videoanrufe auch Kamerazugriff.</string>
+    <string name="call_error_status">Der Anrufstatus konnte nicht geprüft werden. Überprüfe deine Verbindung.</string>
+    <string name="call_error_preparation">Der Anruf konnte nicht vorbereitet werden. Versuche es erneut oder kehre zum Chat zurück.</string>
+    <string name="call_error_background">Der Audiodienst im Hintergrund konnte nicht gestartet werden.</string>
+    <string name="call_error_engine">Die Anruf-Engine wurde beendet. Gehe zurück und starte einen neuen Anruf.</string>
+    <string name="call_error_certificate">Das Sicherheitszertifikat des Servers ist ungültig. Es wurde keine Verbindung aufgebaut.</string>
+    <string name="call_error_load">Die Anrufansicht konnte nicht geladen werden. Überprüfe deine Internetverbindung.</string>
+    <string name="call_error_expiration">Der Anrufzugriff ist abgelaufen. Beende den Anruf und wähle erneut.</string>
+    <string name="call_error_origin">Eine Anrufadresse außerhalb des Servers wurde blockiert.</string>
+</resources>

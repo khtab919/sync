@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="call_error_permission">دسترسی به میکروفون و برای تماس تصویری، دسترسی به دوربین لازم است.</string>
+    <string name="call_error_status">بررسی وضعیت تماس ممکن نبود. اتصال خود را بررسی کنید.</string>
+    <string name="call_error_preparation">آماده‌سازی تماس ممکن نبود. دوباره تلاش کنید یا به گفتگو بازگردید.</string>
+    <string name="call_error_background">راه‌اندازی سرویس صدای پس‌زمینه ممکن نبود.</string>
+    <string name="call_error_engine">موتور تماس متوقف شد. بازگردید و تماس جدیدی آغاز کنید.</string>
+    <string name="call_error_certificate">گواهی امنیتی سرور معتبر نیست. اتصال باز نشد.</string>
+    <string name="call_error_load">بارگیری صفحه تماس ممکن نبود. اتصال اینترنت را بررسی کنید.</string>
+    <string name="call_error_expiration">مهلت دسترسی به تماس پایان یافته است. تماس را ببندید و دوباره تماس بگیرید.</string>
+    <string name="call_error_origin">نشانی تماس خارج از سرور مسدود شد.</string>
+</resources>

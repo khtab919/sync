@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="call_error_permission">Mikrofon izni, görüntülü aramalar için kamera izni de gereklidir.</string>
+    <string name="call_error_status">Arama durumu kontrol edilemedi. Bağlantınızı kontrol edin.</string>
+    <string name="call_error_preparation">Arama hazırlanamadı. Tekrar deneyin veya sohbete dönün.</string>
+    <string name="call_error_background">Arka plan ses hizmeti başlatılamadı.</string>
+    <string name="call_error_engine">Arama motoru durdu. Geri dönüp yeni bir arama başlatın.</string>
+    <string name="call_error_certificate">Sunucu güvenlik sertifikası geçersiz. Bağlantı açılmadı.</string>
+    <string name="call_error_load">Arama ekranı yüklenemedi. İnternet bağlantınızı kontrol edin.</string>
+    <string name="call_error_expiration">Arama erişiminin süresi doldu. Aramayı kapatıp tekrar arayın.</string>
+    <string name="call_error_origin">Sunucuya ait olmayan bir arama adresi engellendi.</string>
+</resources>
