@@ -7,6 +7,14 @@ def seed_stock(apps, schema_editor):
         key="relaxia-retail", defaults={"total_units": 1000000},
     )
 
+def unseed_unused_stock(apps, schema_editor):
+    Stock = apps.get_model("core", "CoinSaleInventory")
+    rows = Stock.objects.using(schema_editor.connection.alias)
+    # Undo an unused initial seed only; never drop an allocated inventory.
+    if rows.exclude(total_units=1000000, reserved_units=0, issued_units=0).exists():
+        raise RuntimeError("Retail inventory is no longer pristine; rollback requires an audited data preservation plan")
+    rows.filter(key="relaxia-retail").delete()
+
 class Migration(migrations.Migration):
     dependencies = [("core", "0053_reel_service_booking_review")]
     operations = [
@@ -23,6 +31,6 @@ class Migration(migrations.Migration):
                 models.CheckConstraint(condition=Q(total_units__gte=F("reserved_units")+F("issued_units")), name="coin_sale_stock_not_overallocated"),
             ]},
         ),
-        # Do not silently delete/reset inventory on rollback.
-        migrations.RunPython(seed_stock),
+        # Reverse only an unused, unchanged initial seed.
+        migrations.RunPython(seed_stock, unseed_unused_stock),
     ]
