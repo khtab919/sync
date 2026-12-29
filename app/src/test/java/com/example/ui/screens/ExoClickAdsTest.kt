@@ -63,6 +63,26 @@ class ExoClickAdsTest {
         assertNull(exoVastConsentCandidate("CsampleBase64.Asegment&gdpr=0"))
         assertFalse(EXO_CMP_TRANSPORT_VERIFIED)
     }
+    @Test fun nativeResponseOnlySingleSafeImageAndVendorLinks(){
+        fun item()=JSONObject().put("image","https://cdn.afcdn.net/library/test.jpg")
+            .put("url","https://s.magsrv.com/click.php?test=fixture")
+            .put("impression","https://s.magsrv.com/cimp.php?test=fixture")
+            .put("title","Fixture").put("description","Offline test").put("brand","Sample")
+        fun response(ad:JSONObject,zone:Int=EXO_HOME_ZONE,count:Int=1)=JSONObject().put("zones",
+            org.json.JSONArray().put(JSONObject().put("idzone",zone).put("type","native_ad")
+                .put("data",JSONObject().put("ad_items",org.json.JSONArray().apply{repeat(count){put(ad)}}))))
+        val ad=exoNativeCreative(response(item()))!!
+        assertEquals("Fixture",ad.title)
+        assertEquals("Sample",ad.brand)
+        assertNull(exoNativeCreative(null))
+        assertNull(exoNativeCreative(response(item(),zone=1)))
+        assertNull(exoNativeCreative(response(item(),count=0)))
+        assertNull(exoNativeCreative(response(item(),count=2)))
+        assertNull(exoNativeCreative(response(item().put("iframe_url","https://example.test"))))
+        assertNull(exoNativeCreative(response(item().put("impression","https://magsrv.com.evil.test/cimp.php"))))
+        assertNull(exoNativeCreative(response(item().put("image","http://cdn.afcdn.net/library/test.jpg"))))
+        assertNull(exoNativeCreative(response(item().put("brand",""))))
+    }
     @Test fun organicOrderAndFreeContentOnly(){
         val s=reelFeedSlots(20,emptyList(),6,setOf(6,12,18))
         assertEquals((0..19).toList(),s.filterIsInstance<ReelFeedSlot.Organic>().map{it.index})
