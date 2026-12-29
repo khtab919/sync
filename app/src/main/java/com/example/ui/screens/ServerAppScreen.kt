@@ -2624,7 +2624,7 @@ private fun formatReelTime(ms: Long): String {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun ReelItemView(
+internal fun ReelItemView(
     row: JSONObject,
     active: Boolean,
     onChat: () -> Unit,
@@ -2984,57 +2984,6 @@ private fun ReelItemView(
             )
         }
 
-        // Preview a scrub visually and issue a single seek on release. Seeking
-        // on every pointer movement repeatedly restarts network range requests.
-        if (active && !locked && !refreshing && refreshError == null && playbackError == null && !buffering) {
-            val fraction = seekPreview ?: if (durationMs > 0)
-                (positionMs.toFloat() / durationMs).coerceIn(0f, 1f) else 0f
-            val displayedMs = seekPreview?.let { (durationMs * it).toLong() } ?: positionMs
-            Row(
-                Modifier.align(Alignment.BottomCenter).fillMaxWidth()
-                    .padding(horizontal = 12.dp, vertical = 7.dp)
-                    .clip(RoundedCornerShape(22.dp))
-                    .background(Color(0xC00C1932)),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                IconButton(onClick = { isPlaying = !isPlaying }) {
-                    Icon(if (isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-                        if (isPlaying) "إيقاف مؤقت" else "تشغيل", tint = Color.White)
-                }
-                Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
-                    Slider(
-                        value = fraction,
-                        onValueChange = { seekPreview = it },
-                        onValueChangeFinished = {
-                            val target = seekPreview?.let { (durationMs * it).toLong() }
-                            if (target != null && durationMs > 0) {
-                                player?.seekTo(target)
-                                positionMs = target
-                            }
-                            seekPreview = null
-                        },
-                        enabled = durationMs > 0,
-                        modifier = Modifier.fillMaxWidth(),
-                        thumb = { Box(Modifier.size(8.dp).background(Color.White, CircleShape)) },
-                        track = { sliderState ->
-                            Box(Modifier.fillMaxWidth().height(2.dp).background(Color(0x556C93CF))) {
-                                Box(Modifier.fillMaxWidth(sliderState.value.coerceIn(0f, 1f))
-                                    .height(2.dp).background(Color(0xFFB2D1FF)))
-                            }
-                        }
-                    )
-                    if (durationMs > 0) Text(
-                        "${formatReelTime(displayedMs)} / ${formatReelTime(durationMs)}",
-                        Modifier.padding(bottom = 4.dp), color = Color(0xFFD7E5FA), fontSize = 10.sp
-                    )
-                }
-                IconButton(onClick = { muted = !muted }) {
-                    Icon(if (muted) Icons.Rounded.VolumeOff else Icons.Rounded.VolumeUp,
-                        if (muted) "تشغيل الصوت" else "كتم الصوت", tint = Color.White)
-                }
-            }
-        }
-
         if (showHeart) Icon(Icons.Rounded.Favorite, null, tint = Color(0xFFFF6B80),
             modifier = Modifier.align(Alignment.Center).size(92.dp))
 
@@ -3050,7 +2999,7 @@ private fun ReelItemView(
                 Box(contentAlignment = Alignment.Center) {
                     Icon(
                         imageVector = Icons.Rounded.PlayArrow,
-                        contentDescription = "تشغيل",
+                        contentDescription = uiText(com.example.R.string.reel_control_play),
                         tint = Color.White,
                         modifier = Modifier.size(34.dp)
                     )
@@ -3058,19 +3007,19 @@ private fun ReelItemView(
             }
         }
 
-        // Publisher Meta Overlay (Bottom Start)
-        Column(
-            modifier = Modifier
-                .align(Alignment.BottomStart)
-                .fillMaxWidth(0.72f)
-                .padding(start = 16.dp, end = 16.dp, bottom = 88.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp)
-        ) {
+        // One measured bottom stack: metadata and actions occupy disjoint
+        // widths, and the decoder transport uses its own measured row.
+        // No 88/90dp assumptions can overlap expanded translated controls.
+        ReelOverlayStack(
+            modifier=Modifier.align(Alignment.BottomCenter),
+            transportVisible=active && !locked && !refreshing && refreshError == null && playbackError == null && !buffering,
+            metadata={
+            val ownerProfileDescription=uiText(com.example.R.string.reel_control_owner_profile)
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                 modifier = Modifier.heightIn(min = 48.dp)
-                    .semantics { contentDescription = "فتح ملف صاحب الريل" }
+                    .semantics { contentDescription = ownerProfileDescription }
                     .clickable { onCreator(runCatching { player?.currentPosition }.getOrNull()?.coerceAtLeast(0L) ?: positionMs) }
             ) {
                 ReferenceAvatar(
@@ -3085,7 +3034,7 @@ private fun ReelItemView(
             }
             val caption = (row.opt("caption") as? String)?.trim().orEmpty()
             val title = bookingOffer?.optString("title") ?: caption
-            Text(bookingOffer?.optString("category") ?: "فيديو",
+            Text(bookingOffer?.optString("category") ?: uiText(com.example.R.string.ui_video),
                 color = Color(0xFFD7E5FA), fontSize = 12.sp, fontWeight = FontWeight.Medium)
             if (title.isNotBlank()) Text(title, color = Color.White, fontSize = 16.sp,
                 fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
@@ -3124,7 +3073,7 @@ private fun ReelItemView(
                     Text(if (bookingBusy) uiText(com.example.R.string.ui_checking) else uiText(com.example.R.string.ui_book_now), fontWeight = FontWeight.SemiBold)
                 }
             }
-            if (bookingError.isNotBlank()) Text(bookingError, color = Color(0xFFFFC5C5), fontSize = 12.sp)
+            if (bookingError.isNotBlank()) Text(localizedAppNotice(bookingError), color = Color(0xFFFFC5C5), fontSize = 12.sp)
             // Keep the avatar profile action without showing names over the video.
             if (viewerId > 0 && row.has("following") && row.optInt("owner_id") != viewerId && row.optInt("owner_id") > 0) {
                 OutlinedButton(
@@ -3150,18 +3099,9 @@ private fun ReelItemView(
                     contentPadding = PaddingValues(horizontal = 15.dp, vertical = 3.dp)
                 ) { Text(if (following) uiText(com.example.R.string.ui_following) else uiText(com.example.R.string.ui_follow), color = Color.White, fontSize = 12.sp) }
             }
-            if (followError.isNotBlank()) Text(followError, color = Color(0xFFFFC5C5), fontSize = 11.sp)
-        }
-
-        IconButton(onClick={if(active && bookingDetail==null){actions=true;actionError=""}},modifier=Modifier.align(Alignment.TopEnd).padding(top=12.dp,end=12.dp).size(48.dp).background(Color(0xDC101D37), CircleShape)){Icon(Icons.Rounded.MoreVert, uiText(com.example.R.string.ui_reel_options),tint=Color.White)}
-        // Floating Action Buttons (Bottom End)
-        Column(
-            modifier = Modifier
-                .align(Alignment.BottomEnd)
-                .padding(end = 12.dp, bottom = 90.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(9.dp)
-        ) {
+            if (followError.isNotBlank()) Text(localizedAppNotice(followError), color = Color(0xFFFFC5C5), fontSize = 11.sp)
+            },
+            actions={
             var commentCount by remember(row.optInt("id")) {
                 mutableStateOf(row.optLong("comment_count",-1).takeIf { it >= 0 })
             }
@@ -3174,7 +3114,7 @@ private fun ReelItemView(
                     modifier = Modifier.size(48.dp).background(Color(0xDC101D37), CircleShape)
                 ) {
                     Icon(if (liked) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
-                        if(row.optInt("owner_id")==viewerId)"عدد الإعجابات بريلزك" else "إعجاب بالريل", tint = if (liked) Color(0xFFFF6B80) else Color.White)
+                        if(row.optInt("owner_id")==viewerId) uiText(com.example.R.string.reel_control_own_likes) else uiText(com.example.R.string.reel_control_like), tint = if (liked) Color(0xFFFF6B80) else Color.White)
                 }
                 Text(likeCount.toString(), color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                 Text(if (row.optInt("owner_id") == viewerId) uiText(com.example.R.string.ui_likes) else uiText(com.example.R.string.ui_like), color = Color(0xFFE2EAFE), fontSize = 10.sp)
@@ -3192,7 +3132,7 @@ private fun ReelItemView(
                     Box(contentAlignment = Alignment.Center) {
                         Icon(
                             Icons.Rounded.ChatBubbleOutline,
-                            "محادثة",
+                            uiText(com.example.R.string.ui_chat),
                             tint = Color.White,
                             modifier = Modifier.size(20.dp)
                         )
@@ -3212,7 +3152,58 @@ private fun ReelItemView(
                 Spacer(Modifier.height(2.dp))
                 Text(uiText(com.example.R.string.ui_share),color=Color.White,fontSize=10.sp)
             }
-        }
+            },
+            transport={
+                // Preview a scrub visually and seek once on release.
+            val fraction = seekPreview ?: if (durationMs > 0)
+                (positionMs.toFloat() / durationMs).coerceIn(0f, 1f) else 0f
+            val displayedMs = seekPreview?.let { (durationMs * it).toLong() } ?: positionMs
+            Row(
+                Modifier.fillMaxWidth()
+                    .clip(RoundedCornerShape(22.dp))
+                    .background(Color(0xC00C1932)),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                IconButton(onClick = { isPlaying = !isPlaying }) {
+                    Icon(if (isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                        if (isPlaying) uiText(com.example.R.string.reel_control_pause) else uiText(com.example.R.string.reel_control_play), tint = Color.White)
+                }
+                Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Slider(
+                        value = fraction,
+                        onValueChange = { seekPreview = it },
+                        onValueChangeFinished = {
+                            val target = seekPreview?.let { (durationMs * it).toLong() }
+                            if (target != null && durationMs > 0) {
+                                player?.seekTo(target)
+                                positionMs = target
+                            }
+                            seekPreview = null
+                        },
+                        enabled = durationMs > 0,
+                        modifier = Modifier.fillMaxWidth(),
+                        thumb = { Box(Modifier.size(8.dp).background(Color.White, CircleShape)) },
+                        track = { sliderState ->
+                            Box(Modifier.fillMaxWidth().height(2.dp).background(Color(0x556C93CF))) {
+                                Box(Modifier.fillMaxWidth(sliderState.value.coerceIn(0f, 1f))
+                                    .height(2.dp).background(Color(0xFFB2D1FF)))
+                            }
+                        }
+                    )
+                    if (durationMs > 0) Text(
+                        "${formatReelTime(displayedMs)} / ${formatReelTime(durationMs)}",
+                        Modifier.padding(bottom = 4.dp), color = Color(0xFFD7E5FA), fontSize = 10.sp
+                    )
+                }
+                IconButton(onClick = { muted = !muted }) {
+                    Icon(if (muted) Icons.Rounded.VolumeOff else Icons.Rounded.VolumeUp,
+                        if (muted) uiText(com.example.R.string.reel_control_sound_on) else uiText(com.example.R.string.reel_control_sound_off), tint = Color.White)
+                }
+            }
+            }
+        )
+        IconButton(onClick={if(active && bookingDetail==null){actions=true;actionError=""}},modifier=Modifier.align(Alignment.TopEnd).padding(top=12.dp,end=12.dp).size(48.dp).background(Color(0xDC101D37), CircleShape)){Icon(Icons.Rounded.MoreVert, uiText(com.example.R.string.ui_reel_options),tint=Color.White)}
+
     }
 }
 

@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="reel_control_play">Воспроизвести</string>
+    <string name="reel_control_pause">Пауза</string>
+    <string name="reel_control_sound_on">Включить звук</string>
+    <string name="reel_control_sound_off">Выключить звук</string>
+    <string name="reel_control_owner_profile">Открыть профиль автора ролика</string>
+    <string name="reel_control_own_likes">Число отметок «Нравится» вашего ролика</string>
+    <string name="reel_control_like">Поставить отметку «Нравится» ролику</string>
+    <string name="reel_control_booking_unavailable">Услуга сейчас недоступна.</string>
+    <string name="reel_control_booking_check">Не удалось проверить услугу. Повторите попытку.</string>
+    <string name="reel_control_follow_error">Не удалось подписаться</string>
+</resources>

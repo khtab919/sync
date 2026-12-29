@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="reel_control_play">Oynat</string>
+    <string name="reel_control_pause">Duraklat</string>
+    <string name="reel_control_sound_on">Sesi aç</string>
+    <string name="reel_control_sound_off">Sesi kapat</string>
+    <string name="reel_control_owner_profile">Reels sahibinin profilini aç</string>
+    <string name="reel_control_own_likes">Reels videonuzun beğeni sayısı</string>
+    <string name="reel_control_like">Reels videosunu beğen</string>
+    <string name="reel_control_booking_unavailable">Hizmet şu anda kullanılamıyor.</string>
+    <string name="reel_control_booking_check">Hizmet doğrulanamadı. Tekrar deneyin.</string>
+    <string name="reel_control_follow_error">Takip edilemedi</string>
+</resources>

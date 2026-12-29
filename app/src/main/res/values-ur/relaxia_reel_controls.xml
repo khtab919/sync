@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="reel_control_play">چلائیں</string>
+    <string name="reel_control_pause">عارضی طور پر روکیں</string>
+    <string name="reel_control_sound_on">آواز بحال کریں</string>
+    <string name="reel_control_sound_off">آواز بند کریں</string>
+    <string name="reel_control_owner_profile">ریل بنانے والے کا پروفائل کھولیں</string>
+    <string name="reel_control_own_likes">آپ کی ریل کے لائکس کی تعداد</string>
+    <string name="reel_control_like">ریل پسند کریں</string>
+    <string name="reel_control_booking_unavailable">سروس فی الحال دستیاب نہیں۔</string>
+    <string name="reel_control_booking_check">سروس کی تصدیق نہیں ہو سکی۔ دوبارہ کوشش کریں۔</string>
+    <string name="reel_control_follow_error">فالو نہیں ہو سکا</string>
+</resources>

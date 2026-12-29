@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="reel_control_play">تشغيل</string>
+    <string name="reel_control_pause">إيقاف مؤقت</string>
+    <string name="reel_control_sound_on">تشغيل الصوت</string>
+    <string name="reel_control_sound_off">كتم الصوت</string>
+    <string name="reel_control_owner_profile">فتح ملف صاحب الريل</string>
+    <string name="reel_control_own_likes">عدد الإعجابات بريلزك</string>
+    <string name="reel_control_like">إعجاب بالريل</string>
+    <string name="reel_control_booking_unavailable">الخدمة غير متاحة حاليًا.</string>
+    <string name="reel_control_booking_check">تعذّر التحقق من الخدمة. أعد المحاولة.</string>
+    <string name="reel_control_follow_error">تعذّرت المتابعة</string>
+</resources>

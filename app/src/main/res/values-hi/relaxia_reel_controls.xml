@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="reel_control_play">चलाएँ</string>
+    <string name="reel_control_pause">रोकें</string>
+    <string name="reel_control_sound_on">आवाज़ चालू करें</string>
+    <string name="reel_control_sound_off">आवाज़ बंद करें</string>
+    <string name="reel_control_owner_profile">रील बनाने वाले की प्रोफ़ाइल खोलें</string>
+    <string name="reel_control_own_likes">आपकी रील के लाइक की संख्या</string>
+    <string name="reel_control_like">रील को लाइक करें</string>
+    <string name="reel_control_booking_unavailable">सेवा अभी उपलब्ध नहीं है।</string>
+    <string name="reel_control_booking_check">सेवा की पुष्टि नहीं हो सकी। फिर कोशिश करें।</string>
+    <string name="reel_control_follow_error">फ़ॉलो नहीं हो सका</string>
+</resources>

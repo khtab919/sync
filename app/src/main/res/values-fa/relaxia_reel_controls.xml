@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="reel_control_play">پخش</string>
+    <string name="reel_control_pause">توقف موقت</string>
+    <string name="reel_control_sound_on">فعال‌کردن صدا</string>
+    <string name="reel_control_sound_off">بی‌صدا کردن</string>
+    <string name="reel_control_owner_profile">باز کردن نمایه سازنده ریلز</string>
+    <string name="reel_control_own_likes">تعداد پسندهای ریلز شما</string>
+    <string name="reel_control_like">پسندیدن ریلز</string>
+    <string name="reel_control_booking_unavailable">خدمت در حال حاضر در دسترس نیست.</string>
+    <string name="reel_control_booking_check">بررسی خدمت ممکن نبود. دوباره تلاش کنید.</string>
+    <string name="reel_control_follow_error">دنبال کردن ممکن نبود</string>
+</resources>

@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="reel_control_play">Reproduzir</string>
+    <string name="reel_control_pause">Pausar</string>
+    <string name="reel_control_sound_on">Ativar som</string>
+    <string name="reel_control_sound_off">Silenciar</string>
+    <string name="reel_control_owner_profile">Abrir o perfil de quem criou o reel</string>
+    <string name="reel_control_own_likes">Número de gostos no teu reel</string>
+    <string name="reel_control_like">Gostar do reel</string>
+    <string name="reel_control_booking_unavailable">O serviço está indisponível de momento.</string>
+    <string name="reel_control_booking_check">Não foi possível verificar o serviço. Tenta novamente.</string>
+    <string name="reel_control_follow_error">Não foi possível seguir</string>
+</resources>

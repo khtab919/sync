@@ -86,10 +86,20 @@ jobs:
               assert set(cat)==set(call_catalogs['en']),lang
               assert all((n.text or '').strip() for n in cat.values()),lang
               print(lang, len(cat), 'call error keys verified')
+          reel_catalogs={}
+          for lang in files:
+              p=root/('values' if lang=='ar' else f'values-{lang}')/'relaxia_reel_controls.xml'
+              nodes=ET.parse(p).getroot().findall('string')
+              assert len(nodes)==10 and len({n.attrib['name'] for n in nodes})==10,(lang,len(nodes))
+              reel_catalogs[lang]={n.attrib['name']:n for n in nodes}
+          for lang,cat in reel_catalogs.items():
+              assert set(cat)==set(reel_catalogs['en']),lang
+              assert all((n.text or '').strip() for n in cat.values()),lang
+              print(lang, len(cat), 'reel control/error keys verified')
           PY
       - name: Test localized real login and resource switching without production network
         run: |
-          gradle :app:testDebugUnitTest --tests com.example.ui.screens.RelaxiaLanguageTest --tests com.example.ui.screens.ReferenceDesignTest --tests com.example.ui.screens.RelaxiaPrivacyPanelTest --tests com.example.ui.screens.StudioUxReviewTest --tests com.example.ui.screens.StudioRealtimeUxTest --tests com.example.ui.screens.PrivateCallRecoveryTest --tests com.example.ui.screens.PrivateCallVisualPresentationTest --tests com.example.ui.screens.LiveRoomEndDialogTest --tests com.example.ui.screens.PublicationCommentsSheetTest --tests com.example.ui.screens.StoreWalletVisualTest --tests com.example.ui.screens.WithdrawalFormTest --tests com.example.ui.screens.SponsorEligibilityAndPaymentStatusTest --tests com.example.data.api.CallAvailabilityErrorTest --tests com.example.ui.screens.LiveControlsRecoveryTest -PLAYALI_API_URL=https://qa.invalid -PRELAXIA_UNSIGNED_BUILD=true --no-daemon --stacktrace
+          gradle :app:testDebugUnitTest --tests com.example.ui.screens.RelaxiaLanguageTest --tests com.example.ui.screens.ReferenceDesignTest --tests com.example.ui.screens.RelaxiaPrivacyPanelTest --tests com.example.ui.screens.StudioUxReviewTest --tests com.example.ui.screens.StudioRealtimeUxTest --tests com.example.ui.screens.PrivateCallRecoveryTest --tests com.example.ui.screens.PrivateCallVisualPresentationTest --tests com.example.ui.screens.LiveRoomEndDialogTest --tests com.example.ui.screens.PublicationCommentsSheetTest --tests com.example.ui.screens.StoreWalletVisualTest --tests com.example.ui.screens.WithdrawalFormTest --tests com.example.ui.screens.SponsorEligibilityAndPaymentStatusTest --tests com.example.data.api.CallAvailabilityErrorTest --tests com.example.ui.screens.LiveControlsRecoveryTest --tests com.example.ui.screens.ReelOverlayLayoutTest -PLAYALI_API_URL=https://qa.invalid -PRELAXIA_UNSIGNED_BUILD=true --no-daemon --stacktrace
 
       - name: Verify all selected test suites completed with no failures or skips
         run: |
@@ -97,7 +107,7 @@ jobs:
           import pathlib, xml.etree.ElementTree as ET
           p=pathlib.Path('app/build/test-results/testDebugUnitTest')
           files=list(p.glob('TEST-*.xml'))
-          assert len(files)>=14, len(files)
+          assert len(files)>=15, len(files)
           count=0
           for file in files:
               t=ET.parse(file).getroot()

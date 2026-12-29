@@ -207,6 +207,9 @@ internal fun localizedAppNotice(value: String): String = when (value) {
     "تعذّر تحميل شاشة الاتصال. تحقق من الإنترنت." -> uiText(com.example.R.string.call_error_load)
     "انتهت صلاحية فتح المكالمة. أغلقها وأعد الاتصال." -> uiText(com.example.R.string.call_error_expiration)
     "رفض فتح عنوان اتصال غير تابع للخادم." -> uiText(com.example.R.string.call_error_origin)
+    "الخدمة غير متاحة حاليًا." -> uiText(com.example.R.string.reel_control_booking_unavailable)
+    "تعذّر التحقق من الخدمة. أعد المحاولة." -> uiText(com.example.R.string.reel_control_booking_check)
+    "تعذّرت المتابعة" -> uiText(com.example.R.string.reel_control_follow_error)
     "شهادة أمان الخادم غير صالحة." -> uiText(com.example.R.string.ui_error_ssl)
     else -> value
 }
