@@ -40,7 +40,7 @@ jobs:
               assert any(client['client_info']['android_client_info']['package_name']=='com.aistudio.layalilounge.x9m4kp' for client in data['client'])
               p.write_text(json.dumps(data))
           PY
-      - name: Verify all twelve locale catalogs cover the identical 891 resource keys
+      - name: Verify all twelve locale catalogs cover the identical 888 resource keys
         run: |
           python3 - <<'PY'
           import pathlib,re,xml.etree.ElementTree as ET
@@ -49,7 +49,7 @@ jobs:
           catalogs={}
           for lang,p in files.items():
               nodes=[n for n in ET.parse(p).getroot().findall('string') if n.attrib.get('name','').startswith('ui_')]
-              assert len(nodes)==891 and len({n.attrib['name'] for n in nodes})==891,(lang,len(nodes))
+              assert len(nodes)==888 and len({n.attrib['name'] for n in nodes})==888,(lang,len(nodes))
               catalogs[lang]={n.attrib['name']:n for n in nodes}
           baseline=catalogs['en']
           placeholders=re.compile(r'%(?:\d+\$)?(?:0\d+)?[sd]|%%')
@@ -65,7 +65,18 @@ jobs:
                   assert node.attrib.get('formatted')==baseline[key].attrib.get('formatted'),(lang,key,'format flag')
                   assert value.endswith('\\u0020')==ref.endswith('\\u0020'),(lang,key,'trailing whitespace')
               print(lang, len(cat), 'resource keys verified')
+          privacy_files={c:root/('values' if c=='ar' else f'values-{c}')/'relaxia_privacy.xml' for c in files}
+          privacy_catalogs={}
+          for lang,p in privacy_files.items():
+              nodes=[n for n in ET.parse(p).getroot().findall('string') if n.attrib.get('name','').startswith('privacy_')]
+              assert len(nodes)==26 and len({n.attrib['name'] for n in nodes})==26,(lang,len(nodes))
+              privacy_catalogs[lang]={n.attrib['name']:n for n in nodes}
+          for lang,cat in privacy_catalogs.items():
+              assert set(cat)==set(privacy_catalogs['en']),lang
+              for key,node in cat.items():
+                  assert (node.text or '').strip(),(lang,key,'empty privacy copy')
+              print(lang, len(cat), 'corrected privacy keys verified')
           PY
       - name: Test localized real login and resource switching without production network
         run: |
-          gradle :app:testDebugUnitTest --tests com.example.ui.screens.RelaxiaLanguageTest --tests com.example.ui.screens.ReferenceDesignTest -PLAYALI_API_URL=https://qa.invalid -PRELAXIA_UNSIGNED_BUILD=true --no-daemon --stacktrace
+          gradle :app:testDebugUnitTest --tests com.example.ui.screens.RelaxiaLanguageTest --tests com.example.ui.screens.ReferenceDesignTest --tests com.example.ui.screens.RelaxiaPrivacyPanelTest -PLAYALI_API_URL=https://qa.invalid -PRELAXIA_UNSIGNED_BUILD=true --no-daemon --stacktrace

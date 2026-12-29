@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="privacy_title">Privacidad y protección de datos</string>
+    <string name="privacy_controls_intro">Gestiona las cuentas bloqueadas, la seguridad de tu cuenta, los permisos del dispositivo y las denuncias.</string>
+    <string name="privacy_blocked_action">Gestionar cuentas bloqueadas</string>
+    <string name="privacy_account_action">Seguridad y eliminación de la cuenta</string>
+    <string name="privacy_report_action">Denunciar contenido o una cuenta</string>
+    <string name="privacy_permissions_action">Gestionar permisos de Android</string>
+    <string name="privacy_support_action">Contactar con soporte sobre privacidad</string>
+    <string name="privacy_permissions_unavailable">No se han podido abrir los ajustes de Android.</string>
+    <string name="privacy_ads_title">Publicidad de terceros</string>
+    <string name="privacy_ads_allowed">Se ha autorizado la publicidad para esta sesión.</string>
+    <string name="privacy_ads_not_allowed">No se ha autorizado la publicidad para esta sesión.</string>
+    <string name="privacy_ads_scope">Esta elección detiene la publicidad de terceros únicamente durante la sesión actual. No constituye un consentimiento permanente ni una verificación de edad.</string>
+    <string name="privacy_ads_stop">Desactivar los anuncios de terceros para esta sesión</string>
+    <string name="privacy_data_title">Datos que procesa la aplicación</string>
+    <string name="privacy_data_body">La aplicación procesa información de inicio de sesión y del perfil, publicaciones, mensajes y archivos adjuntos, interacciones, reservas, regalos y operaciones financieras. Los permisos de acceso a la cámara y al micrófono se utilizan para las llamadas, las transmisiones y las funciones que elijas; las notificaciones te mantienen al tanto de la actividad. Puedes gestionar los permisos en los ajustes de tu dispositivo.</string>
+    <string name="privacy_public_title">Contenido y visibilidad</string>
+    <string name="privacy_public_body">Los miembros que han iniciado sesión pueden ver el contenido al que tienen acceso. Elige los ajustes de publicación adecuados y bloquea las cuentas no deseadas. Se prohíben el contenido sexual explícito, la desnudez, el acoso, el fraude y la divulgación no autorizada de información de otras personas. Puedes denunciar contenido para que se revise; no garantizamos que todas las publicaciones se revisen antes de publicarse.</string>
+    <string name="privacy_providers_title">Proveedores de servicios</string>
+    <string name="privacy_providers_body">La aplicación utiliza Railway para el alojamiento de servidores, LiveKit para las transmisiones y las llamadas, y Firebase para las notificaciones y la sincronización. Los datos necesarios para las transacciones pueden enviarse al proveedor de pagos que hayas elegido. No envíes datos de tarjetas ni contraseñas por chat. Cuando esté disponible la publicidad de ExoClick y des tu consentimiento, podrá procesarse la información necesaria para mostrar y medir la publicidad.</string>
+    <string name="privacy_age_title">Edad y normas de uso</string>
+    <string name="privacy_age_body">La aplicación está destinada a personas adultas de 18 años o más. Confirmar la edad al registrarse es una declaración del usuario; no es una verificación independiente de la edad ni de la identidad.</string>
+    <string name="privacy_delete_title">Eliminación de la cuenta y conservación de datos</string>
+    <string name="privacy_delete_body">Puedes solicitar la eliminación de tu cuenta en Seguridad de la cuenta después de confirmar tu contraseña. Primero debes liquidar los saldos y las reservas y finalizar las transmisiones activas. La eliminación oculta tu perfil público y termina las sesiones, pero conserva los registros necesarios para las operaciones financieras, la revisión y la moderación. No garantiza el borrado inmediato de todos los registros.</string>
+    <string name="privacy_rights_title">Preguntas y tus derechos</string>
+    <string name="privacy_rights_body">Puedes editar tu perfil, gestionar los bloqueos y cambiar los permisos del dispositivo. Contacta con soporte para preguntar por tus datos o solicitar su acceso, rectificación o eliminación. Aún no se han publicado los plazos detallados de conservación.</string>
+    <string name="privacy_about_description">Un espacio para que las personas adultas descubran creadores y servicios y conecten mediante contenido no explícito.</string>
+</resources>

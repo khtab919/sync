@@ -888,7 +888,4 @@
     <string name="ui_review_experience">Descrivi la tua esperienza</string>
     <string name="ui_publish_review">Pubblica recensione</string>
     <string name="ui_verified_diacritic">Account verificato</string>
-    <string name="ui_privacy_title">La tua privacy e i tuoi confini vengono prima di tutto</string>
-    <string name="ui_about_description">Uno spazio arabofono per adulti dove scoprire i creatori e i loro servizi e comunicare con loro, con contenuti non espliciti e interfacce sobrie e chiare.</string>
-    <string name="ui_privacy_description">I dati del tuo account, i messaggi e le prenotazioni sono conservati sul server Relaxia. Sono vietati i contenuti sessuali espliciti, la nudità, le molestie e la condivisione dei dati altrui senza autorizzazione. I Reel sono disponibili per gli account registrati e i servizi vengono verificati prima di essere visualizzati. Non inserire dati di pagamento sensibili nelle chat.</string>
 </resources>

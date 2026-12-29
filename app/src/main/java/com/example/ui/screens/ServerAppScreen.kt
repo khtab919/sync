@@ -1910,9 +1910,27 @@ internal fun ServerAppScreenContent(baseUrl: String, testApi: LayaliApi? = null)
                             ReferenceRow(Icons.Rounded.Logout, uiText(R.string.ui_logout)) { perform { api.request("/api/logout", "POST", JSONObject().put("push_token",context.getSharedPreferences("relaxia_push",0).getString("token",""))); signedIn = false; reelProfileReturn = null; reelResumeId = 0; reelResumeMs = 0L; services = emptyList(); creators = emptyList(); rows = emptyList(); profile = JSONObject(); page = "" } }
                         } }
                         "من نحن", "سياسة الخصوصية" -> item { FormColumn {
-                            Text(if (screen == "من نحن") "Relaxia" else uiText(R.string.ui_privacy_title), style = MaterialTheme.typography.headlineLarge)
-                            Text(uiText(if (screen == "من نحن") R.string.ui_about_description else R.string.ui_privacy_description), style = MaterialTheme.typography.bodyLarge)
-                            if (screen == "من نحن") OfficialWebsiteRow()
+                            if (screen == "من نحن") {
+                                Text("Relaxia", style = MaterialTheme.typography.headlineLarge)
+                                Text(uiText(R.string.privacy_about_description),style=MaterialTheme.typography.bodyLarge)
+                                OfficialWebsiteRow()
+                            } else {
+                                val permissionError = uiText(R.string.privacy_permissions_unavailable)
+                                RelaxiaPrivacyPanel(
+                                    adsChoice = exoConsent,
+                                    onStopSessionAds = { exoConsent=false },
+                                    onBlocked = { open("الحسابات المحظورة") },
+                                    onAccount = { securityDialog=true },
+                                    onReport = { reportKind="reel"; reportId=""; reason=""; open("إرسال بلاغ") },
+                                    onSupport = { message=""; open("الدعم وخدمة العملاء") },
+                                    onPermissions = {
+                                        runCatching {
+                                            context.startActivity(Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                                                Uri.parse("package:"+context.packageName)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                                        }.onFailure { notice = permissionError }
+                                    }
+                                )
+                            }
                         } }
                         "الحجوزات" -> {
                             if (rows.isEmpty() && !loading && contentError.isBlank()) item { ReferenceEmpty(Icons.Rounded.ShoppingBag, uiText(com.example.R.string.ui_no_booking), uiText(com.example.R.string.ui_empty_booking_detail)); Box(Modifier.padding(horizontal = 24.dp)) { ReferencePrimary(uiText(com.example.R.string.ui_explore_services)) { tab = 2; back() } } }

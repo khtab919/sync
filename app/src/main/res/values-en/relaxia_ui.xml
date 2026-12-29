@@ -887,7 +887,4 @@
     <string name="ui_review_experience">Describe your experience</string>
     <string name="ui_publish_review">Publish review</string>
     <string name="ui_verified_diacritic">Verified account</string>
-    <string name="ui_privacy_title">Your privacy and boundaries come first</string>
-    <string name="ui_about_description">An Arabic-speaking space for adults to discover creators and their services and connect with them, with non-explicit content and calm, clear interfaces.</string>
-    <string name="ui_privacy_description">Your account data, messages and bookings are stored on the Relaxia server. Explicit sexual content, nudity, harassment and sharing other people’s data without permission are prohibited. Reels are available to registered accounts, and services are reviewed before they appear. Do not enter sensitive payment information in chats.</string>
 </resources>

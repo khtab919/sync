@@ -104,8 +104,8 @@ class RelaxiaLanguageTest {
         compose.onNodeWithText("Dunkelmodus").assertExists()
         compose.runOnIdle { assertEquals("de", preferences.getString("language", null)) }
         compose.onNodeWithText("Datenschutz und Inhaltsregeln").performScrollTo().performClick()
-        compose.onNodeWithText("Deine Privatsphäre und Grenzen stehen an erster Stelle").assertExists()
-        compose.onNodeWithText("Deine Kontodaten, Nachrichten und Buchungen", substring = true).assertExists()
+        compose.onNodeWithText("Datenschutz und Datensicherheit").assertExists()
+        compose.onNodeWithText("Die App verarbeitet Anmelde- und Profilinformationen", substring = true).assertExists()
         compose.onNodeWithContentDescription("Zurück").performClick()
         compose.onNodeWithContentDescription("Zurück").performClick()
         compose.onNodeWithText("Mein Konto").assertExists()

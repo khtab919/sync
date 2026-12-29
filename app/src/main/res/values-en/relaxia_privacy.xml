@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="privacy_title">Privacy and data protection</string>
+    <string name="privacy_controls_intro">Manage blocked accounts, account security, device permissions and reports.</string>
+    <string name="privacy_blocked_action">Manage blocked accounts</string>
+    <string name="privacy_account_action">Account security and deletion</string>
+    <string name="privacy_report_action">Report content or an account</string>
+    <string name="privacy_permissions_action">Manage Android permissions</string>
+    <string name="privacy_support_action">Contact support about privacy</string>
+    <string name="privacy_permissions_unavailable">Unable to open Android settings.</string>
+    <string name="privacy_ads_title">Third-party advertising</string>
+    <string name="privacy_ads_allowed">Advertising has been allowed for this session.</string>
+    <string name="privacy_ads_not_allowed">Advertising has not been allowed for this session.</string>
+    <string name="privacy_ads_scope">This choice stops third-party advertising for the current session only. It is not permanent consent or age verification.</string>
+    <string name="privacy_ads_stop">Stop third-party ads for this session</string>
+    <string name="privacy_data_title">Data the app processes</string>
+    <string name="privacy_data_body">The app processes login and profile information, publications, messages and attachments, interactions, bookings, gifts and financial operations. Camera and microphone permissions are used for calls, broadcasts and features you choose; notifications keep you informed about activity. You can manage permissions in your device settings.</string>
+    <string name="privacy_public_title">Content and visibility</string>
+    <string name="privacy_public_body">Signed-in members can view content available to them. Choose appropriate publication settings and block unwanted accounts. Explicit sexual content, nudity, harassment, fraud and unauthorized sharing of other people’s information are prohibited. You can report content for review; we do not guarantee pre-publication review of every post.</string>
+    <string name="privacy_providers_title">Service providers</string>
+    <string name="privacy_providers_body">The app uses Railway for server hosting, LiveKit for broadcasting and calls, and Firebase for notifications and synchronization. Data necessary for transactions may be sent to your selected payment provider. Do not send card information or passwords in chats. When ExoClick advertising is available and you opt in, information needed to display and measure advertising may be processed.</string>
+    <string name="privacy_age_title">Age and use policy</string>
+    <string name="privacy_age_body">The app is intended for adults aged 18 or older. Confirming age at registration is a user declaration; it is not independent age or identity verification.</string>
+    <string name="privacy_delete_title">Account deletion and retention</string>
+    <string name="privacy_delete_body">You can request account deletion in Account Security after confirming your password. You must settle balances and bookings and end active broadcasts first. Deletion hides your public profile and ends sessions while retaining records necessary for financial operations, review and moderation. It does not promise immediate erasure of all records.</string>
+    <string name="privacy_rights_title">Questions and your rights</string>
+    <string name="privacy_rights_body">You can edit your profile, manage blocks and change device permissions. Use support to ask about your data or request access, correction or deletion. Detailed retention periods have not yet been published.</string>
+    <string name="privacy_about_description">A space for adults to discover creators and services and connect through non-explicit content.</string>
+</resources>

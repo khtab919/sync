@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="privacy_title">Datenschutz und Datensicherheit</string>
+    <string name="privacy_controls_intro">Verwalte blockierte Konten, Kontosicherheit, Geräteberechtigungen und Meldungen.</string>
+    <string name="privacy_blocked_action">Blockierte Konten verwalten</string>
+    <string name="privacy_account_action">Kontosicherheit und Löschung</string>
+    <string name="privacy_report_action">Inhalte oder ein Konto melden</string>
+    <string name="privacy_permissions_action">Android-Berechtigungen verwalten</string>
+    <string name="privacy_support_action">Support zum Datenschutz kontaktieren</string>
+    <string name="privacy_permissions_unavailable">Android-Einstellungen konnten nicht geöffnet werden.</string>
+    <string name="privacy_ads_title">Werbung von Drittanbietern</string>
+    <string name="privacy_ads_allowed">Werbung wurde für diese Sitzung erlaubt.</string>
+    <string name="privacy_ads_not_allowed">Werbung wurde für diese Sitzung nicht erlaubt.</string>
+    <string name="privacy_ads_scope">Diese Auswahl stoppt Drittanbieterwerbung nur für die aktuelle Sitzung. Sie ist keine dauerhafte Einwilligung oder Altersprüfung.</string>
+    <string name="privacy_ads_stop">Drittanbieterwerbung für diese Sitzung stoppen</string>
+    <string name="privacy_data_title">Verarbeitete Daten</string>
+    <string name="privacy_data_body">Die App verarbeitet Anmelde- und Profilinformationen, Beiträge, Nachrichten und Anhänge, Interaktionen, Buchungen, Geschenke und Finanzvorgänge. Kamera und Mikrofon werden für Anrufe, Übertragungen und gewählte Funktionen genutzt. Benachrichtigungen informieren über Aktivitäten. Berechtigungen kannst du in den Geräteeinstellungen verwalten.</string>
+    <string name="privacy_public_title">Inhalte und Sichtbarkeit</string>
+    <string name="privacy_public_body">Angemeldete Mitglieder können für sie freigegebene Inhalte sehen. Wähle passende Veröffentlichungseinstellungen und blockiere unerwünschte Konten. Explizite sexuelle Inhalte, Nacktheit, Belästigung, Betrug und unerlaubte Weitergabe fremder Daten sind verboten. Inhalte können zur Prüfung gemeldet werden. Eine Prüfung jedes Beitrags vor der Veröffentlichung wird nicht garantiert.</string>
+    <string name="privacy_providers_title">Dienstleister</string>
+    <string name="privacy_providers_body">Die App nutzt Railway für Serverhosting, LiveKit für Übertragungen und Anrufe sowie Firebase für Benachrichtigungen und Synchronisierung. Für Transaktionen notwendige Daten können an deinen gewählten Zahlungsanbieter übermittelt werden. Teile keine Kartendaten oder Passwörter im Chat. Wenn ExoClick-Werbung verfügbar ist und du einwilligst, können Daten für Anzeige und Messung der Werbung verarbeitet werden.</string>
+    <string name="privacy_age_title">Alter und Nutzungsregeln</string>
+    <string name="privacy_age_body">Die App richtet sich an Erwachsene ab 18 Jahren. Die Altersbestätigung bei der Registrierung ist eine Selbstauskunft und keine unabhängige Alters- oder Identitätsprüfung.</string>
+    <string name="privacy_delete_title">Kontolöschung und Aufbewahrung</string>
+    <string name="privacy_delete_body">In der Kontosicherheit kannst du nach Passwortbestätigung die Kontolöschung beantragen. Zuerst müssen Guthaben und Buchungen abgewickelt sowie aktive Übertragungen beendet werden. Die Löschung verbirgt das öffentliche Profil und beendet Sitzungen. Erforderliche Aufzeichnungen für Finanzvorgänge, Prüfungen und Moderation bleiben erhalten. Eine sofortige Löschung sämtlicher Daten wird nicht zugesichert.</string>
+    <string name="privacy_rights_title">Fragen und deine Rechte</string>
+    <string name="privacy_rights_body">Du kannst dein Profil bearbeiten, Blockierungen und Geräteberechtigungen verwalten. Kontaktiere den Support bei Fragen zu deinen Daten oder um Zugang, Berichtigung oder Löschung zu beantragen. Detaillierte Aufbewahrungsfristen wurden noch nicht veröffentlicht.</string>
+    <string name="privacy_about_description">Ein Ort für Erwachsene, um Kreative und Dienstleistungen zu entdecken und sich über nicht explizite Inhalte auszutauschen.</string>
+</resources>

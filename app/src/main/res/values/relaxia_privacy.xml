@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="privacy_title">الخصوصية وحماية البيانات</string>
+    <string name="privacy_controls_intro">تحكّم في الحظر، وأمان حسابك، وأذونات هاتفك، والإبلاغ عن المحتوى.</string>
+    <string name="privacy_blocked_action">إدارة الحسابات المحظورة</string>
+    <string name="privacy_account_action">أمان الحساب وحذفه</string>
+    <string name="privacy_report_action">الإبلاغ عن محتوى أو حساب</string>
+    <string name="privacy_permissions_action">إدارة أذونات أندرويد</string>
+    <string name="privacy_support_action">التواصل مع الدعم بشأن الخصوصية</string>
+    <string name="privacy_permissions_unavailable">تعذر فتح إعدادات أندرويد.</string>
+    <string name="privacy_ads_title">إعلانات الطرف الثالث</string>
+    <string name="privacy_ads_allowed">تم السماح بالإعلانات لهذه الجلسة.</string>
+    <string name="privacy_ads_not_allowed">لم يتم السماح بالإعلانات لهذه الجلسة.</string>
+    <string name="privacy_ads_scope">هذا الخيار يوقف إعلانات الطرف الثالث في الجلسة الحالية فقط. لا يُعد موافقة دائمة ولا تحققاً من العمر.</string>
+    <string name="privacy_ads_stop">إيقاف إعلانات الطرف الثالث لهذه الجلسة</string>
+    <string name="privacy_data_title">البيانات التي يعالجها التطبيق</string>
+    <string name="privacy_data_body">تُعالج بيانات تسجيل الدخول والملف الشخصي والمنشورات، والرسائل والمرفقات، والتفاعلات والحجوزات والهدايا والعمليات المالية. تُستخدم أذونات الكاميرا والميكروفون للمكالمات والبث والميزات التي تختارها، والإشعارات لإبلاغك بالنشاط. يمكنك تعديل الأذونات في نظام الهاتف.</string>
+    <string name="privacy_public_title">المحتوى والظهور</string>
+    <string name="privacy_public_body">يمكن للأعضاء المسجلين مشاهدة المنشورات المتاحة لهم. اختر إعدادات النشر المناسبة واحظر الحسابات غير المرغوب فيها. يُمنع المحتوى الجنسي الصريح والعري والتحرش والاحتيال ونشر بيانات الآخرين دون إذن. يمكنك الإبلاغ عنه للمراجعة؛ لا نضمن مراجعة كل منشور قبل ظهوره.</string>
+    <string name="privacy_providers_title">مقدمو الخدمات</string>
+    <string name="privacy_providers_body">يستخدم التطبيق Railway لاستضافة الخادم، وLiveKit للبث والمكالمات، وFirebase للإشعارات والمزامنة. قد تُرسل البيانات اللازمة للمعاملات إلى مزود الدفع الذي تختاره. لا تُرسل معلومات بطاقتك أو كلمات المرور في المحادثات. عند إتاحة إعلانات ExoClick وموافقتك عليها، يمكن معالجة معلومات لازمة لعرض الإعلانات وقياسها.</string>
+    <string name="privacy_age_title">العمر وسياسة الاستخدام</string>
+    <string name="privacy_age_body">التطبيق مخصص للبالغين بعمر 18 عاماً فأكثر. تأكيد العمر عند التسجيل هو تصريح من المستخدم؛ ولا يثبت أن العمر أو الهوية قد جرى التحقق منهما بصورة مستقلة.</string>
+    <string name="privacy_delete_title">حذف الحساب والاحتفاظ بالبيانات</string>
+    <string name="privacy_delete_body">يمكن طلب حذف الحساب من قسم أمان الحساب بعد تأكيد كلمة المرور. يجب تسوية الرصيد والحجوزات وإنهاء البث النشط أولاً. يؤدي الحذف إلى إخفاء الملف العام وإنهاء الجلسات، مع الاحتفاظ بالسجلات اللازمة للعمليات المالية والمراجعة والإشراف. لا يَعِد هذا الإجراء بمحو فوري لجميع السجلات.</string>
+    <string name="privacy_rights_title">الاستفسارات وحقوقك</string>
+    <string name="privacy_rights_body">يمكن تعديل معلومات الملف، وإدارة الحظر، وتغيير أذونات الهاتف. استخدم الدعم للاستفسار عن بياناتك أو طلب الوصول إليها أو تصحيحها أو حذفها. مدة الاحتفاظ التفصيلية لم تُنشر بعد.</string>
+    <string name="privacy_about_description">مساحة للبالغين لاكتشاف صنّاع المحتوى وخدماتهم والتواصل بمحتوى غير صريح.</string>
+</resources>

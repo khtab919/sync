@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="privacy_title">Privacidade e proteção de dados</string>
+    <string name="privacy_controls_intro">Gerencie as contas bloqueadas, a segurança da conta, as permissões do dispositivo e as denúncias.</string>
+    <string name="privacy_blocked_action">Gerenciar contas bloqueadas</string>
+    <string name="privacy_account_action">Segurança e exclusão da conta</string>
+    <string name="privacy_report_action">Denunciar conteúdo ou uma conta</string>
+    <string name="privacy_permissions_action">Gerenciar permissões do Android</string>
+    <string name="privacy_support_action">Contatar o suporte sobre privacidade</string>
+    <string name="privacy_permissions_unavailable">Não foi possível abrir as configurações do Android.</string>
+    <string name="privacy_ads_title">Publicidade de terceiros</string>
+    <string name="privacy_ads_allowed">A publicidade foi autorizada para esta sessão.</string>
+    <string name="privacy_ads_not_allowed">A publicidade não foi autorizada para esta sessão.</string>
+    <string name="privacy_ads_scope">Esta escolha interrompe a publicidade de terceiros apenas durante a sessão atual. Não constitui consentimento permanente nem verificação de idade.</string>
+    <string name="privacy_ads_stop">Interromper a publicidade de terceiros nesta sessão</string>
+    <string name="privacy_data_title">Dados tratados pelo aplicativo</string>
+    <string name="privacy_data_body">O aplicativo trata informações de acesso e perfil, publicações, mensagens e anexos, interações, reservas, presentes e operações financeiras. As permissões de câmera e microfone são usadas para chamadas, transmissões ao vivo e recursos que você escolhe; as notificações mantêm você informado sobre as atividades. Você pode gerenciar as permissões nas configurações do dispositivo.</string>
+    <string name="privacy_public_title">Conteúdo e visibilidade</string>
+    <string name="privacy_public_body">Os membros que iniciaram sessão podem ver o conteúdo disponível para eles. Escolha configurações de publicação adequadas e bloqueie contas indesejadas. São proibidos conteúdos sexualmente explícitos, nudez, assédio, fraude e compartilhamento não autorizado de informações de outras pessoas. Você pode denunciar conteúdos para análise; não garantimos a análise de todas as publicações antes de serem publicadas.</string>
+    <string name="privacy_providers_title">Prestadores de serviços</string>
+    <string name="privacy_providers_body">O aplicativo utiliza Railway para hospedagem do servidor, LiveKit para transmissões ao vivo e chamadas e Firebase para notificações e sincronização. Os dados necessários para as transações podem ser enviados ao prestador de serviços de pagamento que você escolher. Não envie dados de cartões nem senhas nas conversas. Quando a publicidade da ExoClick estiver disponível e você optar por autorizá-la, poderão ser tratadas informações necessárias para exibir e medir a publicidade.</string>
+    <string name="privacy_age_title">Idade e regras de utilização</string>
+    <string name="privacy_age_body">O aplicativo destina-se a adultos com 18 anos ou mais. A confirmação da idade no cadastro é uma declaração do usuário; não constitui verificação independente da idade nem da identidade.</string>
+    <string name="privacy_delete_title">Exclusão da conta e retenção de dados</string>
+    <string name="privacy_delete_body">Você pode solicitar a exclusão da conta em Segurança da conta após confirmar sua senha. Primeiro, é necessário regularizar saldos e reservas e encerrar as transmissões ativas. A exclusão oculta seu perfil público e encerra as sessões, preservando os registros necessários para operações financeiras, análise e moderação. Ela não garante o apagamento imediato de todos os registros.</string>
+    <string name="privacy_rights_title">Perguntas e seus direitos</string>
+    <string name="privacy_rights_body">Você pode editar seu perfil, gerenciar bloqueios e alterar as permissões do dispositivo. Entre em contato com o suporte para obter informações sobre seus dados ou solicitar acesso, correção ou exclusão. Os prazos detalhados de retenção ainda não foram publicados.</string>
+    <string name="privacy_about_description">Um espaço para adultos descobrirem criadores e serviços e se conectarem por meio de conteúdo não explícito.</string>
+</resources>
