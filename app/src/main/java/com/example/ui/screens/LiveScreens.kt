@@ -28,6 +28,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
@@ -318,7 +319,7 @@ private fun liveError(e:Exception)=when(e.message){
     Scaffold(topBar = {
         CenterAlignedTopAppBar(
             title = { Text(uiText(com.example.R.string.ui_live_and_rooms), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold) },
-            navigationIcon = { IconButton(back) { Icon(Icons.Rounded.ArrowForward, uiText(com.example.R.string.ui_back)) } },
+            navigationIcon = { IconButton(back) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, uiText(com.example.R.string.ui_back)) } },
             actions = { IconButton(buy) { Icon(Icons.Rounded.AccountBalanceWallet, uiText(com.example.R.string.ui_balance)) } },
             colors = TopAppBarDefaults.centerAlignedTopAppBarColors(containerColor = MaterialTheme.colorScheme.background)
         )

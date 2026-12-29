@@ -1,0 +1,56 @@
+name: Relaxia native studio interaction review
+on:
+  push:
+    branches: [review/relaxia-studio-ux-audit-20261229]
+permissions:
+  contents: read
+jobs:
+  test-only:
+    if: github.ref == 'refs/heads/review/relaxia-studio-ux-audit-20261229'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          java-version: '21'
+          distribution: temurin
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '9.3.1'
+      - name: Prepare Android SDK licenses and standard app inputs
+        run: |
+          export ANDROID_SDK_ROOT="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+          mkdir -p "$ANDROID_SDK_ROOT/licenses"
+          if [ -x "$ANDROID_SDK_ROOT/cmdline-tools/latest/bin/sdkmanager" ]; then
+            yes | "$ANDROID_SDK_ROOT/cmdline-tools/latest/bin/sdkmanager" --licenses || true
+          fi
+          test -f .env || cp .env.example .env
+          # Reuse the already-committed public Android Firebase client configuration
+          # (not a key store, not a server credential), without duplicating it.
+          python3 - <<'PY'
+          import json, pathlib, re, textwrap
+          p=pathlib.Path('app/google-services.json')
+          if not p.exists():
+              source=pathlib.Path('.github/workflows/build-apk.yml').read_text()
+              match=re.search(r"cat << 'EOF' > app/google-services\.json\n(.*?)^          EOF$", source, re.M|re.S)
+              assert match, 'standard public Firebase client metadata missing'
+              data=json.loads(textwrap.dedent(match.group(1)))
+              assert any(client['client_info']['android_client_info']['package_name']=='com.aistudio.layalilounge.x9m4kp' for client in data['client'])
+              p.write_text(json.dumps(data))
+          PY
+      - name: Test studio interactions and existing localization without production network
+        run: |
+          gradle :app:testDebugUnitTest --tests com.example.ui.screens.RelaxiaLanguageTest --tests com.example.ui.screens.ReferenceDesignTest --tests com.example.ui.screens.StudioUxReviewTest -PLAYALI_API_URL=https://qa.invalid -PRELAXIA_UNSIGNED_BUILD=true --no-daemon --stacktrace
+
+      - name: Verify studio-specific tests completed without skips
+        run: |
+          python3 - <<'PY'
+          import pathlib, xml.etree.ElementTree as ET
+          p=pathlib.Path('app/build/test-results/testDebugUnitTest/TEST-com.example.ui.screens.StudioUxReviewTest.xml')
+          t=ET.parse(p).getroot()
+          assert int(t.attrib['tests']) == 6
+          assert all(int(t.attrib[k]) == 0 for k in ('failures','errors','skipped'))
+          print('Verified six studio tests with no failures, errors or skips.')
+          PY
