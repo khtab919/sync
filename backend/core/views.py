@@ -809,20 +809,40 @@ def reports(request):
     p = request.payload
     kind = text(p, 'target_type', 1, 32)
     target_id = amount(p, 'target_id')
-    model = {'service': Service, 'reel': Reel, 'user': User, 'message': Message}.get(kind)
+    from .models import PaidPost
+    model = {'service': Service, 'reel': Reel, 'photo': PaidPost, 'user': User, 'message': Message}.get(kind)
     if model is None:
         raise ApiError('invalid_target')
+    reason = text(p, 'reason', 3, 500)
     queryset = model.objects.filter(pk=target_id)
     if model is Message:
         queryset = queryset.filter(Q(sender=request.actor) | Q(recipient=request.actor))
-    elif model is Reel:
-        from .models import ReelPreference
-        queryset = queryset.filter(active=True,approved=True,owner_only=False,owner__is_active=True)
+    if kind in ('service', 'reel', 'photo'):
+        # Reporting a guessable identifier must not disclose whether another
+        # user's private, hidden, blocked or removed publication exists.
+        queryset = queryset.filter(active=True, owner_only=False, owner__is_active=True)
         queryset = queryset.exclude(owner=request.actor).exclude(owner_id__in=visible_owners(request.actor))
-        queryset = queryset.exclude(pk__in=ReelPreference.objects.filter(user=request.actor,hidden=True).values('reel_id'))
+        if kind != 'photo':
+            queryset = queryset.filter(approved=True)
+        if kind == 'service':
+            queryset = queryset.exclude(category='كورس')
+        if kind == 'reel':
+            from .models import ReelPreference
+            queryset = queryset.exclude(pk__in=ReelPreference.objects.filter(user=request.actor, hidden=True).values('reel_id'))
+        with transaction.atomic():
+            # Serialize reports only for this reporter, so retries cannot
+            # create multiple unresolved reports for the same publication.
+            User.objects.select_for_update().get(pk=request.actor.pk)
+            if not queryset.exists():
+                raise ApiError('target_unavailable', 404)
+            existing = Report.objects.filter(reporter=request.actor, target_type=kind, target_id=target_id, resolved=False).order_by('pk').first()
+            if existing:
+                return JsonResponse({'id': existing.pk}, status=200)
+            report = Report.objects.create(reporter=request.actor, target_type=kind, target_id=target_id, reason=reason)
+            return JsonResponse({'id': report.pk}, status=201)
     if not queryset.exists():
         raise ApiError('target_unavailable', 404)
-    report = Report.objects.create(reporter=request.actor, target_type=kind, target_id=target_id, reason=text(p, 'reason', 3, 500))
+    report = Report.objects.create(reporter=request.actor, target_type=kind, target_id=target_id, reason=reason)
     return JsonResponse({'id': report.pk}, status=201)
 
 @endpoint(['GET'])

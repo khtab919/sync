@@ -678,6 +678,43 @@ class MobileAdministrationTests(TestCase):
         self.assertEqual(Wallet.objects.get(user=self.user).balance_cents,wallet_before)
         self.assertTrue(LogEntry.objects.filter(user=self.admin, object_id=str(public.pk), change_message__contains='hidden public photo').exists())
 
+    def test_publication_report_is_visibility_scoped_and_photo_reports_are_deduplicated(self):
+        from .models import Report, PaidPost, UploadedMedia, UserBlock
+        owner=get_user_model().objects.create_user('moderation-author', 'moderation-author@example.com', 'test-only-password')
+        Profile.objects.create(user=owner)
+        def photo(**kwargs):
+            media=UploadedMedia.objects.create(owner=owner,purpose='paid_photo',file='synthetic.jpg',mime='image/jpeg',size=1)
+            preview=UploadedMedia.objects.create(owner=owner,purpose='paid_preview',file='synthetic.jpg',mime='image/jpeg',size=1)
+            return PaidPost.objects.create(owner=owner,media=media,preview=preview,price_cents=10,**kwargs)
+        public=photo()
+        private=photo(owner_only=True,active=False)
+        removed=photo(active=False)
+        service=Service.objects.create(owner=owner,title='Public offer',price_cents=10,active=True,approved=True)
+        hidden=Service.objects.create(owner=owner,title='Hidden offer',price_cents=10,active=True,approved=False)
+        def report(kind, obj):
+            return self.call('/api/reports',{'target_type':kind,'target_id':obj.pk,'reason':'Review this publication'},token=self.user_token)
+        self.assertEqual(report('photo',private).status_code,404)
+        self.assertEqual(report('photo',removed).status_code,404)
+        self.assertEqual(report('service',hidden).status_code,404)
+        first=report('photo',public)
+        self.assertEqual(first.status_code,201)
+        repeat=report('photo',public)
+        self.assertEqual(repeat.status_code,200)
+        self.assertEqual(first.json()['id'],repeat.json()['id'])
+        self.assertEqual(Report.objects.filter(target_type='photo', target_id=public.pk).count(),1)
+        self.assertEqual(report('service',service).status_code,201)
+        self.assertEqual(report('service',service).status_code,200)
+        # A new report after an adjudication is possible; prior evidence stays.
+        Report.objects.filter(pk=first.json()['id']).update(resolved=True)
+        self.assertEqual(report('photo',public).status_code,201)
+        UserBlock.objects.create(user=self.user, blocked=owner)
+        self.assertEqual(report('photo',public).status_code,404)
+        self.assertEqual(report('service',service).status_code,404)
+        public.refresh_from_db()
+        service.refresh_from_db()
+        self.assertTrue(public.active)
+        self.assertTrue(service.active and service.approved)
+
     def test_console_created_admin_can_login_without_existing_profile(self):
         Profile.objects.filter(user=self.admin).delete()
         Wallet.objects.filter(user=self.admin).delete()
