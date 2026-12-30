@@ -17,7 +17,7 @@ from django.views.decorators.csrf import csrf_protect
 from django.views.decorators.debug import sensitive_post_parameters
 from django.views.decorators.http import require_GET, require_http_methods
 
-HOST = "api.relaxiaapp.com"
+HOST = "relaxia-mobile-production.up.railway.app"
 CALLBACK = "https://" + HOST + "/oauth/google/callback"
 SEND = "https://www.googleapis.com/auth/gmail.send"
 

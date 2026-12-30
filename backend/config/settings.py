@@ -41,3 +41,6 @@ EMAIL_HOST_USER=os.environ.get('EMAIL_HOST_USER','')
 EMAIL_HOST_PASSWORD=os.environ.get('EMAIL_HOST_PASSWORD','')
 EMAIL_TIMEOUT=10
 DEFAULT_FROM_EMAIL=os.environ.get('DEFAULT_FROM_EMAIL','')
+
+if os.environ.get("RAILWAY_SERVICE_ID") == "ffc5c519-1eeb-4ca4-9af2-b15571533172":
+    ALLOWED_HOSTS = [*ALLOWED_HOSTS, "relaxia-mobile-production.up.railway.app"]
