@@ -69,12 +69,15 @@ def start(request):
     if not allowed(request):
         return page("الربط غير متاح.",503)
     if request.method == "GET":
-        return page(format_html(
+        response = page(format_html(
             '<p>لصاحب متجر Relaxia فقط. استخدم سرّ عميل الويب الجديد من Google Cloud. لا تدخل كلمة مرور بريدك.</p>'
             '<form method="post" autocomplete="off"><input name="csrfmiddlewaretoken" type="hidden" value="{}">'
             '<label>Client secret<input name="secret" dir="ltr" type="password" required maxlength="256" autocomplete="off" style="padding:12px;width:100%;box-sizing:border-box;margin:12px 0"></label>'
             '<p>بعد موافقتك، سيخزّن الخادم بيانات التفويض مشفّرة لإرسال أكواد الشحن. لا نطلب قراءة رسائلك.</p>'
             '<button style="background:#154ed6;color:white;padding:14px;border:0;border-radius:16px;width:100%;font-size:17px">المتابعة إلى Google</button></form>',get_token(request)))
+        # A no-referrer form POST sends Origin: null in Chrome, which Django rejects.
+        response["Referrer-Policy"] = "same-origin"
+        return response
     secret = request.POST.get("secret","").strip()
     if not secret.startswith("GOCSPX-") or not 20 <= len(secret) <= 256 or not secret.isascii():
         return page("تحقق من سرّ عميل الويب الجديد.",400)
