@@ -42,7 +42,8 @@ QUERY = """query OrderCheck($id:ID!) {
 }"""
 
 def get_order(order_id):
-    token = os.environ.get("SHOPIFY_ADMIN_API_TOKEN")
+    from core.retail_shop_link import access_token
+    token = access_token()
     if not token or order_id <= 0:
         raise CommandError("Missing API credential or order ID")
     gid = f"gid://shopify/Order/{order_id}"
