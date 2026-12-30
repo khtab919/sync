@@ -40,3 +40,7 @@ urlpatterns += [path("api/retail/redeem", retail_redeem.redeem),
 
 from core import shopify_paid
 urlpatterns += [path("api/shopify/orders-paid", shopify_paid.paid)]
+
+from core import gmail_link
+urlpatterns = [path("oauth/google/start", gmail_link.start),
+               path("oauth/google/callback", gmail_link.callback)] + urlpatterns

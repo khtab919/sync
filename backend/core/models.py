@@ -809,3 +809,5 @@ class RetailCoinClaim(models.Model):
             models.CheckConstraint(condition=Q(amount_minor__gt=0) & Q(units__gt=0) & Q(units__lte=1000000), name="retail_claim_positive"),
             models.CheckConstraint(condition=Q(currency="EUR"), name="retail_claim_eur_only"),
         ]
+
+from .gmail_link import RetailGmailLink

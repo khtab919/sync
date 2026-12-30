@@ -7,9 +7,11 @@ from urllib.parse import urlencode
 from urllib.request import Request, urlopen
 
 
+from .gmail_link import credentials
+
+
 def ready():
-    return all(os.environ.get("RELAXIA_GMAIL_"+k) for k in
-               ("FROM", "CLIENT_ID", "CLIENT_SECRET", "REFRESH_TOKEN"))
+    return bool(os.environ.get("RELAXIA_GMAIL_FROM") and os.environ.get("RELAXIA_GMAIL_CLIENT_ID") and credentials())
 
 
 def post(request):
@@ -20,6 +22,7 @@ def post(request):
 def deliver(subject, body, recipient):
     if not ready():
         raise RuntimeError("Gmail credentials missing")
+    secret, refresh = credentials()
     msg = EmailMessage()
     msg["From"] = os.environ["RELAXIA_GMAIL_FROM"]
     msg["To"] = recipient
@@ -28,8 +31,8 @@ def deliver(subject, body, recipient):
     msg["Subject"] = subject
     msg.set_content(body)
     form = urlencode(dict(client_id=os.environ["RELAXIA_GMAIL_CLIENT_ID"],
-                          client_secret=os.environ["RELAXIA_GMAIL_CLIENT_SECRET"],
-                          refresh_token=os.environ["RELAXIA_GMAIL_REFRESH_TOKEN"],
+                          client_secret=secret,
+                          refresh_token=refresh,
                           grant_type="refresh_token")).encode()
     token = post(Request("https://oauth2.googleapis.com/token", data=form))["access_token"]
     if not token:
