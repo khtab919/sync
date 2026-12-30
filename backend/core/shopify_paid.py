@@ -15,7 +15,11 @@ from .retail_redeem import checkout_ready
 @csrf_exempt
 @require_POST
 def paid(request):
-    key = os.environ.get("SHOPIFY_WEBHOOK_SECRET", "")
+    from .retail_shop_link import signing_key
+    try:
+        key = signing_key()
+    except Exception:
+        return HttpResponse(status=503)
     if not key or not checkout_ready() or not mail_ready():
         return HttpResponse(status=503)
     if request.headers.get("X-Shopify-Shop-Domain") != "gaqhd6-m0.myshopify.com" or request.headers.get("X-Shopify-Topic") != "orders/paid":
