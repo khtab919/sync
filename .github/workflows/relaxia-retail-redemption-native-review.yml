@@ -1,0 +1,58 @@
+name: Relaxia retail redemption native compile and UI regression
+on:
+  push:
+    branches: [review/relaxia-native-retail-redeem-20261230]
+permissions:
+  contents: read
+jobs:
+  test-only:
+    if: github.ref == 'refs/heads/review/relaxia-native-retail-redeem-20261230'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          java-version: '21'
+          distribution: temurin
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '9.3.1'
+      - name: Prepare Android SDK licenses and standard app inputs
+        run: |
+          export ANDROID_SDK_ROOT="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+          mkdir -p "$ANDROID_SDK_ROOT/licenses"
+          if [ -x "$ANDROID_SDK_ROOT/cmdline-tools/latest/bin/sdkmanager" ]; then
+            yes | "$ANDROID_SDK_ROOT/cmdline-tools/latest/bin/sdkmanager" --licenses || true
+          fi
+          test -f .env || cp .env.example .env
+          # Reuse the already-committed public Android Firebase client configuration
+          # (not a key store, not a server credential), without duplicating it.
+          python3 - <<'PY'
+          import json, pathlib, re, textwrap
+          p=pathlib.Path('app/google-services.json')
+          if not p.exists():
+              source=pathlib.Path('.github/workflows/build-apk.yml').read_text()
+              match=re.search(r"cat << 'EOF' > app/google-services\.json\n(.*?)^          EOF$", source, re.M|re.S)
+              assert match, 'standard public Firebase client metadata missing'
+              data=json.loads(textwrap.dedent(match.group(1)))
+              assert any(client['client_info']['android_client_info']['package_name']=='com.aistudio.layalilounge.x9m4kp' for client in data['client'])
+              p.write_text(json.dumps(data))
+          PY
+      - name: Verify localized redemption copy for every language
+        run: |
+          python3 - <<'PY'
+          import pathlib,xml.etree.ElementTree as ET
+          root=pathlib.Path('app/src/main/res')
+          catalogs=[]
+          for lang in ['values','values-en','values-tr','values-de','values-es','values-fr','values-it','values-pt','values-ru','values-fa','values-ur','values-hi']:
+              rows=ET.parse(root/lang/'retail_redeem.xml').getroot().findall('string')
+              assert len(rows)==8 and all((n.text or '').strip() for n in rows),lang
+              catalogs.append({n.attrib['name'] for n in rows})
+          assert len(catalogs)==12 and all(x==catalogs[0] for x in catalogs)
+          print('12 locales, 8 redemption keys each')
+          PY
+      - name: Compile the native redemption changes and run storefront regressions
+        run: |
+          gradle :app:testDebugUnitTest --tests com.example.ui.screens.StoreWalletVisualTest --tests com.example.ui.screens.RelaxiaLanguageTest --tests com.example.ui.screens.SponsorEligibilityAndPaymentStatusTest -PLAYALI_API_URL=https://qa.invalid -PRELAXIA_UNSIGNED_BUILD=true --no-daemon --stacktrace
