@@ -31,3 +31,9 @@ urlpatterns += [path("api/ads/exoclick", exoclick_ads.policy)]
 # Read-only follower list compatibility with Relaxia 11.7.51.
 from core import follow_list_compat
 urlpatterns += [path('api/people/<int:account_id>', follow_list_compat.people)]
+
+
+# Retail redemption is fail-closed until genuine paid-order reconciliation is deployed.
+from core import retail_redeem
+urlpatterns += [path("api/retail/redeem", retail_redeem.redeem),
+                path("api/retail/receipts", retail_redeem.receipts)]
