@@ -48,11 +48,11 @@ def credentials():
         return data["secret"], data["refresh"]
 
 
-def page(content, status=200):
+def page(content, status=200, title='ربط Gmail'):
     response = HttpResponse(format_html(
         '<!doctype html><html lang="ar" dir="rtl"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'
-        '<title>Relaxia | Gmail</title><body style="font:18px/1.65 system-ui;background:#f3f7ff;color:#102049;padding:5%">'
-        '<main style="background:white;border-radius:24px;max-width:520px;margin:auto;padding:24px"><h2>Relaxia · ربط Gmail</h2>{}</main></body></html>', content), status=status)
+        '<title>Relaxia | {}</title><body style="font:18px/1.65 system-ui;background:#f3f7ff;color:#102049;padding:5%">'
+        '<main style="background:white;border-radius:24px;max-width:520px;margin:auto;padding:24px"><h2>Relaxia · {}</h2>{}</main></body></html>', title, title, content), status=status)
     response["Content-Security-Policy"] = "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'self' https://accounts.google.com"
     response["Referrer-Policy"] = "no-referrer"
     return response
