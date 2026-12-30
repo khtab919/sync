@@ -32,3 +32,8 @@ urlpatterns += [
     path("api/people/<int:account_id>", follow_requests.people),
     path("api/follow-requests/<int:requester_id>", follow_requests.decide),
 ]
+
+
+from core import retail_redeem
+urlpatterns += [path("api/retail/redeem", retail_redeem.redeem),
+                path("api/retail/receipts", retail_redeem.receipts)]

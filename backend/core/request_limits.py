@@ -8,7 +8,7 @@ from .models import AuthRateLimit
 def enforce(request):
     if request.method!='POST':return
     path=request.path
-    cap=5 if path=='/api/admin/control/payment-gateways' else 10 if path in ('/api/reels','/api/services','/api/uploads','/api/reports','/api/account/security') else 60 if path.startswith('/api/messages/') and path.count('/')==3 else None
+    cap=5 if path in ('/api/admin/control/payment-gateways', '/api/retail/redeem') else 10 if path in ('/api/reels','/api/services','/api/uploads','/api/reports','/api/account/security') else 60 if path.startswith('/api/messages/') and path.count('/')==3 else None
     if cap is None:return
     from .views import ApiError
     key=hashlib.sha256(('mutation:'+str(request.actor.pk)+':'+path).encode()).hexdigest();now=timezone.now()

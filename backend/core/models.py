@@ -761,3 +761,51 @@ class PaymentGatewayConfig(models.Model):
     enabled = models.BooleanField(default=False)
     updated_at = models.DateTimeField(auto_now=True)
     updated_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, null=True, editable=False)
+
+
+class CoinSaleInventory(models.Model):
+    """Non-withdrawable, unissued retail stock, independent of user wallets."""
+    key = models.CharField(max_length=32, primary_key=True, default="relaxia-retail", editable=False)
+    total_units = models.PositiveBigIntegerField(default=1000000, editable=False)
+    reserved_units = models.PositiveBigIntegerField(default=0, editable=False)
+    issued_units = models.PositiveBigIntegerField(default=0, editable=False)
+
+    @property
+    def available_units(self):
+        return self.total_units - self.reserved_units - self.issued_units
+
+    class Meta:
+        constraints = [
+            models.CheckConstraint(condition=Q(key="relaxia-retail"), name="coin_sale_single_stock"),
+            models.CheckConstraint(
+                condition=Q(total_units__gte=models.F("reserved_units")+models.F("issued_units")),
+                name="coin_sale_stock_not_overallocated",
+            ),
+        ]
+
+class RetailCoinClaim(models.Model):
+    """Private fulfillment ledger for independently verified paid retail orders.
+
+    No customer-facing endpoint can create or modify the payment evidence.
+    The provider order and transaction identifiers are unique, as is the
+    digest of the one-time code. No raw code or card information is stored.
+    """
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    provider_order = models.CharField(max_length=100, unique=True, editable=False)
+    provider_transaction = models.CharField(max_length=100, unique=True, editable=False)
+    product_sku = models.CharField(max_length=80, editable=False)
+    currency = models.CharField(max_length=3, editable=False)
+    amount_minor = models.PositiveBigIntegerField(editable=False)
+    units = models.PositiveBigIntegerField(editable=False)
+    code_digest = models.CharField(max_length=64, unique=True, editable=False)
+    recipient = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="retail_coin_claims", editable=False)
+    provider_verified_at = models.DateTimeField(editable=False)
+    expires_at = models.DateTimeField(editable=False)
+    held = models.BooleanField(default=True, editable=False)
+    redeemed_at = models.DateTimeField(null=True, blank=True, editable=False)
+
+    class Meta:
+        constraints = [
+            models.CheckConstraint(condition=Q(amount_minor__gt=0) & Q(units__gt=0) & Q(units__lte=1000000), name="retail_claim_positive"),
+            models.CheckConstraint(condition=Q(currency="EUR"), name="retail_claim_eur_only"),
+        ]
