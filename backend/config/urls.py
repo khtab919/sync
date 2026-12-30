@@ -37,3 +37,6 @@ urlpatterns += [
 from core import retail_redeem
 urlpatterns += [path("api/retail/redeem", retail_redeem.redeem),
                 path("api/retail/receipts", retail_redeem.receipts)]
+
+from core import shopify_paid
+urlpatterns += [path("api/shopify/orders-paid", shopify_paid.paid)]

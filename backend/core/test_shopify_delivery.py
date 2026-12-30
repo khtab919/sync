@@ -33,3 +33,24 @@ class ShopifyTest(TestCase):
         self.assertEqual(issue(self.order,107),"Already issued")
         self.assertEqual(len(mail.outbox),1)
         self.assertEqual(CoinSaleInventory.objects.get().reserved_units,107)
+
+    @patch.dict(os.environ,{"RELAXIA_RETAIL_CLAIM_HMAC":"a"*50,"RELAXIA_RETAIL_REDEMPTION_ENABLED":"1","SHOPIFY_WEBHOOK_SECRET":"local-fixture","RELAXIA_COINS_PER_EUR":"107"})
+    @patch("core.shopify_paid.get_order")
+    def test_signed_delivery(self,fetch):
+        import base64, hmac
+        from django.test import RequestFactory
+        from core.shopify_paid import paid
+        fetch.return_value=self.order
+        def submit(body):
+            return paid(RequestFactory().post("/api/shopify/orders-paid",body,content_type="application/json",
+                HTTP_X_SHOPIFY_SHOP_DOMAIN="gaqhd6-m0.myshopify.com",HTTP_X_SHOPIFY_TOPIC="orders/paid",
+                HTTP_X_SHOPIFY_HMAC_SHA256=signature)).status_code
+        with self.settings(EMAIL_HOST="localhost",DEFAULT_FROM_EMAIL="store@example.invalid"):
+            signature="invalid"
+            self.assertEqual(submit(b'{"id":123}'),403)
+            fetch.assert_not_called()
+            signature=base64.b64encode(hmac.digest(b"local-fixture",b'{"id":123}',"sha256")).decode()
+            self.assertEqual(submit(b'{"id":123}'),204)
+            self.assertEqual(submit(b'{"id":123}'),204)
+            self.assertEqual(len(mail.outbox),1)
+            self.assertEqual(CoinSaleInventory.objects.get().reserved_units,107)
