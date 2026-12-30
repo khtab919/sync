@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="ui_retail_redeem">Einlösen</string>
+    <string name="ui_retail_redeem_title">Relaxia-Karte einlösen</string>
+    <string name="ui_retail_redeem_hint">Code aus einem bestätigten Kauf eingeben. Keine Kartendaten oder Passwörter eingeben.</string>
+    <string name="ui_retail_code">Einlösecode</string>
+    <string name="ui_retail_confirm">Einlösen bestätigen</string>
+    <string name="ui_retail_success">Glückwunsch! Eingelöst</string>
+    <string name="ui_retail_coins_credited">Coins zum Guthaben hinzugefügt</string>
+    <string name="ui_retail_ok">Fertig</string>
+</resources>

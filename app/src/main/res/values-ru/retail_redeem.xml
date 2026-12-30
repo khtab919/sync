@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="ui_retail_redeem">Активировать</string>
+    <string name="ui_retail_redeem_title">Активировать карту Relaxia</string>
+    <string name="ui_retail_redeem_hint">Введите код Relaxia после подтверждённой покупки. Не вводите данные карты или пароль.</string>
+    <string name="ui_retail_code">Код активации</string>
+    <string name="ui_retail_confirm">Подтвердить</string>
+    <string name="ui_retail_success">Поздравляем! Код активирован</string>
+    <string name="ui_retail_coins_credited">монет добавлено на баланс</string>
+    <string name="ui_retail_ok">Готово</string>
+</resources>

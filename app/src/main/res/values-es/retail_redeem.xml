@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="ui_retail_redeem">Canjear</string>
+    <string name="ui_retail_redeem_title">Canjear tarjeta Relaxia</string>
+    <string name="ui_retail_redeem_hint">Introduce el código de una compra confirmada. No introduzcas datos de tarjeta ni contraseñas.</string>
+    <string name="ui_retail_code">Código de canje</string>
+    <string name="ui_retail_confirm">Confirmar canje</string>
+    <string name="ui_retail_success">¡Felicidades! Canjeado</string>
+    <string name="ui_retail_coins_credited">monedas añadidas a tu saldo</string>
+    <string name="ui_retail_ok">Listo</string>
+</resources>

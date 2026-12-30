@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="ui_retail_redeem">Utiliser</string>
+    <string name="ui_retail_redeem_title">Utiliser une carte Relaxia</string>
+    <string name="ui_retail_redeem_hint">Saisissez le code reçu après un achat confirmé. Ne saisissez ni données de carte ni mot de passe.</string>
+    <string name="ui_retail_code">Code d’utilisation</string>
+    <string name="ui_retail_confirm">Confirmer</string>
+    <string name="ui_retail_success">Félicitations ! Code utilisé</string>
+    <string name="ui_retail_coins_credited">pièces ajoutées à votre solde</string>
+    <string name="ui_retail_ok">Terminé</string>
+</resources>

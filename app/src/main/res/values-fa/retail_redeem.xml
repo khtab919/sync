@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="ui_retail_redeem">بازخرید</string>
+    <string name="ui_retail_redeem_title">بازخرید کارت Relaxia</string>
+    <string name="ui_retail_redeem_hint">کد Relaxia پس از خرید تأییدشده را وارد کنید. اطلاعات کارت یا رمز عبور وارد نکنید.</string>
+    <string name="ui_retail_code">کد بازخرید</string>
+    <string name="ui_retail_confirm">تأیید بازخرید</string>
+    <string name="ui_retail_success">تبریک! بازخرید شد</string>
+    <string name="ui_retail_coins_credited">سکه به موجودی شما افزوده شد</string>
+    <string name="ui_retail_ok">تمام</string>
+</resources>

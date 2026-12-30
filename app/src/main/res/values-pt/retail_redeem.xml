@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="ui_retail_redeem">Resgatar</string>
+    <string name="ui_retail_redeem_title">Resgatar cartão Relaxia</string>
+    <string name="ui_retail_redeem_hint">Introduza o código de uma compra confirmada. Não introduza dados do cartão ou palavras-passe.</string>
+    <string name="ui_retail_code">Código de resgate</string>
+    <string name="ui_retail_confirm">Confirmar resgate</string>
+    <string name="ui_retail_success">Parabéns! Resgatado</string>
+    <string name="ui_retail_coins_credited">moedas adicionadas ao saldo</string>
+    <string name="ui_retail_ok">Concluído</string>
+</resources>

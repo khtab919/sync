@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="ui_retail_redeem">استرداد</string>
+    <string name="ui_retail_redeem_title">استرداد بطاقة Relaxia</string>
+    <string name="ui_retail_redeem_hint">أدخل كود Relaxia الذي استلمته بعد شراء مؤكد. لا تدخل معلومات البطاقة أو كلمة مرور.</string>
+    <string name="ui_retail_code">كود الاسترداد</string>
+    <string name="ui_retail_confirm">تأكيد الاسترداد</string>
+    <string name="ui_retail_success">مبروك! تم الاسترداد</string>
+    <string name="ui_retail_coins_credited">كوينز أضيفت إلى رصيدك</string>
+    <string name="ui_retail_ok">تم</string>
+</resources>

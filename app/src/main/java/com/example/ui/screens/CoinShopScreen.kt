@@ -233,7 +233,7 @@ private fun StorePillTabs(showOrders:Boolean,onSelect:(Boolean)->Unit){
                 shape=RoundedCornerShape(14.dp),color=if(active)colors.primary else colors.surfaceVariant,
                 contentColor=if(active)colors.onPrimary else colors.onSurfaceVariant){
                 Box(Modifier.heightIn(min=44.dp).padding(horizontal=6.dp,vertical=7.dp),contentAlignment=Alignment.Center){
-                    Text(if(orders)uiText(com.example.R.string.ui_my_orders) else uiText(com.example.R.string.ui_buy_coins),fontWeight=FontWeight.Bold,style=MaterialTheme.typography.labelLarge)
+                    Text(if(orders)uiText(com.example.R.string.ui_retail_redeem) else uiText(com.example.R.string.ui_buy_coins),fontWeight=FontWeight.Bold,style=MaterialTheme.typography.labelLarge)
                 }
             }
         }
@@ -260,6 +260,8 @@ internal fun CoinShopScreen(api:LayaliApi, back:()->Unit) {
     var submittedStatus by rememberSaveable { mutableStateOf("pending") }
     var submittedAmount by rememberSaveable { mutableLongStateOf(0L) }
     var showOrders by rememberSaveable { mutableStateOf(false) }
+    var retailCode by remember { mutableStateOf("") }
+    var retailSuccessCoins by remember { mutableStateOf<Long?>(null) }
     val scrollState = rememberScrollState()
     var receipt by rememberSaveable{mutableStateOf("")}
     var preview by remember{mutableStateOf("")}
@@ -436,6 +438,33 @@ internal fun CoinShopScreen(api:LayaliApi, back:()->Unit) {
             TextButton(onClick={quoteText=""},enabled=!busy){Text(uiText(com.example.R.string.ui_return_packages))}
         }
         if(showOrders && submittedId.isBlank()) {
+            Surface(shape=RoundedCornerShape(20.dp),color=MaterialTheme.colorScheme.surface,
+                border=BorderStroke(1.dp,MaterialTheme.colorScheme.outlineVariant),
+                modifier=Modifier.fillMaxWidth().testTag("retail_redeem_card")){
+                Column(Modifier.fillMaxWidth().padding(16.dp),verticalArrangement=Arrangement.spacedBy(12.dp)){
+                    Text(uiText(com.example.R.string.ui_retail_redeem_title),style=MaterialTheme.typography.titleLarge,fontWeight=FontWeight.Bold)
+                    Text(uiText(com.example.R.string.ui_retail_redeem_hint),color=MaterialTheme.colorScheme.onSurfaceVariant,style=MaterialTheme.typography.bodySmall)
+                    OutlinedTextField(value=retailCode,onValueChange={retailCode=it.take(46)},singleLine=true,
+                        label={Text(uiText(com.example.R.string.ui_retail_code))},
+                        modifier=Modifier.fillMaxWidth().testTag("retail_code"),enabled=!busy)
+                    Button(onClick={
+                        val code=retailCode.trim()
+                        perform{
+                            val result=api.request("/api/retail/redeem","POST",JSONObject().put("code",code))
+                            val credited=result.optLong("coins",0)
+                            if(result.optString("status")!="redeemed" || credited<=0 || result.optString("reference").isBlank()){
+                                throw IllegalStateException("retail_redemption_unconfirmed")
+                            }
+                            retailCode=""
+                            retailSuccessCoins=credited
+                            try{reload()}catch(e:CancellationException){throw e}catch(e:Exception){ /* Keep the server-confirmed result; refresh remains available. */ }
+                        }
+                    },enabled=!busy&&Regex("RX-[A-Za-z0-9_-]{43}").matches(retailCode.trim()),
+                        modifier=Modifier.fillMaxWidth().height(50.dp).testTag("confirm_retail_redeem")){
+                        Text(uiText(com.example.R.string.ui_retail_confirm))
+                    }
+                }
+            }
             Text(uiText(com.example.R.string.ui_purchase_orders),style=MaterialTheme.typography.titleLarge)
             OutlinedButton(onClick={perform{reload()}},enabled=!busy){Text(uiText(com.example.R.string.ui_refresh_orders))}
             if(rows.isEmpty()&&!busy)Text(uiText(com.example.R.string.ui_no_orders),color=MaterialTheme.colorScheme.onSurfaceVariant)
@@ -445,6 +474,12 @@ internal fun CoinShopScreen(api:LayaliApi, back:()->Unit) {
         }
             } // scrolling content
         } // safeDrawingPadding box
+    }
+    retailSuccessCoins?.let{units ->
+        AlertDialog(onDismissRequest={retailSuccessCoins=null},
+            title={Text(uiText(com.example.R.string.ui_retail_success))},
+            text={Text(coinNumber(units)+" "+uiText(com.example.R.string.ui_retail_coins_credited))},
+            confirmButton={TextButton(onClick={retailSuccessCoins=null}){Text(uiText(com.example.R.string.ui_retail_ok))}})
     }
     if(showPaymentSheet && chosenPackage!=null && !showOrders && quote==null && submittedId.isBlank()){
         ModalBottomSheet(onDismissRequest={showPaymentSheet=false},shape=RoundedCornerShape(topStart=32.dp,topEnd=32.dp),

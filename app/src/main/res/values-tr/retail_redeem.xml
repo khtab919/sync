@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="ui_retail_redeem">Kodu kullan</string>
+    <string name="ui_retail_redeem_title">Relaxia kartını kullan</string>
+    <string name="ui_retail_redeem_hint">Onaylanmış satın alımdan gelen Relaxia kodunu girin. Kart bilgisi veya parola girmeyin.</string>
+    <string name="ui_retail_code">Kullanım kodu</string>
+    <string name="ui_retail_confirm">Onayla</string>
+    <string name="ui_retail_success">Tebrikler! Kod kullanıldı</string>
+    <string name="ui_retail_coins_credited">coin bakiyenize eklendi</string>
+    <string name="ui_retail_ok">Tamam</string>
+</resources>

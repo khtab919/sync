@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="ui_retail_redeem">Redeem</string>
+    <string name="ui_retail_redeem_title">Redeem a Relaxia card</string>
+    <string name="ui_retail_redeem_hint">Enter the Relaxia code from a confirmed purchase. Never enter card details or a password.</string>
+    <string name="ui_retail_code">Redemption code</string>
+    <string name="ui_retail_confirm">Confirm redemption</string>
+    <string name="ui_retail_success">Congratulations! Redeemed</string>
+    <string name="ui_retail_coins_credited">coins added to your balance</string>
+    <string name="ui_retail_ok">Done</string>
+</resources>

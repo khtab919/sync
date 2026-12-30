@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="ui_retail_redeem">ریڈیم کریں</string>
+    <string name="ui_retail_redeem_title">Relaxia کارڈ ریڈیم کریں</string>
+    <string name="ui_retail_redeem_hint">تصدیق شدہ خریداری سے ملا Relaxia کوڈ درج کریں۔ کارڈ کی معلومات یا پاس ورڈ درج نہ کریں۔</string>
+    <string name="ui_retail_code">ریڈیم کوڈ</string>
+    <string name="ui_retail_confirm">تصدیق کریں</string>
+    <string name="ui_retail_success">مبارک ہو! ریڈیم ہوگیا</string>
+    <string name="ui_retail_coins_credited">کوائنز آپ کے بیلنس میں شامل ہوگئے</string>
+    <string name="ui_retail_ok">مکمل</string>
+</resources>
