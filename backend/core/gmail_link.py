@@ -73,16 +73,18 @@ def start(request):
     if request.method == "GET":
         response = page(format_html(
             '<p>لصاحب متجر Relaxia فقط. استخدم سرّ عميل الويب الجديد من Google Cloud. لا تدخل كلمة مرور بريدك.</p>'
-            '<p>تأكد من تطابق معرّف العميل في Google Cloud مع المعرّف التالي ثم الصق المفتاح السري فقط.</p><div dir="ltr" style="overflow-wrap:anywhere">{}</div>'
-            '<form method="post" autocomplete="off"><input name="csrfmiddlewaretoken" type="hidden" value="{}">'
+            '<p>في Google Cloud افتح العميل الذي يحمل هذا المعرّف بالضبط. استخدم زر النسخ بجوار Client secret. إذا لم يعد ظاهرًا، اختر Add Secret للعميل نفسه.</p><div dir="ltr" style="overflow-wrap:anywhere">{}</div>'
+            '<form method="post" autocomplete="off"><input name="client_id" type="hidden" value="{}"><input name="csrfmiddlewaretoken" type="hidden" value="{}">'
             '<label>Client secret<input name="secret" dir="ltr" type="password" required maxlength="256" autocomplete="off" style="padding:12px;width:100%;box-sizing:border-box;margin:12px 0"></label>'
             '<p>بعد موافقتك، سيخزّن الخادم بيانات التفويض مشفّرة لإرسال أكواد الشحن. لا نطلب قراءة رسائلك.</p>'
-            '<button style="background:#154ed6;color:white;padding:14px;border:0;border-radius:16px;width:100%;font-size:17px">المتابعة إلى Google</button></form>',os.environ["RELAXIA_GMAIL_CLIENT_ID"],get_token(request)))
+            '<button style="background:#154ed6;color:white;padding:14px;border:0;border-radius:16px;width:100%;font-size:17px">المتابعة إلى Google</button></form>',os.environ["RELAXIA_GMAIL_CLIENT_ID"],os.environ["RELAXIA_GMAIL_CLIENT_ID"],get_token(request)))
         # A no-referrer form POST sends Origin: null in Chrome, which Django rejects.
         response["Referrer-Policy"] = "same-origin"
         return response
+    if request.POST.get("client_id") != os.environ["RELAXIA_GMAIL_CLIENT_ID"]:
+        return page(format_html('<p>تغيّر معرّف العميل.</p><a href="{}">افتح صفحة الربط الجديدة</a>', '/oauth/google/start'),400)
     secret = request.POST.get("secret","").strip()
-    if not secret.startswith("GOCSPX-") or not 20 <= len(secret) <= 256 or not secret.isascii():
+    if not secret.startswith("GOCSPX-") or not 20 <= len(secret) <= 256 or not secret.isascii() or any(ch.isspace() for ch in secret):
         return page("تحقق من سرّ عميل الويب الجديد.",400)
     state, verifier = secrets.token_urlsafe(32), secrets.token_urlsafe(50)
     request.session.cycle_key()
@@ -136,7 +138,11 @@ def callback(request):
             reason = "provider_error"
         logging.getLogger(__name__).warning("gmail_link stage=%s status=%s reason=%s", stage, exc.code, reason)
         if stage == "token" and reason == "invalid_client":
-            return page("رفضت Google بيانات العميل (invalid_client). انسخ Client secret من Web client 3 المطابق لمعرّف العميل المعروض في صفحة الربط.",400)
+            return page(format_html(
+                '<p>رفضت Google بيانات العميل (invalid_client). تحقق من استخدام مفتاح نشط للمعرّف التالي.</p>'
+                '<div dir="ltr" style="overflow-wrap:anywhere">{}</div>'
+                '<p>انسخ المفتاح مباشرة من Google Cloud. لا تستخدم صورة الشاشة.</p>'
+                '<a href="{}">إعادة الربط</a>',client,'/oauth/google/start'),400)
         if reason == "invalid_grant":
             return page("رفضت Google رمز التفويض (invalid_grant). ابدأ من صفحة الربط مجددًا دون تحديث صفحة العودة.",400)
         if reason == "redirect_uri_mismatch":
