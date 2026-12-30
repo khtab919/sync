@@ -4,6 +4,8 @@ import hmac
 import json
 import os
 import secrets
+import logging
+from urllib.error import HTTPError
 from urllib.parse import urlencode
 from urllib.request import Request, urlopen
 
@@ -71,10 +73,11 @@ def start(request):
     if request.method == "GET":
         response = page(format_html(
             '<p>لصاحب متجر Relaxia فقط. استخدم سرّ عميل الويب الجديد من Google Cloud. لا تدخل كلمة مرور بريدك.</p>'
+            '<p>تأكد من تطابق معرّف العميل في Google Cloud مع المعرّف التالي ثم الصق المفتاح السري فقط.</p><div dir="ltr" style="overflow-wrap:anywhere">{}</div>'
             '<form method="post" autocomplete="off"><input name="csrfmiddlewaretoken" type="hidden" value="{}">'
             '<label>Client secret<input name="secret" dir="ltr" type="password" required maxlength="256" autocomplete="off" style="padding:12px;width:100%;box-sizing:border-box;margin:12px 0"></label>'
             '<p>بعد موافقتك، سيخزّن الخادم بيانات التفويض مشفّرة لإرسال أكواد الشحن. لا نطلب قراءة رسائلك.</p>'
-            '<button style="background:#154ed6;color:white;padding:14px;border:0;border-radius:16px;width:100%;font-size:17px">المتابعة إلى Google</button></form>',get_token(request)))
+            '<button style="background:#154ed6;color:white;padding:14px;border:0;border-radius:16px;width:100%;font-size:17px">المتابعة إلى Google</button></form>',os.environ["RELAXIA_GMAIL_CLIENT_ID"],get_token(request)))
         # A no-referrer form POST sends Origin: null in Chrome, which Django rejects.
         response["Referrer-Policy"] = "same-origin"
         return response
@@ -102,6 +105,7 @@ def callback(request):
     flow=request.session.pop("rx_gmail",None)
     if not allowed(request) or not flow or not request.GET.get("code"):
         return page("لا توجد عملية ربط صالحة. ابدأ من صفحة الربط.",400)
+    stage = "session"
     try:
         state,verifier,secret=json.loads(cipher().decrypt(flow.encode(),ttl=600))
         if not hmac.compare_digest(state,request.GET.get("state","")):
@@ -109,9 +113,11 @@ def callback(request):
         client=os.environ["RELAXIA_GMAIL_CLIENT_ID"]
         form=urlencode(dict(client_id=client,client_secret=secret,code=request.GET["code"],
                             redirect_uri=CALLBACK,code_verifier=verifier,grant_type="authorization_code"))
+        stage = "token"
         result=fetch(Request("https://oauth2.googleapis.com/token",data=form.encode()))
         if SEND not in result.get("scope","").split() or not result.get("refresh_token"):
             return page("لم تمنح صلاحية الإرسال المستمر. أعد الربط.",400)
+        stage = "identity"
         info=fetch(Request("https://openidconnect.googleapis.com/v1/userinfo",
                            headers={"Authorization":"Bearer "+result["access_token"]}))
         sender=os.environ["RELAXIA_GMAIL_FROM"].lower()
@@ -119,7 +125,25 @@ def callback(request):
             return page("لم يتم الربط. اختر بريد المرسل المعتمد للمتجر.",403)
         data=dict(client=client,secret=secret,sender=sender,refresh=result["refresh_token"])
         encrypted=cipher().encrypt(json.dumps(data).encode()).decode()
+        stage = "storage"
         RetailGmailLink.objects.update_or_create(sender=sender,defaults={"encrypted":encrypted})
-    except Exception:
-        return page("تعذر التحقق من التفويض. راجع بيانات العميل وأعد المحاولة.",400)
+    except HTTPError as exc:
+        try:
+            reason = json.loads(exc.read(4096)).get("error")
+        except Exception:
+            reason = None
+        if reason not in ("invalid_client", "invalid_grant", "redirect_uri_mismatch", "unauthorized_client"):
+            reason = "provider_error"
+        logging.getLogger(__name__).warning("gmail_link stage=%s status=%s reason=%s", stage, exc.code, reason)
+        if stage == "token" and reason == "invalid_client":
+            return page("رفضت Google بيانات العميل (invalid_client). انسخ Client secret من Web client 3 المطابق لمعرّف العميل المعروض في صفحة الربط.",400)
+        if reason == "invalid_grant":
+            return page("رفضت Google رمز التفويض (invalid_grant). ابدأ من صفحة الربط مجددًا دون تحديث صفحة العودة.",400)
+        if reason == "redirect_uri_mismatch":
+            return page("عنوان العودة غير مطابق (redirect_uri_mismatch).",400)
+        return page("تعذر إتمام الربط مع Google في مرحلة " + stage + " (" + reason + ").",400)
+    except Exception as exc:
+        logging.getLogger(__name__).warning("gmail_link stage=%s type=%s", stage, type(exc).__name__)
+        return page("تعذر إكمال الربط. أبلغ المسؤول عن المرحلة التالية فقط: " + stage, 400)
+
     return page("تم ربط البريد بنجاح. لم يتم إرسال أي رسالة بعد.")
