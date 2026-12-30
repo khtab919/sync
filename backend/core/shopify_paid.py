@@ -8,7 +8,7 @@ from django.conf import settings
 from django.http import HttpResponse
 from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_POST
-from .management.commands.fulfill_shopify import get_order, issue
+from .management.commands.fulfill_shopify import get_order, issue, mail_ready
 from .retail_redeem import checkout_ready
 
 
@@ -16,7 +16,7 @@ from .retail_redeem import checkout_ready
 @require_POST
 def paid(request):
     key = os.environ.get("SHOPIFY_WEBHOOK_SECRET", "")
-    if not key or not checkout_ready() or not settings.EMAIL_HOST or not settings.DEFAULT_FROM_EMAIL:
+    if not key or not checkout_ready() or not mail_ready():
         return HttpResponse(status=503)
     if request.headers.get("X-Shopify-Shop-Domain") != "gaqhd6-m0.myshopify.com" or request.headers.get("X-Shopify-Topic") != "orders/paid":
         return HttpResponse(status=403)

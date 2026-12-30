@@ -9,6 +9,22 @@ from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.core.management.base import BaseCommand, CommandError
 from django.core.mail import send_mail
+from core import retail_gmail
+
+
+def mail_ready():
+    if os.environ.get("RELAXIA_RETAIL_MAIL") == "gmail":
+        return retail_gmail.ready()
+    return bool(settings.EMAIL_HOST and settings.DEFAULT_FROM_EMAIL)
+
+
+def deliver_mail(subject, body, sender, recipients):
+    if os.environ.get("RELAXIA_RETAIL_MAIL") == "gmail":
+        if len(recipients) != 1:
+            raise ValueError("Single recipient required")
+        return retail_gmail.deliver(subject, body, recipients[0])
+    return send_mail(subject, body, sender, recipients)
+
 from django.core.validators import validate_email
 from django.db import transaction
 from django.utils import timezone
@@ -73,7 +89,7 @@ def issue(order,rate):
         expires_at=datetime.max.replace(tzinfo=utc_time.utc),held=False)
     stock.reserved_units+=units
     stock.save(update_fields=["reserved_units"])
-    if send_mail("Relaxia Digital Credits",f"{units} Relaxia Coins · {amount} EUR\nEinmaliger Code für dein Relaxia-Konto:\n{code}",
+    if deliver_mail("Relaxia Digital Credits",f"{units} Relaxia Coins · {amount} EUR\nEinmaliger Code für dein Relaxia-Konto:\n{code}",
                  settings.DEFAULT_FROM_EMAIL,[order["email"]])!=1:
         raise CommandError("Email rejected")
     return "Issued"
@@ -88,6 +104,6 @@ class Command(BaseCommand):
         if not deliver:
             return "Verified only"
         rate=int(os.environ.get("RELAXIA_COINS_PER_EUR","0"))
-        if not checkout_ready() or not settings.EMAIL_HOST or not settings.DEFAULT_FROM_EMAIL or rate<=0:
+        if not checkout_ready() or not mail_ready() or rate<=0:
             raise CommandError("Delivery configuration incomplete")
         return issue(order,rate)
