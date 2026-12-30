@@ -44,3 +44,6 @@ urlpatterns += [path("api/shopify/orders-paid", shopify_paid.paid)]
 from core import gmail_link
 urlpatterns = [path("oauth/google/start", gmail_link.start),
                path("oauth/google/callback", gmail_link.callback)] + urlpatterns
+
+from core import retail_shop_link
+urlpatterns = [path("retail/shopify/setup",retail_shop_link.setup)] + urlpatterns
